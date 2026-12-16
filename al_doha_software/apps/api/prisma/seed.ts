@@ -1,9 +1,10 @@
 import "dotenv/config";
 import argon2 from "argon2";
-import { PrismaClient, RoleCode } from "@prisma/client";
+import { PrismaClient, ReportFormatCode, RoleCode } from "@prisma/client";
 import {
   ALL_PERMISSION_CODES,
   generateUuidV7,
+  REPORT_FORMAT_CODES,
   ROLE_DISPLAY_NAMES,
   ROLE_PERMISSION_MATRIX,
 } from "@aldoha/shared";
@@ -85,6 +86,26 @@ export async function seedCoreData(client: PrismaClient = prisma): Promise<void>
       },
     },
   });
+
+  // 3b. Upsert Active Blank-A4 Report Templates (v1)
+  for (const formatCode of REPORT_FORMAT_CODES) {
+    await client.reportTemplate.upsert({
+      where: {
+        formatCode_version: {
+          formatCode: formatCode as ReportFormatCode,
+          version: 1,
+        },
+      },
+      update: {},
+      create: {
+        id: generateUuidV7(),
+        formatCode: formatCode as ReportFormatCode,
+        version: 1,
+        paperSize: "A4",
+        isActive: true,
+      },
+    });
+  }
 
   // 4. Upsert Initial Super Admin (D-12 password-only)
   const adminUsername = process.env.SEED_SUPERADMIN_USERNAME?.trim() || "superadmin";

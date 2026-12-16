@@ -10,6 +10,7 @@ import {
 import { apiFetch } from "../lib/api";
 import { useAuth } from "../lib/authContext";
 import { Alert, Badge, Button, Card, Input, Modal, Select } from "../components/ui/Primitives";
+import { PrintDeliveryModal } from "../components/print/PrintDeliveryModal";
 
 interface ReportRow {
   id: string;
@@ -51,6 +52,7 @@ export function ReportListPage() {
   const [archiveTarget, setArchiveTarget] = useState<{ id: string; regNo: string } | null>(
     null
   );
+  const [printTarget, setPrintTarget] = useState<{ id: string; regNo: string } | null>(null);
   const [archiveAction, setArchiveAction] = useState<"ARCHIVED" | "CANCELLED">("ARCHIVED");
   const [archiveReason, setArchiveReason] = useState("");
   const [err, setErr] = useState<string | null>(null);
@@ -274,6 +276,12 @@ export function ReportListPage() {
                         Edit
                       </Button>
                     </Link>
+                    <Button
+                      size="sm"
+                      onClick={() => setPrintTarget({ id: r.id, regNo: r.regNo })}
+                    >
+                      Print
+                    </Button>
                     {hasPermission(PERMISSIONS.CASE_ARCHIVE) && (
                       <Button
                         size="sm"
@@ -290,6 +298,13 @@ export function ReportListPage() {
           </table>
         </div>
       </Card>
+
+      <PrintDeliveryModal
+        caseId={printTarget?.id ?? null}
+        regNo={printTarget?.regNo ?? ""}
+        open={Boolean(printTarget)}
+        onClose={() => setPrintTarget(null)}
+      />
 
       <Modal
         open={Boolean(archiveTarget)}

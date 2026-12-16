@@ -1,0 +1,41 @@
+@page {
+  size: A4 portrait;
+  margin: 0;
+}
+
+.a4-sheet {
+  width: 210mm;
+  min-height: 297mm;
+  padding: 6mm 8mm;
+  box-sizing: border-box;
+  background: #ffffff;
+  color: #000000;
+  margin: 0 auto;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25);
+  font-family: Helvetica, Arial, sans-serif;
+}
+
+.a4-sheet img {
+  display: inline-block;
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+
+  html,
+  body,
+  .print-shell {
+    background: #ffffff !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  .a4-sheet {
+    box-shadow: none !important;
+    margin: 0 !important;
+    width: 210mm;
+    min-height: 297mm;
+  }
+}

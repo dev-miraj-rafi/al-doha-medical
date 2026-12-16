@@ -15,6 +15,8 @@ import { healthRouter } from "./modules/health/health.routes.js";
 import { masterDataRouter } from "./modules/master-data/masterData.routes.js";
 import { settingsRouter } from "./modules/master-data/settings.routes.js";
 import { patientsRouter } from "./modules/patients/patients.routes.js";
+import { printingRouter } from "./modules/printing/printing.routes.js";
+import { publicVerifyRouter } from "./modules/public-verify/publicVerify.routes.js";
 import { usersRouter } from "./modules/users/users.routes.js";
 
 export function createApp() {
@@ -42,6 +44,8 @@ export function createApp() {
   app.use("/api/cases", casesRouter);
   app.use("/api/attachments", attachmentsRouter);
   app.use("/api/bridge", bridgeRouter);
+  app.use("/api/print", printingRouter);
+  app.use("/api/public", publicVerifyRouter);
   app.use("/api/audit-logs", auditRouter);
 
   app.use(errorHandler);

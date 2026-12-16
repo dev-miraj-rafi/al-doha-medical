@@ -10,6 +10,7 @@ import { CaseFormPage } from "./pages/CaseFormPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { LoginPage } from "./pages/LoginPage";
 import { MasterDataPage } from "./pages/MasterDataPage";
+import { PrintReportPage } from "./pages/PrintReportPage";
 import { ProfilePage } from "./pages/ProfilePage";
 import { ReportListPage } from "./pages/ReportListPage";
 import { UsersPage } from "./pages/UsersPage";
@@ -43,6 +44,14 @@ export function App() {
         <BrowserRouter>
           <Routes>
             <Route path="/login" element={<LoginPage />} />
+            <Route
+              path="/print/snapshots/:snapshotId"
+              element={
+                <ProtectedRoute>
+                  <PrintReportPage />
+                </ProtectedRoute>
+              }
+            />
             <Route
               element={
                 <ProtectedRoute>

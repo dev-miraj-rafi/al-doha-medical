@@ -93,6 +93,9 @@ model User {
   uploadedAttachments   AttachmentVersion[]    @relation("AttachmentUploader")
   verifiedAttachments   AttachmentVersion[]    @relation("AttachmentVerifier")
   registeredBridges     BridgeInstallation[]   @relation("BridgeRegistrar")
+  issuedSnapshots       IssuedReportSnapshot[] @relation("SnapshotIssuer")
+  printEvents           PrintEvent[]           @relation("SnapshotPrinter")
+  deliveryEvents        DeliveryEvent[]        @relation("CaseDeliverer")
 
   @@index([roleId])
   @@index([status])
@@ -425,6 +428,8 @@ model MedicalCase {
   exam           MedicalCaseExam?
   attachments    Attachment[]
   syncOperations SyncOperation[]
+  snapshots      IssuedReportSnapshot[]
+  deliveryEvents DeliveryEvent[]
 
   @@index([regDate(sort: Desc)])
   @@index([caseStatus])
@@ -617,4 +622,84 @@ model SyncOperation {
   @@index([installationId, createdAt(sort: Desc)])
   @@index([caseId])
   @@map("sync_operations")
+}
+
+// =========================================================
+// Group D — Print Templates, Snapshots & Delivery
+// =========================================================
+
+enum ReportFormatCode {
+  ONLINE_QR
+  ONLINE_SIGN
+  PRE_TEST
+  SINGLE_TEST
+  MONEY_RECEIPT
+}
+
+model ReportTemplate {
+  id         String           @id @db.Uuid
+  formatCode ReportFormatCode @map("format_code")
+  version    Int
+  paperSize  String           @default("A4") @map("paper_size") @db.VarChar(20)
+  isActive   Boolean          @default(true) @map("is_active")
+  createdAt  DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  snapshots IssuedReportSnapshot[]
+
+  @@unique([formatCode, version])
+  @@map("report_templates")
+}
+
+model IssuedReportSnapshot {
+  id                String           @id @db.Uuid
+  caseId            String           @map("case_id") @db.Uuid
+  formatCode        ReportFormatCode @map("format_code")
+  templateId        String           @map("template_id") @db.Uuid
+  snapshotVersion   Int              @map("snapshot_version")
+  verificationToken String           @unique @map("verification_token") @db.VarChar(64)
+  payloadJson       Json             @map("payload_json") @db.JsonB
+  issuedById        String?          @map("issued_by") @db.Uuid
+  issuedAt          DateTime         @default(now()) @map("issued_at") @db.Timestamptz(6)
+  isRevoked         Boolean          @default(false) @map("is_revoked")
+  revokedReason     String?          @map("revoked_reason") @db.VarChar(300)
+
+  medicalCase MedicalCase    @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  template    ReportTemplate @relation(fields: [templateId], references: [id])
+  issuedBy    User?          @relation("SnapshotIssuer", fields: [issuedById], references: [id])
+  printEvents PrintEvent[]
+
+  @@unique([caseId, formatCode, snapshotVersion])
+  @@index([caseId])
+  @@map("issued_report_snapshots")
+}
+
+model PrintEvent {
+  id            String   @id @db.Uuid
+  snapshotId    String   @map("snapshot_id") @db.Uuid
+  printedById   String?  @map("printed_by") @db.Uuid
+  printedAt     DateTime @default(now()) @map("printed_at") @db.Timestamptz(6)
+  isReprint     Boolean  @default(false) @map("is_reprint")
+  reprintReason String?  @map("reprint_reason") @db.VarChar(300)
+
+  snapshot  IssuedReportSnapshot @relation(fields: [snapshotId], references: [id], onDelete: Cascade)
+  printedBy User?                @relation("SnapshotPrinter", fields: [printedById], references: [id])
+
+  @@index([snapshotId, printedAt])
+  @@map("print_events")
+}
+
+model DeliveryEvent {
+  id             String   @id @db.Uuid
+  caseId         String   @map("case_id") @db.Uuid
+  deliveredById  String?  @map("delivered_by") @db.Uuid
+  deliveredAt    DateTime @default(now()) @map("delivered_at") @db.Timestamptz(6)
+  receivedByName String   @map("received_by_name") @db.VarChar(160)
+  receiverPhone  String?  @map("receiver_phone") @db.VarChar(40)
+  notes          String?  @db.VarChar(300)
+
+  medicalCase MedicalCase @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  deliveredBy User?       @relation("CaseDeliverer", fields: [deliveredById], references: [id])
+
+  @@index([caseId, deliveredAt(sort: Desc)])
+  @@map("delivery_events")
 }

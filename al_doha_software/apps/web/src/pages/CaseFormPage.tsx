@@ -20,6 +20,7 @@ import {
 import { apiFetch } from "../lib/api";
 import { useAuth } from "../lib/authContext";
 import { Alert, Badge, Button, Card } from "../components/ui/Primitives";
+import { PrintDeliveryModal } from "../components/print/PrintDeliveryModal";
 
 interface FormState {
   existingPatientId: string;
@@ -170,6 +171,7 @@ export function CaseFormPage() {
   const [err, setErr] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [printModalOpen, setPrintModalOpen] = useState(false);
 
   const [regCheck, setRegCheck] = useState<{
     checkedRegNo: string;
@@ -567,9 +569,16 @@ export function CaseFormPage() {
             </p>
           )}
         </div>
-        <Button variant="secondary" size="sm" onClick={() => navigate("/reports")}>
-          Back to Report List
-        </Button>
+        <div className="flex gap-2">
+          {isEdit && (
+            <Button type="button" size="sm" onClick={() => setPrintModalOpen(true)}>
+              Print / Delivery
+            </Button>
+          )}
+          <Button variant="secondary" size="sm" onClick={() => navigate("/reports")}>
+            Back to Report List
+          </Button>
+        </div>
       </div>
 
       {/* Non-Blocking Live Attachment Status Strip (D-06) */}
@@ -1366,6 +1375,12 @@ export function CaseFormPage() {
           </div>
         </Card>
       </form>
+      <PrintDeliveryModal
+        caseId={id ?? null}
+        regNo={form.regNo}
+        open={printModalOpen}
+        onClose={() => setPrintModalOpen(false)}
+      />
     </div>
   );
 }
