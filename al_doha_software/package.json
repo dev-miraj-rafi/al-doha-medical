@@ -1,0 +1,19 @@
+{
+  "name": "al-doha-software",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "packages/shared",
+    "apps/api",
+    "apps/web"
+  ],
+  "scripts": {
+    "dev:api": "npm run dev --workspace=@aldoha/api",
+    "dev:web": "npm run dev --workspace=@aldoha/web",
+    "build": "npm run build --workspace=@aldoha/shared && npm run build --workspace=@aldoha/api && npm run build --workspace=@aldoha/web",
+    "test": "npm run test --workspace=@aldoha/shared && npm run test --workspace=@aldoha/api",
+    "typecheck": "npm run typecheck --workspace=@aldoha/shared && npm run typecheck --workspace=@aldoha/api && npm run typecheck --workspace=@aldoha/web",
+    "db:migrate": "npm run db:migrate --workspace=@aldoha/api",
+    "db:seed": "npm run db:seed --workspace=@aldoha/api"
+  }
+}
