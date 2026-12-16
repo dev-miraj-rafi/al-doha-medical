@@ -88,7 +88,7 @@ describe("Phase 4 Five Blank-A4 Print Formats, Snapshots, Delivery & Public Veri
     await prisma.$disconnect();
   });
 
-  it("enforces format RBAC, allows non-blocking snapshots, freezes historical data & separates print from delivery", async () => {
+  it("enforces print workflows for IT Executive, allows non-blocking snapshots, freezes historical data & separates print from delivery", async () => {
     const { agent: admin, res: adminLogin } = await loginAs(ADMIN_USER, ADMIN_PASS);
     const adminCsrf: string = adminLogin.body.csrfToken;
 
@@ -96,30 +96,19 @@ describe("Phase 4 Five Blank-A4 Print Formats, Snapshots, Delivery & Public Veri
       .post("/api/users")
       .set("x-csrf-token", adminCsrf)
       .send({
-        username: "rec_p4",
-        fullName: "Reception P4",
-        roleCode: "RECEPTION_OPERATOR",
-        password: "Password123!",
-      });
-    await admin
-      .post("/api/users")
-      .set("x-csrf-token", adminCsrf)
-      .send({
         username: "it_p4",
-        fullName: "IT P4",
-        roleCode: "IT_OPERATOR",
+        fullName: "IT Executive P4",
+        roleCode: "IT_EXECUTIVE",
         password: "Password123!",
       });
 
-    const { agent: rec, res: recLogin } = await loginAs("rec_p4", "Password123!");
     const { agent: itUser, res: itLogin } = await loginAs("it_p4", "Password123!");
-    const recCsrf: string = recLogin.body.csrfToken;
     const itCsrf: string = itLogin.body.csrfToken;
 
-    const countryId = (await rec.get("/api/master/countries")).body.items[0].id;
-    const caseRes = await rec
+    const countryId = (await itUser.get("/api/master/countries")).body.items[0].id;
+    const caseRes = await itUser
       .post("/api/cases")
-      .set("x-csrf-token", recCsrf)
+      .set("x-csrf-token", itCsrf)
       .send({
         regNo: "F-26-4040",
         regDate: "2026-12-16",
@@ -138,30 +127,23 @@ describe("Phase 4 Five Blank-A4 Print Formats, Snapshots, Delivery & Public Veri
     expect(caseRes.status).toBe(201);
     const caseId: string = caseRes.body.id;
 
-    // 1. Reception blocked (403) on ONLINE_SIGN
-    const recSigned = await rec
+    // 1. IT Executive issues ONLINE_QR & MONEY_RECEIPT even with missing attachments (D-06)
+    const itOnline = await itUser
       .post(`/api/print/cases/${caseId}/snapshots`)
-      .set("x-csrf-token", recCsrf)
-      .send({ formatCode: "ONLINE_SIGN" });
-    expect(recSigned.status).toBe(403);
-
-    // 2. Reception allowed on ONLINE_QR, PRE_TEST, SINGLE_TEST, MONEY_RECEIPT even with missing attachments (D-06)
-    const recOnline = await rec
-      .post(`/api/print/cases/${caseId}/snapshots`)
-      .set("x-csrf-token", recCsrf)
+      .set("x-csrf-token", itCsrf)
       .send({ formatCode: "ONLINE_QR" });
-    expect(recOnline.status).toBe(201);
-    const qrSnapId: string = recOnline.body.id;
-    const qrToken: string = recOnline.body.verificationToken;
+    expect(itOnline.status).toBe(201);
+    const qrSnapId: string = itOnline.body.id;
+    const qrToken: string = itOnline.body.verificationToken;
 
-    const recReceipt = await rec
+    const itReceipt = await itUser
       .post(`/api/print/cases/${caseId}/snapshots`)
-      .set("x-csrf-token", recCsrf)
+      .set("x-csrf-token", itCsrf)
       .send({ formatCode: "MONEY_RECEIPT" });
-    expect(recReceipt.status).toBe(201);
-    expect(recReceipt.body.payload.case.receipt.amount).toBe("3500");
+    expect(itReceipt.status).toBe(201);
+    expect(itReceipt.body.payload.case.receipt.amount).toBe("3500");
 
-    // 3. IT issues ONLINE_SIGN with House-82 + sign/seal keys + leprosy
+    // 2. IT Executive issues ONLINE_SIGN with House-82 + sign/seal keys + leprosy
     const itSigned = await itUser
       .post(`/api/print/cases/${caseId}/snapshots`)
       .set("x-csrf-token", itCsrf)
@@ -171,41 +153,41 @@ describe("Phase 4 Five Blank-A4 Print Formats, Snapshots, Delivery & Public Veri
     expect(itSigned.body.payload.branding.doctor_sign_key).toBe("doctorsign_v1.png");
     expect(itSigned.body.payload.vitals_and_lab.leprosy).toBe("NEGATIVE");
 
-    // 4. Edit case later -> historical snapshot v1 remains immutable!
-    await rec
+    // 3. Edit case later -> historical snapshot v1 remains immutable!
+    await itUser
       .patch(`/api/cases/${caseId}`)
-      .set("x-csrf-token", recCsrf)
+      .set("x-csrf-token", itCsrf)
       .send({ fullName: "EDITED NEW NAME", remarks: "CHANGED REMARKS" });
 
-    const reprintSnap = await rec.get(`/api/print/snapshots/${qrSnapId}`);
+    const reprintSnap = await itUser.get(`/api/print/snapshots/${qrSnapId}`);
     expect(reprintSnap.status).toBe(200);
     expect(reprintSnap.body.payload.patient.full_name).toBe("ORIGINAL PASSENGER NAME");
     expect(reprintSnap.body.payload.case.remarks).toBe("FIT FOR WORK");
 
-    // 5. Print event transitions ISSUED -> PRINTED (never auto-marks DELIVERED)
-    const printEv = await rec
+    // 4. Print event transitions ISSUED -> PRINTED (never auto-marks DELIVERED)
+    const printEv = await itUser
       .post(`/api/print/snapshots/${qrSnapId}/print-events`)
-      .set("x-csrf-token", recCsrf)
+      .set("x-csrf-token", itCsrf)
       .send({});
     expect(printEv.status).toBe(201);
     expect(printEv.body.isReprint).toBe(false);
 
-    const listAfterPrint = await rec.get("/api/cases?q=F-26-4040");
+    const listAfterPrint = await itUser.get("/api/cases?q=F-26-4040");
     expect(listAfterPrint.body.items[0].caseStatus).toBe("PRINTED");
     expect(listAfterPrint.body.items[0].deliveryStatus).toBe("PENDING");
 
-    // 6. Explicit Delivery sets DELIVERED and updates Dashboard deliveredReports
-    const deliverRes = await rec
+    // 5. Explicit Delivery sets DELIVERED and updates Dashboard deliveredReports
+    const deliverRes = await itUser
       .post(`/api/print/cases/${caseId}/deliver`)
-      .set("x-csrf-token", recCsrf)
+      .set("x-csrf-token", itCsrf)
       .send({ receivedByName: "Passenger Self", receiverPhone: "01700000000" });
     expect(deliverRes.status).toBe(201);
     expect(deliverRes.body.caseStatus).toBe("DELIVERED");
 
-    const dash = await rec.get("/api/dashboard/summary");
+    const dash = await itUser.get("/api/dashboard/summary");
     expect(dash.body.deliveredReports).toBe(1);
 
-    // 7. Public Verify API exposes minimal fields only; unknown token returns NOT_FOUND
+    // 6. Public Verify API exposes minimal fields only; unknown token returns NOT_FOUND
     const verifyValid = await request(app).get(`/api/public/verify/${qrToken}`);
     expect(verifyValid.status).toBe(200);
     expect(verifyValid.body.status).toBe("VALID");
@@ -221,12 +203,12 @@ describe("Phase 4 Five Blank-A4 Print Formats, Snapshots, Delivery & Public Veri
     expect(verifyMissing.status).toBe(200);
     expect(verifyMissing.body.status).toBe("NOT_FOUND");
 
-    // 8. Branding asset requires auth
+    // 7. Branding asset requires auth
     expect(
       (await request(app).get("/api/print/branding/house82_letterhead_v1.jpg")).status
     ).toBe(401);
     expect(
-      (await rec.get("/api/print/branding/house82_letterhead_v1.jpg")).status
+      (await itUser.get("/api/print/branding/house82_letterhead_v1.jpg")).status
     ).toBe(200);
   });
 });

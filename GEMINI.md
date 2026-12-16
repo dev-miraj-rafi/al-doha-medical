@@ -14,7 +14,7 @@ Every future session working in this workspace **MUST** read these files before 
 2. `docs/02-workflow-design.md` — All 20 end-to-end business & technical workflows
 3. `docs/03-architecture-design.md` — System topology & 1 vCPU / 2 GB RAM / 25 GB NVMe budget
 4. `docs/04-database-design.md` — Complete PostgreSQL ERD, tables, keys, indexes, ledger & file metadata
-5. `docs/05-permission-matrix.md` — Role-by-role permission matrix (Reception, IT, Management, Super Admin)
+5. `docs/05-permission-matrix.md` — Role-by-role permission matrix (IT Executive, Management, Super Admin)
 6. `docs/06-windows-bridge-plan.md` — .NET 8 C# Windows Bridge, SLK20R SDK (`5.3.0.33`), watched folders & outbox sync
 7. `docs/07-print-template-strategy.md` — Exact specs for all 5 Blank-A4 print formats & immutable snapshots
 8. `docs/08-security-recovery-plan.md` — Auth, RBAC, upload security, audit logs, R2 backups & recovery

@@ -185,10 +185,23 @@ describe("Phase 9 Full System, Security, Entity-Relationship & Loaded-Data E2E A
       .send({ roleCode: "MANAGEMENT" });
     expect(selfDemote.status).toBe(400);
 
-    // 3. Create Reception, IT, and Management users
+    // 3. Enforce strict 3-role architecture: old RECEPTION_OPERATOR / IT_OPERATOR rejected 400
+    for (const removedRole of ["RECEPTION_OPERATOR", "IT_OPERATOR"]) {
+      const badRole = await admin
+        .post("/api/users")
+        .set("x-csrf-token", adminCsrf)
+        .send({
+          username: `bad_${removedRole.toLowerCase()}`,
+          fullName: "Removed Role",
+          roleCode: removedRole,
+          password: "UserPass@2026!",
+        });
+      expect(badRole.status).toBe(400);
+    }
+
+    // Create IT Executive and Management users
     for (const [username, roleCode] of [
-      ["rec_audit", "RECEPTION_OPERATOR"],
-      ["it_audit", "IT_OPERATOR"],
+      ["it_audit", "IT_EXECUTIVE"],
       ["mgr_audit", "MANAGEMENT"],
     ] as const) {
       const r = await admin
@@ -203,15 +216,13 @@ describe("Phase 9 Full System, Security, Entity-Relationship & Loaded-Data E2E A
       expect(r.status).toBe(201);
     }
 
-    const { agent: rec, res: recLogin } = await loginAs("rec_audit", "UserPass@2026!");
     const { agent: itUser, res: itLogin } = await loginAs("it_audit", "UserPass@2026!");
     const { agent: mgr } = await loginAs("mgr_audit", "UserPass@2026!");
-    const recCsrf: string = recLogin.body.csrfToken;
     const itCsrf: string = itLogin.body.csrfToken;
 
     // 4. CSRF rejection when header missing or forged
-    const countryId = (await rec.get("/api/master/countries")).body.items[0].id;
-    const noCsrf = await rec.post("/api/cases").send({
+    const countryId = (await itUser.get("/api/master/countries")).body.items[0].id;
+    const noCsrf = await itUser.post("/api/cases").send({
       regNo: "F-26-9901",
       regDate: "2026-12-16",
       countryId,
@@ -239,12 +250,12 @@ describe("Phase 9 Full System, Security, Entity-Relationship & Loaded-Data E2E A
 
     const adminAuditCheck = await admin.get("/api/audit-logs?eventType=USER_CREATED");
     expect(adminAuditCheck.status).toBe(200);
-    expect(adminAuditCheck.body.items.length).toBeGreaterThanOrEqual(3);
+    expect(adminAuditCheck.body.items.length).toBeGreaterThanOrEqual(2);
 
-    // 7. Create a case, upload Photo (Reception OK) & X-Ray (Reception 403 -> IT 201 -> Reception view content 403)
-    const caseRes = await rec
+    // 7. IT Executive can create case, upload & verify Photo + X-Ray, stream content, print & deliver, while blocked from Accounts/HR/Archive/Admin
+    const caseRes = await itUser
       .post("/api/cases")
-      .set("x-csrf-token", recCsrf)
+      .set("x-csrf-token", itCsrf)
       .send({
         regNo: "F-26-9902",
         regDate: "2026-12-16",
@@ -257,24 +268,16 @@ describe("Phase 9 Full System, Security, Entity-Relationship & Loaded-Data E2E A
     const caseId: string = caseRes.body.id;
 
     const sampleJpg = await makeTestImage(700, 800);
-    const recPhoto = await rec
+    const itPhoto = await itUser
       .post(`/api/attachments/cases/${caseId}/PHOTO/upload`)
-      .set("x-csrf-token", recCsrf)
+      .set("x-csrf-token", itCsrf)
       .attach("file", sampleJpg, "photo.jpg");
-    expect(recPhoto.status).toBe(201);
+    expect(itPhoto.status).toBe(201);
     const photoVer = await prisma.attachmentVersion.findUniqueOrThrow({
-      where: { id: recPhoto.body.activeVersionId },
+      where: { id: itPhoto.body.activeVersionId },
     });
     createdVpsFiles.push(photoVer.relativeStorageKey);
 
-    // Reception blocked (403) uploading X-Ray per 05-permission-matrix Row 15
-    const recXray = await rec
-      .post(`/api/attachments/cases/${caseId}/XRAY/upload`)
-      .set("x-csrf-token", recCsrf)
-      .attach("file", sampleJpg, "xray.jpg");
-    expect(recXray.status).toBe(403);
-
-    // IT uploads & verifies X-Ray cleanly
     const itXray = await itUser
       .post(`/api/attachments/cases/${caseId}/XRAY/upload`)
       .set("x-csrf-token", itCsrf)
@@ -284,27 +287,39 @@ describe("Phase 9 Full System, Security, Entity-Relationship & Loaded-Data E2E A
     const xrayVer = await prisma.attachmentVersion.findUniqueOrThrow({ where: { id: xrayVerId } });
     createdVpsFiles.push(xrayVer.relativeStorageKey);
 
-    // Reception CANNOT view X-Ray binary content (403), CAN view Photo binary content (200)
-    expect((await rec.get(`/api/attachments/versions/${xrayVerId}/content`)).status).toBe(403);
-    expect((await rec.get(`/api/attachments/versions/${photoVer.id}/content`)).status).toBe(200);
+    expect((await itUser.get(`/api/attachments/versions/${photoVer.id}/content`)).status).toBe(200);
     expect((await itUser.get(`/api/attachments/versions/${xrayVerId}/content`)).status).toBe(200);
 
-    // 8. Dashboard hides backup health for Reception, shows for Management/Admin
-    const recDash = await rec.get("/api/dashboard/summary");
-    expect(recDash.status).toBe(200);
-    expect(recDash.body.systemHealth.lastBackupStatus).toBeNull();
+    // Restricted modules remain 403 for IT Executive
+    expect((await itUser.get("/api/accounts/overview")).status).toBe(403);
+    expect((await itUser.get("/api/hr/employees")).status).toBe(403);
+    expect((await itUser.get("/api/admin/overview")).status).toBe(403);
+    expect((await itUser.get("/api/saudi-final/records")).status).toBe(403);
+    expect(
+      (
+        await itUser
+          .patch(`/api/cases/${caseId}/archive`)
+          .set("x-csrf-token", itCsrf)
+          .send({ status: "ARCHIVED", reason: "Unauthorized" })
+      ).status
+    ).toBe(403);
+
+    // 8. Dashboard hides backup health for IT Executive
+    const itDash = await itUser.get("/api/dashboard/summary");
+    expect(itDash.status).toBe(200);
+    expect(itDash.body.systemHealth.lastBackupStatus).toBeNull();
 
     // 9. Path traversal & parameterized SQLi resilience
-    expect((await rec.get("/api/print/branding/..%2F..%2F.env")).status).toBe(400);
-    const sqliSearch = await rec.get("/api/cases?q=%27%20OR%201%3D1%20--");
+    expect((await itUser.get("/api/print/branding/..%2F..%2F.env")).status).toBe(400);
+    const sqliSearch = await itUser.get("/api/cases?q=%27%20OR%201%3D1%20--");
     expect(sqliSearch.status).toBe(200);
     expect(sqliSearch.body.items).toHaveLength(0);
 
     // Oversized file (>10MB) rejected cleanly with 413 (not 500)
     const oversized = Buffer.alloc(10 * 1024 * 1024 + 512, 0x41);
-    const tooBig = await rec
+    const tooBig = await itUser
       .post(`/api/attachments/cases/${caseId}/PHOTO/upload`)
-      .set("x-csrf-token", recCsrf)
+      .set("x-csrf-token", itCsrf)
       .attach("file", oversized, "huge.jpg");
     expect(tooBig.status).toBe(413);
   });

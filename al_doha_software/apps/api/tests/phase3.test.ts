@@ -107,17 +107,17 @@ describe("Phase 3 Windows Bridge Sync API, Idempotency & Tickets", () => {
       .post("/api/users")
       .set("x-csrf-token", adminCsrf)
       .send({
-        username: "rec_p3",
-        fullName: "Reception P3",
-        roleCode: "RECEPTION_OPERATOR",
+        username: "it_p3",
+        fullName: "IT Executive P3",
+        roleCode: "IT_EXECUTIVE",
         password: "Password123!",
       });
 
-    const { agent: rec, res: recLogin } = await loginAs("rec_p3", "Password123!");
+    const { agent: itExec, res: itExecLogin } = await loginAs("it_p3", "Password123!");
     expect(
-      (await rec
+      (await itExec
         .post("/api/bridge/installations")
-        .set("x-csrf-token", recLogin.body.csrfToken)
+        .set("x-csrf-token", itExecLogin.body.csrfToken)
         .send({ workstationName: "Bad Attempt" })).status
     ).toBe(403);
 
@@ -125,7 +125,7 @@ describe("Phase 3 Windows Bridge Sync API, Idempotency & Tickets", () => {
       .post("/api/bridge/installations")
       .set("x-csrf-token", adminCsrf)
       .send({
-        workstationName: "Reception-PC-1",
+        workstationName: "IT-PC-1",
         watchedPhotoDir: "D:\\Scans\\Photos",
         watchedXrayDir: "D:\\Scans\\XRays",
       });
@@ -134,7 +134,7 @@ describe("Phase 3 Windows Bridge Sync API, Idempotency & Tickets", () => {
     const instId: string = regRes.body.id;
 
     // Dashboard starts OFFLINE
-    const dashBefore = await rec.get("/api/dashboard/summary");
+    const dashBefore = await itExec.get("/api/dashboard/summary");
     expect(dashBefore.body.bridgeStatus).toBe("OFFLINE");
 
     // Bridge sends heartbeat
@@ -151,15 +151,15 @@ describe("Phase 3 Windows Bridge Sync API, Idempotency & Tickets", () => {
     expect(hbRes.status).toBe(200);
     expect(hbRes.body.watchedPhotoDir).toBe("D:\\Scans\\Photos");
 
-    const dashAfter = await rec.get("/api/dashboard/summary");
+    const dashAfter = await itExec.get("/api/dashboard/summary");
     expect(dashAfter.body.bridgeStatus).toBe("ONLINE");
     expect(dashAfter.body.bridgePendingUploads).toBe(2);
 
-    // Reception sees sanitized status only (no watchedPhotoDir)
-    const recList = await rec.get("/api/bridge/installations");
-    expect(recList.status).toBe(200);
-    expect(recList.body.items[0].online).toBe(true);
-    expect(recList.body.items[0].watchedPhotoDir).toBeUndefined();
+    // IT Executive sees sanitized status only (no watchedPhotoDir)
+    const execList = await itExec.get("/api/bridge/installations");
+    expect(execList.status).toBe(200);
+    expect(execList.body.items[0].online).toBe(true);
+    expect(execList.body.items[0].watchedPhotoDir).toBeUndefined();
 
     // Revoking installation blocks subsequent Bridge requests immediately
     const revokeRes = await admin

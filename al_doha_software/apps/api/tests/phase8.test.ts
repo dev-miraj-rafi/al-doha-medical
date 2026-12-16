@@ -108,13 +108,13 @@ describe("Phase 8 Three Daylight Medical Themes, Profile Reset & Separate Admin 
       .post("/api/users")
       .set("x-csrf-token", adminCsrf)
       .send({
-        username: "rec_theme",
-        fullName: "Reception Theme User",
-        roleCode: "RECEPTION_OPERATOR",
+        username: "it_theme",
+        fullName: "IT Executive Theme User",
+        roleCode: "IT_EXECUTIVE",
         password: "UserPass@2026!",
       });
 
-    const { agent: rec, res: recLogin } = await loginAs("rec_theme", "UserPass@2026!");
+    const { agent: rec, res: recLogin } = await loginAs("it_theme", "UserPass@2026!");
     const recCsrf: string = recLogin.body.csrfToken;
 
     for (const theme of ["THEME_BLUE", "THEME_SAGE", "THEME_TEAL"]) {
@@ -147,14 +147,13 @@ describe("Phase 8 Three Daylight Medical Themes, Profile Reset & Separate Admin 
     expect(histRes.body.items[0].note).toBe("Rotating password for shift");
   });
 
-  it("isolates Admin Control strictly to Super Admin (403 for Reception, IT, Management) and provides telemetry, session revocation, unlock, config & backup snapshot", async () => {
+  it("isolates Admin Control strictly to Super Admin (403 for IT Executive and Management) and provides telemetry, session revocation, unlock, config & backup snapshot", async () => {
     const { agent: admin, res: adminLogin } = await loginAs(ADMIN_USER, ADMIN_PASS);
     const adminCsrf: string = adminLogin.body.csrfToken;
 
     const createdUserIds: Record<string, string> = {};
     for (const [username, roleCode] of [
-      ["rec_adm", "RECEPTION_OPERATOR"],
-      ["it_adm", "IT_OPERATOR"],
+      ["it_adm", "IT_EXECUTIVE"],
       ["mgr_adm", "MANAGEMENT"],
     ] as const) {
       const u = await admin
@@ -169,12 +168,10 @@ describe("Phase 8 Three Daylight Medical Themes, Profile Reset & Separate Admin 
       createdUserIds[username] = u.body.id;
     }
 
-    const { agent: rec, res: recLogin } = await loginAs("rec_adm", "UserPass@2026!");
     const { agent: itUser, res: itLogin } = await loginAs("it_adm", "UserPass@2026!");
     const { agent: mgr, res: mgrLogin } = await loginAs("mgr_adm", "UserPass@2026!");
 
     for (const [agent, csrf] of [
-      [rec, recLogin.body.csrfToken],
       [itUser, itLogin.body.csrfToken],
       [mgr, mgrLogin.body.csrfToken],
     ] as const) {
@@ -203,22 +200,22 @@ describe("Phase 8 Three Daylight Medical Themes, Profile Reset & Separate Admin 
     const overview = await admin.get("/api/admin/overview");
     expect(overview.status).toBe(200);
     expect(overview.body.runtime.dbSizeBytes).toBeGreaterThan(0);
-    expect(overview.body.counts.activeSessions).toBeGreaterThanOrEqual(4);
+    expect(overview.body.counts.activeSessions).toBeGreaterThanOrEqual(3);
     expect(overview.body.counts.recentErrors24h).toBe(1);
 
-    // Active sessions & force-revoke Reception session
+    // Active sessions & force-revoke IT Executive session
     const sessList = await admin.get("/api/admin/sessions");
     expect(sessList.status).toBe(200);
-    const recSession = sessList.body.items.find(
-      (s: { username: string }) => s.username === "rec_adm"
+    const itSession = sessList.body.items.find(
+      (s: { username: string }) => s.username === "it_adm"
     );
-    expect(recSession).toBeTruthy();
+    expect(itSession).toBeTruthy();
 
     const revokeRes = await admin
-      .delete(`/api/admin/sessions/${recSession.id}`)
+      .delete(`/api/admin/sessions/${itSession.id}`)
       .set("x-csrf-token", adminCsrf);
     expect(revokeRes.status).toBe(200);
-    expect((await rec.get("/api/auth/me")).status).toBe(401);
+    expect((await itUser.get("/api/auth/me")).status).toBe(401);
 
     // Lock IT user via 5 failed logins -> unlock via Admin Control
     for (let i = 0; i < 5; i += 1) {

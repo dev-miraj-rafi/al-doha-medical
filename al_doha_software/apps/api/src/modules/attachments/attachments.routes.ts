@@ -160,7 +160,7 @@ attachmentsRouter.post(
       const caseId = String(req.params.caseId);
       const type = parseAttachmentType(String(req.params.type));
       if (type === "XRAY" && !req.auth!.permissions.has(PERMISSIONS.ATTACHMENT_VERIFY)) {
-        throw new HttpError(403, "Forbidden: Reception has X-Ray status-only access");
+        throw new HttpError(403, "Forbidden: insufficient X-Ray attachment permission");
       }
 
       if (!req.file || !req.file.buffer) {
@@ -301,7 +301,7 @@ attachmentsRouter.get(
         version.attachment.attachmentType === "XRAY" &&
         !req.auth!.permissions.has(PERMISSIONS.ATTACHMENT_VERIFY)
       ) {
-        throw new HttpError(403, "Forbidden: Reception has X-Ray status-only access");
+        throw new HttpError(403, "Forbidden: insufficient X-Ray attachment permission");
       }
 
       const data = await storageProvider.getObject(

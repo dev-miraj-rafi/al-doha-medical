@@ -110,17 +110,17 @@ describe("Phase 1 API, RBAC, Security & Master Data", () => {
       });
     expect(weakAdmin.status).toBe(400);
 
-    // Create Reception user for lockout test
-    const createRec = await admin
+    // Create IT Executive user for lockout test
+    const createItExec = await admin
       .post("/api/users")
       .set("x-csrf-token", csrf)
       .send({
         username: "rec1",
-        fullName: "Reception One",
-        roleCode: "RECEPTION_OPERATOR",
+        fullName: "IT Executive One",
+        roleCode: "IT_EXECUTIVE",
         password: "Password123!",
       });
-    expect(createRec.status).toBe(201);
+    expect(createItExec.status).toBe(201);
 
     for (let i = 0; i < 4; i++) {
       const fail = await request(app)
@@ -151,8 +151,8 @@ describe("Phase 1 API, RBAC, Security & Master Data", () => {
       .set("x-csrf-token", adminCsrf)
       .send({
         username: "it1",
-        fullName: "IT Operator",
-        roleCode: "IT_OPERATOR",
+        fullName: "IT Executive",
+        roleCode: "IT_EXECUTIVE",
         password: "Password123!",
       });
 
@@ -199,13 +199,12 @@ describe("Phase 1 API, RBAC, Security & Master Data", () => {
     expect(newLogin.res.status).toBe(200);
   });
 
-  it("enforces backend RBAC boundaries across Reception, IT, Management, and Super Admin", async () => {
+  it("enforces backend RBAC boundaries across IT Executive, Management, and Super Admin", async () => {
     const { agent: admin, res: adminLogin } = await loginAs(ADMIN_USER, ADMIN_PASS);
     const adminCsrf: string = adminLogin.body.csrfToken;
 
     for (const u of [
-      { username: "rec_rbac", fullName: "Rec", roleCode: "RECEPTION_OPERATOR" },
-      { username: "it_rbac", fullName: "IT", roleCode: "IT_OPERATOR" },
+      { username: "it_rbac", fullName: "IT Exec", roleCode: "IT_EXECUTIVE" },
       { username: "mgr_rbac", fullName: "Mgr", roleCode: "MANAGEMENT" },
     ]) {
       await admin
@@ -214,18 +213,14 @@ describe("Phase 1 API, RBAC, Security & Master Data", () => {
         .send({ ...u, password: "Password123!" });
     }
 
-    const { agent: rec, res: recRes } = await loginAs("rec_rbac", "Password123!");
     const { agent: itUser, res: itRes } = await loginAs("it_rbac", "Password123!");
     const { agent: mgr, res: mgrRes } = await loginAs("mgr_rbac", "Password123!");
 
     const medTypesRes = await admin.get("/api/master/medical-types");
     const firstMedTypeId: string = medTypesRes.body.items[0].id;
 
-    // Reception & IT blocked from Admin, Audit, Master edits, Price edits, Settings
-    for (const [staff, staffCsrf] of [
-      [rec, recRes.body.csrfToken],
-      [itUser, itRes.body.csrfToken],
-    ] as const) {
+    // IT Executive blocked from Admin, Audit, Master edits, Price edits, Settings
+    for (const [staff, staffCsrf] of [[itUser, itRes.body.csrfToken]] as const) {
       expect((await staff.get("/api/users")).status).toBe(403);
       expect((await staff.get("/api/audit-logs")).status).toBe(403);
       expect(
@@ -244,7 +239,7 @@ describe("Phase 1 API, RBAC, Security & Master Data", () => {
           .send({ valueJson: { url: "https://bad.example" } })).status
       ).toBe(403);
 
-      // Medical types omit prices for Reception & IT
+      // Medical types omit prices for IT Executive
       const mtView = await staff.get("/api/master/medical-types");
       expect(mtView.status).toBe(200);
       expect(mtView.body.items[0].currentPrice).toBeUndefined();

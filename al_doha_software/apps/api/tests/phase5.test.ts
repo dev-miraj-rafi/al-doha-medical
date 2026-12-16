@@ -109,19 +109,19 @@ describe("Phase 5 Independent Accounts Department & Cash Reconciliation", () => 
       expect(res.status).toBe(201);
     };
 
-    await createUser("rec_acc_test", "RECEPTION_OPERATOR");
-    await createUser("it_acc_test", "IT_OPERATOR");
+    await createUser("it_acc_test", "IT_EXECUTIVE");
     await createUser("mgr_acc_test", "MANAGEMENT");
 
-    const { agent: recAgent, res: recLogin } = await loginAs("rec_acc_test", "UserPass@2026!");
-    const recCsrf = recLogin.body.csrfToken;
-    expect((await recAgent.get("/api/accounts/overview")).status).toBe(403);
-    expect((await recAgent.get("/api/accounts/charges")).status).toBe(403);
+    const { agent: itAgent, res: itLogin } = await loginAs("it_acc_test", "UserPass@2026!");
+    const itCsrf = itLogin.body.csrfToken;
+    expect((await itAgent.get("/api/accounts/overview")).status).toBe(403);
+    expect((await itAgent.get("/api/accounts/charges")).status).toBe(403);
+    expect((await itAgent.get("/api/accounts/references/ledger")).status).toBe(403);
     expect(
       (
-        await recAgent
+        await itAgent
           .post("/api/accounts/expenses")
-          .set("x-csrf-token", recCsrf)
+          .set("x-csrf-token", itCsrf)
           .send({
             effectiveBusinessDate: "2026-12-17",
             category: "Snacks",
@@ -130,10 +130,6 @@ describe("Phase 5 Independent Accounts Department & Cash Reconciliation", () => 
           })
       ).status
     ).toBe(403);
-
-    const { agent: itAgent } = await loginAs("it_acc_test", "UserPass@2026!");
-    expect((await itAgent.get("/api/accounts/overview")).status).toBe(403);
-    expect((await itAgent.get("/api/accounts/references/ledger")).status).toBe(403);
 
     const { agent: mgrAgent } = await loginAs("mgr_acc_test", "UserPass@2026!");
     const mgrOverview = await mgrAgent.get("/api/accounts/overview");

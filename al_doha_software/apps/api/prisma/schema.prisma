@@ -12,8 +12,7 @@ datasource db {
 // =========================================================
 
 enum RoleCode {
-  RECEPTION_OPERATOR
-  IT_OPERATOR
+  IT_EXECUTIVE
   MANAGEMENT
   SUPER_ADMIN
 }

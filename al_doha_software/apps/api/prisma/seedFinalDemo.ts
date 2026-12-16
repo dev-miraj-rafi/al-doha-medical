@@ -242,7 +242,7 @@ async function seedFinalDemoDataset(): Promise<void> {
     create: { key: "saudi_final_retention", valueJson: { days: 60 } },
   });
 
-  // 2. Create Management, Reception Staff, and IT Staff users
+  // 2. Create Management and IT Executive users (strict 3-role model)
   const roles = await prisma.role.findMany();
   const roleIdMap = new Map<RoleCode, string>(roles.map((r) => [r.code, r.id]));
 
@@ -265,18 +265,11 @@ async function seedFinalDemoDataset(): Promise<void> {
       theme: "THEME_BLUE",
     },
     {
-      username: "reception",
-      fullName: "Nusrat Jahan",
-      roleCode: "RECEPTION_OPERATOR",
-      password: "AlDoha@Staff2026!",
-      theme: "THEME_TEAL",
-    },
-    {
-      username: "itstaff",
+      username: "itexec",
       fullName: "Tanvir Ahmed",
-      roleCode: "IT_OPERATOR",
-      password: "AlDoha@Staff2026!",
-      theme: "THEME_SAGE",
+      roleCode: "IT_EXECUTIVE",
+      password: "AlDoha@IT2026!",
+      theme: "THEME_TEAL",
     },
   ];
 
@@ -297,8 +290,7 @@ async function seedFinalDemoDataset(): Promise<void> {
     createdUsers.set(u.username, row.id);
   }
 
-  const receptionId = createdUsers.get("reception")!;
-  const itId = createdUsers.get("itstaff")!;
+  const itExecId = createdUsers.get("itexec")!;
 
   // 3. Enrich Master Data cleanly (wipe core sample master data & load clinic master data)
   await prisma.medicalPriceHistory.deleteMany();
@@ -428,7 +420,7 @@ async function seedFinalDemoDataset(): Promise<void> {
         religion: "ISLAM",
         nationality: "BANGLADESHI",
         primaryPassportNoNorm: passportNorm,
-        createdById: receptionId,
+        createdById: itExecId,
       },
     });
 
@@ -483,7 +475,7 @@ async function seedFinalDemoDataset(): Promise<void> {
         receiptInWord: p.inWord,
         caseStatus: initialCaseStatus,
         isArchived: false,
-        createdById: receptionId,
+        createdById: itExecId,
       },
     });
 
@@ -596,8 +588,8 @@ async function seedFinalDemoDataset(): Promise<void> {
             source: item.source,
             originalFilenameSanitized: `${prefix}_${item.type.toLowerCase()}.${item.proc.ext}`,
             verificationStatus: targetVerStatus,
-            uploadedById: item.type === "PHOTO" ? receptionId : itId,
-            verifiedById: targetVerStatus === "VERIFIED" ? itId : null,
+            uploadedById: itExecId,
+            verifiedById: targetVerStatus === "VERIFIED" ? itExecId : null,
             verifiedAt: targetVerStatus === "VERIFIED" ? new Date() : null,
           },
         });
@@ -710,7 +702,7 @@ async function seedFinalDemoDataset(): Promise<void> {
           snapshotVersion: 1,
           verificationToken: token,
           payloadJson: payload as unknown as Prisma.InputJsonValue,
-          issuedById: itId,
+          issuedById: itExecId,
         },
       });
 
@@ -719,7 +711,7 @@ async function seedFinalDemoDataset(): Promise<void> {
           data: {
             id: generateUuidV7(),
             snapshotId: snapId,
-            printedById: receptionId,
+            printedById: itExecId,
             isReprint: false,
           },
         });
@@ -730,7 +722,7 @@ async function seedFinalDemoDataset(): Promise<void> {
           data: {
             id: generateUuidV7(),
             caseId,
-            deliveredById: receptionId,
+            deliveredById: itExecId,
             receivedByName: `${p.name} (Self)`,
             receiverPhone: "01711-000999",
           },
@@ -928,7 +920,7 @@ async function seedFinalDemoDataset(): Promise<void> {
         widthPx: procPortrait.widthPx,
         heightPx: procPortrait.heightPx,
         capturedAt,
-        capturedById: receptionId,
+        capturedById: itExecId,
         status: sf.status,
         lastExportedAt: sf.status === "EXPORTED" ? capturedAt : null,
       },
@@ -951,7 +943,7 @@ async function seedFinalDemoDataset(): Promise<void> {
   };
 
   if (
-    summary.users !== 4 ||
+    summary.users !== 3 ||
     summary.patients !== 25 ||
     summary.medicalCases !== 25 ||
     summary.employees !== 4 ||

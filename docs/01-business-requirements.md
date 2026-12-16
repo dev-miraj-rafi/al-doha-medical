@@ -36,7 +36,7 @@
 | ID | Requirement | Status | Notes |
 | :--- | :--- | :--- | :--- |
 | FR-AUTH-01 | Individual username + password accounts only; shared accounts prohibited; public self-registration disabled. | `[Confirmed]` | Part 2.3. |
-| FR-AUTH-02 | Four roles: **Reception Operator**, **IT Operator**, **Management**, **Super Admin** (separating Reception & IT permissions per Part 2.1). | `[Confirmed]` | Backend RBAC enforced on every endpoint. |
+| FR-AUTH-02 | Strictly three roles: **IT Executive** (`IT_EXECUTIVE`), **Management** (`MANAGEMENT`), **Super Admin** (`SUPER_ADMIN`). | `[Confirmed]` | Backend RBAC enforced on every endpoint. |
 | FR-AUTH-03 | Password reset requests submitted by users require Super Admin authorization & execution. | `[Confirmed]` | Part 2.1 & 10.1. |
 | FR-AUTH-04 | Super Admin authenticates with **strong password only** (no MFA/TOTP), protected by Argon2id, progressive login rate limiting, lockout, and audit logging. | `[Confirmed]` | Decision **D-12**. |
 | FR-AUTH-05 | Unified **Profile & Settings** menu identical for all users: own account info, in-app password reset request + history, and **3 daylight medical themes** (`Clinical Teal`, `MedCore Blue`, `Soft Sage Ivory`; color palette only, no dark mode for clinic staff). | `[Confirmed]` | Part 10.1 & 10.2 (Step 8). |

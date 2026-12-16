@@ -35,22 +35,22 @@ flowchart TD
 ## Detailed Workflows (1–20)
 
 ### 1. Patient Registration
-- **Actor:** Reception Operator / IT Operator / Management.
+- **Actor:** IT Executive / Management.
 - **Steps:** Enter `Passport No` + `Nationality` → normalized duplicate person check runs → if new person, enter Personal & Passport info + Case fields (`REG. NO` triggers live duplicate ID check on input) → `REG. DATE` auto-sets `EXPIRY DATE = REG. DATE + 90 days` (editable) and `DOB + REG. DATE` auto-calculates `AGE` → Save as `Draft` or `Awaiting Attachments` → creates `patients`, `patient_passports`, `medical_cases`, `medical_case_exams`, and initial `attachments` metadata rows in one PostgreSQL transaction.
 - **Module Interactions:** Duplicate Engine, Case Registry, Audit Logs.
 
 ### 2. Existing Patient Search
-- **Actor:** Reception / IT / Management.
+- **Actor:** IT Executive / Management.
 - **Steps:** Search by Passport No, Patient ID, `REG. NO`, or Name → open Patient Profile showing all past Medical Cases → click **"New Medical Case"** to reuse the persistent `patient_id` & `patient_passports` without duplicating the person record.
 - **Module Interactions:** Patient Identity, Medical Cases, Saudi Final (links to same `patient_id`).
 
 ### 3. Medical Case Creation (and Edit)
-- **Actor:** Reception / IT / Management.
+- **Actor:** IT Executive / Management.
 - **Steps:** Enter unique manual `REG. NO` (instant check against `medical_cases.reg_no` shows green "Available" or red "Duplicate ID — already assigned to [Name]"), `REG. DATE`, Country, Agency, Medical Type, Lab/Exam/Single-Test/Receipt fields → on **Edit** of an existing case months later, changing `REG. DATE` automatically recalculates `AGE` from `DOB` relative to the new `REG. DATE`. Live Photo/Fingerprint/X-ray status badges display directly on the form (non-blocking per D-06).
 - **Module Interactions:** Master Data, Attachment Status Calculator, Audit Logs.
 
 ### 4. Photo Scanning & Upload (Photoshop Folder + Web Single Upload/Overwrite)
-- **Actor:** IT Staff + AL Doha Windows Bridge.
+- **Actor:** IT Executive + AL Doha Windows Bridge.
 - **Steps:**
   - *Path A (Watched Folder):* IT scans photo, edits in Photoshop, saves as `<REG_NO>.jpg` (e.g., `F-26-2135.jpg` or `BR-26-530.jpg`) inside the admin-configured Photo watched folder → Bridge waits for file lock release, validates magic bytes, resizes/compresses to high-quality JPEG (`max 600×720 px`, q88–90, 4:4:4 chroma), computes SHA-256 + UUIDv7 `operation_id`, queues in SQLite outbox, uploads via HTTPS → VPS saves to `/var/lib/aldoha/storage/photos/...` and inserts `attachment_versions` (`status = UPLOADED`). Overwriting `<REG_NO>.jpg` with a modified image creates `version_no = N+1`.
   - *Path B (Web UI):* Staff uploads or replaces a single photo directly on Add/Edit Patient or Photo Management page; backend compresses identically and creates `vN+1`.
@@ -58,12 +58,12 @@ flowchart TD
 - **Module Interactions:** Windows Bridge, Local VPS Storage, Attachment Status, Audit Logs.
 
 ### 5. Fingerprint Capture (ZKTeco SLK20R via Dashboard & Bridge)
-- **Actor:** Reception / IT Staff + AL Doha Bridge.
+- **Actor:** IT Executive + AL Doha Bridge.
 - **Steps:** Open Dashboard **"Capture Fingerprint"** (or patient's Fingerprint tab) → enter/search `REG. NO` or Patient ID and confirm Passenger Name & Passport → click **Start Capture** → Web App requests short-lived signed `capture_ticket` from backend and calls `http://127.0.0.1:47821/capture` → Bridge activates SLK20R via `ZKFPM_AcquireFingerprintImage` (**image-only, zero biometric template**), displays crisp grayscale preview → staff confirms → Bridge encodes lossless 8-bit grayscale PNG, writes to SQLite outbox (`operation_id` + SHA-256), uploads to VPS → VPS writes `/var/lib/aldoha/storage/fingerprints/...`, verifies SHA-256, returns `attachment_version_id` → Bridge marks synced and removes temporary local file → UI updates Fingerprint status immediately.
 - **Module Interactions:** Windows Bridge, SLK20R SDK, VPS Storage, Report Print Engine.
 
 ### 6. X-Ray Upload (Photoshop Folder + Web Single Upload/Overwrite)
-- **Actor:** IT Staff + AL Doha Windows Bridge.
+- **Actor:** IT Executive + AL Doha Windows Bridge.
 - **Steps:** Same dual workflow as Photo using the admin-configured **X-Ray watched folder** (or X-Ray Management web upload). Bridge/backend validates magic bytes and compresses to high-quality grayscale JPEG (`max 1600×1600 px`, q88, ~150–280 KB) or stores validated PDF scan → saves to `/var/lib/aldoha/storage/xrays/...` → IT verifies (`UPLOADED → VERIFIED`).
 - **Module Interactions:** Windows Bridge, VPS Storage, Attachment Status, Online Print Templates.
 
@@ -73,12 +73,12 @@ flowchart TD
 - **Module Interactions:** Attachments, Case Lifecycle, Operational Dashboard KPIs.
 
 ### 8. Report Printing (5 Blank-A4 Formats, Zero Stored PDFs)
-- **Actor:** Authorized Staff (IT / Reception / Management).
+- **Actor:** Authorized Staff (IT Executive / Management).
 - **Steps:** Open Case → choose format (`Online QR`, `Online with Sign & Seal`, `Pre-Test`, `Single Test`, or `Money Receipt`) → backend captures/reuses an immutable `issued_report_snapshots` row (freezing all case/patient/exam values, active `attachment_version_id`s, active House-82 letterhead/doctor sign/seal assets, template version, and a cryptographic 256-bit `verification_token` for QR) → opens locked Blank-A4 Print View → loads images via authenticated Express streaming (`GET /api/attachments/versions/:versionId/content`) + renders inline SVG 1D Barcode & SVG QR Code → waits for all images to decode → triggers `window.print()` → records `print_events` (`status = PRINTED`). Zero PDF binaries saved.
 - **Module Interactions:** Snapshot Store, VPS Storage Streaming, Print History, Audit Logs.
 
 ### 9. Report Delivery Confirmation
-- **Actor:** Reception / IT / Management.
+- **Actor:** IT Executive / Management.
 - **Steps:** Printing never auto-marks Delivered. When passenger/agent physically collects the report, authorized staff clicks **"Confirm Delivery"** → enters receiver name/phone/notes → backend inserts `delivery_events`, sets `case_status = DELIVERED`, updates Dashboard KPIs, and writes `audit_logs`.
 - **Module Interactions:** Case Lifecycle, Operational Dashboard, Audit Logs.
 
@@ -118,7 +118,7 @@ flowchart TD
 - **Module Interactions:** Windows Bridge, HR/Payroll, Audit Logs.
 
 ### 17. Saudi Final Photo Capture (Lightweight Feature on R2)
-- **Actor:** Reception / IT / Management.
+- **Actor:** IT Executive / Management.
 - **Steps:** Click **Capture Saudi Final Photo** on Dashboard → enter/search Passport No (links `patient_id` if existing patient found, otherwise captures **Passenger Name + Passport No + optional Reference** only — no medical form) → browser opens live webcam (`getUserMedia`) → preview → retake → confirm → backend compresses to high-quality color JPEG (q92–94, up to `1200×1600 px`) and uploads to **Cloudflare R2** (`saudi_final_records`).
 - **Module Interactions:** Patient Identity (optional link), Cloudflare R2, 60-Day Retention Job.
 

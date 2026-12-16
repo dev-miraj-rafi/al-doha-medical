@@ -118,12 +118,12 @@ describe("Phase 7 Saudi Final Management (R2 High-Res JPEG, ZIP Export & 60-Day 
     await prisma.$disconnect();
   });
 
-  it("enforces RBAC: Reception/IT can capture only; Management manages list & ZIP export; Super Admin purges", async () => {
+  it("enforces RBAC: IT Executive can capture only; Management manages list & ZIP export; Super Admin purges", async () => {
     const { agent: admin, res: adminLogin } = await loginAs(ADMIN_USER, ADMIN_PASS);
     const adminCsrf: string = adminLogin.body.csrfToken;
 
     for (const [username, roleCode] of [
-      ["rec_sf", "RECEPTION_OPERATOR"],
+      ["it_sf", "IT_EXECUTIVE"],
       ["mgr_sf", "MANAGEMENT"],
     ] as const) {
       await admin
@@ -137,15 +137,15 @@ describe("Phase 7 Saudi Final Management (R2 High-Res JPEG, ZIP Export & 60-Day 
         });
     }
 
-    const { agent: rec, res: recLogin } = await loginAs("rec_sf", "UserPass@2026!");
-    const recCsrf: string = recLogin.body.csrfToken;
+    const { agent: itExec, res: itLogin } = await loginAs("it_sf", "UserPass@2026!");
+    const itCsrf: string = itLogin.body.csrfToken;
 
     const sampleJpg = await makeSampleJpeg(800, 1000);
 
-    // Reception CAN capture
-    const capRes = await rec
+    // IT Executive CAN capture
+    const capRes = await itExec
       .post("/api/saudi-final/records")
-      .set("x-csrf-token", recCsrf)
+      .set("x-csrf-token", itCsrf)
       .field("passengerName", "Tariq Mahmud")
       .field("passportNo", "EB0112233")
       .attach("photo", sampleJpg, { filename: "cam.jpg", contentType: "image/jpeg" });
@@ -154,22 +154,22 @@ describe("Phase 7 Saudi Final Management (R2 High-Res JPEG, ZIP Export & 60-Day 
     const dbRec = await prisma.saudiFinalRecord.findUniqueOrThrow({ where: { id: recId } });
     if (dbRec.storageKey) createdR2Files.push(dbRec.storageKey);
 
-    // Reception CANNOT view Management list, stream photo, export ZIP, or purge
-    expect((await rec.get("/api/saudi-final/records")).status).toBe(403);
-    expect((await rec.get(`/api/saudi-final/records/${recId}/photo`)).status).toBe(403);
+    // IT Executive CANNOT view Management list, stream photo, export ZIP, or purge
+    expect((await itExec.get("/api/saudi-final/records")).status).toBe(403);
+    expect((await itExec.get(`/api/saudi-final/records/${recId}/photo`)).status).toBe(403);
     expect(
       (
-        await rec
+        await itExec
           .post("/api/saudi-final/export-zip")
-          .set("x-csrf-token", recCsrf)
+          .set("x-csrf-token", itCsrf)
           .send({ recordIds: [recId] })
       ).status
     ).toBe(403);
     expect(
       (
-        await rec
+        await itExec
           .post("/api/saudi-final/purge-expired")
-          .set("x-csrf-token", recCsrf)
+          .set("x-csrf-token", itCsrf)
           .send({ retentionDays: 60 })
       ).status
     ).toBe(403);

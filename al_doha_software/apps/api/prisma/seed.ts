@@ -49,6 +49,11 @@ export async function seedCoreData(client: PrismaClient = prisma): Promise<void>
           isSystem: true,
         },
       });
+    } else if (role.name !== ROLE_DISPLAY_NAMES[roleCode]) {
+      role = await client.role.update({
+        where: { id: role.id },
+        data: { name: ROLE_DISPLAY_NAMES[roleCode] },
+      });
     }
     roleMap.set(roleCode, role.id);
 

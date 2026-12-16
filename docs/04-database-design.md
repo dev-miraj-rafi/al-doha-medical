@@ -62,7 +62,7 @@ erDiagram
 ### Group A — Users, RBAC, Sessions & System Configuration
 | Table | PK | Columns & Foreign Keys | Unique & Performance Indexes |
 | :--- | :--- | :--- | :--- |
-| `roles` | `id` (UUID) | `code` (`RECEPTION_OPERATOR`, `IT_OPERATOR`, `MANAGEMENT`, `SUPER_ADMIN`), `name`, `is_system` | `UNIQUE(code)` |
+| `roles` | `id` (UUID) | `code` (`IT_EXECUTIVE`, `MANAGEMENT`, `SUPER_ADMIN`), `name`, `is_system` | `UNIQUE(code)` |
 | `permissions` | `id` (UUID) | `code`, `module`, `description` | `UNIQUE(code)` |
 | `role_permissions` | `(role_id, permission_id)` | FK `role_id -> roles`, FK `permission_id -> permissions` | Composite PK |
 | `users` | `id` (UUID) | `username`, `full_name`, `password_hash` (Argon2id), `role_id -> roles`, `status` (`ACTIVE`/`DISABLED`), `theme_preference` (`THEME_TEAL`/`THEME_BLUE`/`THEME_SAGE`, default `THEME_TEAL`), `failed_login_count INT`, `locked_until TIMESTAMPTZ`, `created_by -> users`, `created_at` | `UNIQUE(LOWER(username))` |

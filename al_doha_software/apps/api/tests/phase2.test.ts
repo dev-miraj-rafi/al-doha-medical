@@ -276,30 +276,19 @@ describe("Phase 2 Patients, 56-Field Cases, Attachments & Dashboard", () => {
       .post("/api/users")
       .set("x-csrf-token", adminCsrf)
       .send({
-        username: "rec_p2",
-        fullName: "Reception P2",
-        roleCode: "RECEPTION_OPERATOR",
-        password: "Password123!",
-      });
-    await admin
-      .post("/api/users")
-      .set("x-csrf-token", adminCsrf)
-      .send({
         username: "it_p2",
-        fullName: "IT P2",
-        roleCode: "IT_OPERATOR",
+        fullName: "IT Executive P2",
+        roleCode: "IT_EXECUTIVE",
         password: "Password123!",
       });
 
-    const { agent: rec, res: recLogin } = await loginAs("rec_p2", "Password123!");
     const { agent: itUser, res: itLogin } = await loginAs("it_p2", "Password123!");
-    const recCsrf: string = recLogin.body.csrfToken;
     const itCsrf: string = itLogin.body.csrfToken;
 
-    const countryId = (await rec.get("/api/master/countries")).body.items[0].id;
-    const caseRes = await rec
+    const countryId = (await itUser.get("/api/master/countries")).body.items[0].id;
+    const caseRes = await itUser
       .post("/api/cases")
-      .set("x-csrf-token", recCsrf)
+      .set("x-csrf-token", itCsrf)
       .send({
         regNo: "F-26-7777",
         regDate: new Date().toISOString().slice(0, 10),
@@ -312,9 +301,9 @@ describe("Phase 2 Patients, 56-Field Cases, Attachments & Dashboard", () => {
     const caseId: string = caseRes.body.id;
 
     // 1. Fake .jpg with invalid magic bytes must be rejected 400
-    const badUpload = await rec
+    const badUpload = await itUser
       .post(`/api/attachments/cases/${caseId}/PHOTO/upload`)
-      .set("x-csrf-token", recCsrf)
+      .set("x-csrf-token", itCsrf)
       .attach("file", Buffer.from("NOT_AN_IMAGE_PSD_FAKE"), "fake.jpg");
     expect(badUpload.status).toBe(400);
 
@@ -330,9 +319,9 @@ describe("Phase 2 Patients, 56-Field Cases, Attachments & Dashboard", () => {
       .jpeg({ quality: 90 })
       .toBuffer();
 
-    const up1 = await rec
+    const up1 = await itUser
       .post(`/api/attachments/cases/${caseId}/PHOTO/upload`)
-      .set("x-csrf-token", recCsrf)
+      .set("x-csrf-token", itCsrf)
       .attach("file", sampleImg, "photo1.jpg");
     expect(up1.status).toBe(201);
     expect(up1.body.versionNo).toBe(1);
@@ -356,21 +345,15 @@ describe("Phase 2 Patients, 56-Field Cases, Attachments & Dashboard", () => {
     const v2Record = await prisma.attachmentVersion.findUnique({ where: { id: v2Id } });
     createdStorageFiles.push(v2Record!.relativeStorageKey);
 
-    // 4. Reception blocked (403) from verifying attachment and archiving case
+    // 4. IT Executive blocked (403) from archiving case (Management/Admin only)
     expect(
-      (await rec
-        .patch(`/api/attachments/versions/${v2Id}/verify`)
-        .set("x-csrf-token", recCsrf)
-        .send({ status: "VERIFIED" })).status
-    ).toBe(403);
-    expect(
-      (await rec
+      (await itUser
         .patch(`/api/cases/${caseId}/archive`)
-        .set("x-csrf-token", recCsrf)
+        .set("x-csrf-token", itCsrf)
         .send({ status: "ARCHIVED", reason: "Attempt" })).status
     ).toBe(403);
 
-    // 5. IT verifies v2 -> computedStatus becomes VERIFIED
+    // 5. IT Executive verifies v2 -> computedStatus becomes VERIFIED
     const verifyRes = await itUser
       .patch(`/api/attachments/versions/${v2Id}/verify`)
       .set("x-csrf-token", itCsrf)
@@ -387,12 +370,12 @@ describe("Phase 2 Patients, 56-Field Cases, Attachments & Dashboard", () => {
     expect(authStream.headers["cache-control"]).toBe("private, no-store");
 
     // 7. Report List has 14 columns & Dashboard hides financials
-    const listRes = await rec.get("/api/cases?q=F-26-7777");
+    const listRes = await itUser.get("/api/cases?q=F-26-7777");
     expect(listRes.status).toBe(200);
     expect(listRes.body.items[0].photoStatus).toBe("VERIFIED");
     expect(listRes.body.items[0].fingerprintStatus).toBe("MISSING");
 
-    const dashRes = await rec.get("/api/dashboard/summary");
+    const dashRes = await itUser.get("/api/dashboard/summary");
     expect(dashRes.status).toBe(200);
     expect(dashRes.body.todaysReports).toBe(1);
     expect(dashRes.body.totalReports).toBe(1);

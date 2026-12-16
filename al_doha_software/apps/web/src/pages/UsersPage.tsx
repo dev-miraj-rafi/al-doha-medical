@@ -34,7 +34,7 @@ export function UsersPage() {
 
   const [username, setUsername] = useState("");
   const [fullName, setFullName] = useState("");
-  const [roleCode, setRoleCode] = useState<RoleCode>("RECEPTION_OPERATOR");
+  const [roleCode, setRoleCode] = useState<RoleCode>("IT_EXECUTIVE");
   const [password, setPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
 
@@ -114,7 +114,7 @@ export function UsersPage() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <h1 className="text-lg font-bold text-ink">Users &amp; Password Resets</h1>
-        <Button onClick={() => setCreateOpen(true)}>Create Staff Account</Button>
+        <Button onClick={() => setCreateOpen(true)}>Create User Account</Button>
       </div>
 
       {err && <Alert tone="danger">{err}</Alert>}
@@ -255,7 +255,7 @@ export function UsersPage() {
             ))}
           </Select>
           <Input
-            label="Password (14+ mixed chars for Super Admin, 8+ for staff)"
+            label="Password (14+ mixed chars for Super Admin, 8+ for others)"
             type="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}

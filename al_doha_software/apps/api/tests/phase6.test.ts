@@ -98,8 +98,7 @@ describe("Phase 6 HR, Present/Absent Attendance & Salary Advance Payroll", () =>
     const adminCsrf: string = adminLogin.body.csrfToken;
 
     for (const [username, roleCode] of [
-      ["rec_hr", "RECEPTION_OPERATOR"],
-      ["it_hr", "IT_OPERATOR"],
+      ["it_hr", "IT_EXECUTIVE"],
       ["mgr_hr", "MANAGEMENT"],
     ] as const) {
       const r = await admin
@@ -114,11 +113,9 @@ describe("Phase 6 HR, Present/Absent Attendance & Salary Advance Payroll", () =>
       expect(r.status).toBe(201);
     }
 
-    const { agent: rec } = await loginAs("rec_hr", "UserPass@2026!");
-    expect((await rec.get("/api/hr/employees")).status).toBe(403);
-    expect((await rec.get("/api/hr/advances")).status).toBe(403);
-
     const { agent: itUser } = await loginAs("it_hr", "UserPass@2026!");
+    expect((await itUser.get("/api/hr/employees")).status).toBe(403);
+    expect((await itUser.get("/api/hr/advances")).status).toBe(403);
     expect((await itUser.get("/api/hr/payroll/cycles")).status).toBe(403);
 
     const { agent: mgr, res: mgrLogin } = await loginAs("mgr_hr", "UserPass@2026!");

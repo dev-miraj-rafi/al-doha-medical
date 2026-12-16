@@ -40,5 +40,5 @@
 ## 4. Incident Handling Runbook
 
 1. **Terminated / Compromised Staff Account:** Super Admin disables user → all `sessions` rows immediately invalidated → inspect `audit_logs` for `actor_user_id`.
-2. **Stolen Reception / IT PC:** Super Admin revokes the workstation's `bridge_installations` record → Bridge Device API Token fails immediately; DPAPI prevents copying token to another PC; `Temp\` has already wiped synced captures.
+2. **Stolen Workstation PC:** Super Admin revokes the workstation's `bridge_installations` record → Bridge Device API Token fails immediately; DPAPI prevents copying token to another PC; `Temp\` has already wiped synced captures.
 3. **VPS Disk Crash / Corruption:** Provision fresh Ubuntu 24.04 VPS → restore latest encrypted `pg_dump` + `rclone` media archive from Cloudflare R2 Backup Bucket → redeploy `api` and static `web/dist`.
