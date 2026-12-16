@@ -7,3 +7,4 @@ export * from "./caseTypes.js";
 export * from "./caseSchemas.js";
 export * from "./bridgeSchemas.js";
 export * from "./printSchemas.js";
+export * from "./accountsSchemas.js";

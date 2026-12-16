@@ -15,6 +15,7 @@ import {
   UserCircle,
   UserPlus,
   Users,
+  Wallet,
 } from "lucide-react";
 import { PERMISSIONS, type PermissionCode } from "@aldoha/shared";
 import { useAuth } from "../../lib/authContext";
@@ -51,6 +52,7 @@ const NAV_ITEMS: NavItem[] = [
     perm: PERMISSIONS.ATTACHMENT_VIEW,
   },
   { to: "/master-data", label: "Master Data", icon: Database, perm: PERMISSIONS.MASTER_VIEW },
+  { to: "/accounts", label: "Accounts", icon: Wallet, perm: PERMISSIONS.ACCOUNTS_VIEW },
   { to: "/bridge", label: "Bridge & Devices", icon: Cpu, perm: PERMISSIONS.SYSTEM_HEALTH_VIEW },
   { to: "/users", label: "Users & Resets", icon: Users, perm: PERMISSIONS.USER_MANAGE },
   {
@@ -113,7 +115,7 @@ export function AppLayout() {
         </nav>
 
         <div className="border-t border-white/10 p-3 text-xs opacity-75">
-          Step 3 · Windows Bridge v1
+          Step 5 · Accounts Ledger
         </div>
       </aside>
 

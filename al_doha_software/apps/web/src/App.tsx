@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AuthProvider, useAuth } from "./lib/authContext";
 import { AppLayout } from "./components/layout/AppLayout";
+import { AccountsPage } from "./pages/AccountsPage";
 import { AttachmentManagementPage } from "./pages/AttachmentManagementPage";
 import { AuditLogsPage } from "./pages/AuditLogsPage";
 import { BridgeManagementPage } from "./pages/BridgeManagementPage";
@@ -76,6 +77,7 @@ export function App() {
                 element={<AttachmentManagementPage attachmentType="XRAY" />}
               />
               <Route path="/master-data" element={<MasterDataPage />} />
+              <Route path="/accounts" element={<AccountsPage />} />
               <Route path="/bridge" element={<BridgeManagementPage />} />
               <Route path="/users" element={<UsersPage />} />
               <Route path="/audit-logs" element={<AuditLogsPage />} />
