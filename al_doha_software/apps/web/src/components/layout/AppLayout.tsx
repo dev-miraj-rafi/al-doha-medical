@@ -1,24 +1,22 @@
-import { NavLink, Outlet } from "react-router-dom";
+import { Link, NavLink, Outlet } from "react-router-dom";
 import {
   Activity,
   Camera,
-  Cpu,
   Database,
   FileSpreadsheet,
   Fingerprint,
   LayoutDashboard,
   LogOut,
-  Moon,
+  Palette,
   ScanLine,
+  ShieldAlert,
   ShieldCheck,
-  Sun,
-  UserCircle,
   UserCheck,
+  UserCircle,
   UserPlus,
-  Users,
   Wallet,
 } from "lucide-react";
-import { PERMISSIONS, type PermissionCode } from "@aldoha/shared";
+import { PERMISSIONS, type PermissionCode, type ThemePreference } from "@aldoha/shared";
 import { useAuth } from "../../lib/authContext";
 import { Button } from "../ui/Primitives";
 
@@ -58,18 +56,22 @@ const NAV_ITEMS: NavItem[] = [
     icon: Camera,
     anyPerms: [PERMISSIONS.SAUDI_FINAL_CAPTURE, PERMISSIONS.SAUDI_FINAL_MANAGE],
   },
-  { to: "/master-data", label: "Master Data", icon: Database, perm: PERMISSIONS.MASTER_VIEW },
   { to: "/accounts", label: "Accounts", icon: Wallet, perm: PERMISSIONS.ACCOUNTS_VIEW },
   { to: "/hr", label: "HR & Payroll", icon: UserCheck, perm: PERMISSIONS.HR_VIEW },
-  { to: "/bridge", label: "Bridge & Devices", icon: Cpu, perm: PERMISSIONS.SYSTEM_HEALTH_VIEW },
-  { to: "/users", label: "Users & Resets", icon: Users, perm: PERMISSIONS.USER_MANAGE },
+  { to: "/master-data", label: "Master Data", icon: Database, perm: PERMISSIONS.MASTER_VIEW },
   {
     to: "/audit-logs",
     label: "Audit Logs",
     icon: ShieldCheck,
     anyPerms: [PERMISSIONS.AUDIT_VIEW_ALL, PERMISSIONS.AUDIT_VIEW_OPS],
   },
-  { to: "/profile", label: "My Profile & Theme", icon: UserCircle },
+  { to: "/profile", label: "Profile & Settings", icon: UserCircle },
+];
+
+const THEME_OPTIONS: Array<{ id: ThemePreference; label: string }> = [
+  { id: "THEME_TEAL", label: "Clinical Teal" },
+  { id: "THEME_BLUE", label: "MedCore Blue" },
+  { id: "THEME_SAGE", label: "Soft Sage Ivory" },
 ];
 
 export function AppLayout() {
@@ -83,7 +85,7 @@ export function AppLayout() {
     return true;
   });
 
-  const nextTheme = user.themePreference === "THEME_LIGHT" ? "THEME_DARK" : "THEME_LIGHT";
+  const isSuperAdmin = user.roleCode === "SUPER_ADMIN";
 
   return (
     <div className="flex min-h-screen bg-app text-ink">
@@ -122,8 +124,25 @@ export function AppLayout() {
           })}
         </nav>
 
+        {isSuperAdmin && (
+          <div className="px-3 pb-3">
+            <Link
+              to="/admin-control"
+              className="flex items-center gap-2.5 rounded-md border border-cyan-400/40 bg-[#090d16] px-3 py-2.5 text-xs font-semibold text-cyan-300 shadow-sm transition-colors hover:border-cyan-400 hover:bg-[#0f172a]"
+            >
+              <ShieldAlert className="h-4 w-4 shrink-0 text-cyan-400" />
+              <div>
+                <div>Admin Control</div>
+                <div className="text-[10px] font-normal text-slate-400">
+                  Security &amp; Audit Center
+                </div>
+              </div>
+            </Link>
+          </div>
+        )}
+
         <div className="border-t border-white/10 p-3 text-xs opacity-75">
-          Step 7 · Saudi Final R2
+          AL Doha Medical · Center System
         </div>
       </aside>
 
@@ -134,24 +153,21 @@ export function AppLayout() {
           </div>
 
           <div className="flex items-center gap-2">
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => void setTheme(nextTheme)}
-              title="Switch Theme"
-            >
-              {user.themePreference === "THEME_LIGHT" ? (
-                <>
-                  <Moon className="h-3.5 w-3.5" />
-                  <span>Dark Theme</span>
-                </>
-              ) : (
-                <>
-                  <Sun className="h-3.5 w-3.5" />
-                  <span>Light Theme</span>
-                </>
-              )}
-            </Button>
+            <div className="flex items-center gap-1.5 rounded-md border border-subtle bg-surface-alt px-2 py-1 text-xs">
+              <Palette className="h-3.5 w-3.5 text-muted" />
+              <select
+                aria-label="Select Medical Theme"
+                value={user.themePreference}
+                onChange={(e) => void setTheme(e.target.value as ThemePreference)}
+                className="bg-transparent text-xs font-medium text-ink outline-none"
+              >
+                {THEME_OPTIONS.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.label}
+                  </option>
+                ))}
+              </select>
+            </div>
 
             <Button variant="ghost" size="sm" onClick={() => void logout()}>
               <LogOut className="h-3.5 w-3.5" />

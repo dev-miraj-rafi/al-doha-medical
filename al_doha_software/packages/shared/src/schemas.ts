@@ -110,3 +110,19 @@ export const auditLogQuerySchema = z.object({
   toDate: isoDateSchema.optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
 });
+
+export const selfPasswordResetRequestSchema = z.object({
+  note: z.string().trim().max(300).optional(),
+});
+
+export const adminClinicConfigSchema = z.object({
+  clinicName: z.string().trim().min(2, "Clinic name is required").max(160),
+  clinicAddress: z.string().trim().min(5, "Clinic address is required").max(300),
+  clinicPhone: z.string().trim().max(80).optional().nullable(),
+  clinicEmail: z.string().trim().max(120).optional().nullable(),
+  publicVerifyBaseUrl: z.string().trim().max(300),
+  saudiFinalRetentionDays: z.coerce.number().int().min(1).max(3650).default(60),
+});
+
+export type SelfPasswordResetRequestInput = z.infer<typeof selfPasswordResetRequestSchema>;
+export type AdminClinicConfigInput = z.infer<typeof adminClinicConfigSchema>;

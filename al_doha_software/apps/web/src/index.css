@@ -2,43 +2,81 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Theme 1: Approved Clinical Light (Default) */
+/* Theme 1: Clinical Teal (Default Medical Theme) */
 :root,
-[data-theme="THEME_LIGHT"] {
-  --bg-app: #f3f6f9;
+[data-theme="THEME_TEAL"] {
+  --bg-app: #f4f8f8;
   --bg-surface: #ffffff;
-  --bg-surface-alt: #f8fafc;
-  --bg-sidebar: #0f2942;
+  --bg-surface-alt: #edf5f5;
+  --bg-sidebar: #0f3d3e;
   --bg-header: #ffffff;
-  --border-subtle: #dbe3ec;
-  --text-primary: #0f172a;
-  --text-muted: #526275;
-  --text-sidebar: #e2ecf5;
-  --accent: #0d7a6f;
-  --accent-hover: #0a635a;
+  --border-subtle: #dce8e8;
+  --text-primary: #102a2b;
+  --text-muted: #526a6b;
+  --text-sidebar: #e2f2f2;
+  --accent: #0d9488;
+  --accent-hover: #0f766e;
   --accent-fg: #ffffff;
   --danger: #dc2626;
   --success: #15803d;
   --warning: #b45309;
 }
 
-/* Theme 2: Approved Clinical Slate Dark (Color Tokens Only — Layout Invariant) */
-[data-theme="THEME_DARK"] {
-  --bg-app: #0c131d;
-  --bg-surface: #141f2e;
-  --bg-surface-alt: #1a2739;
-  --bg-sidebar: #091019;
-  --bg-header: #141f2e;
-  --border-subtle: #27364b;
-  --text-primary: #e8eef6;
-  --text-muted: #93a4ba;
-  --text-sidebar: #dce7f5;
-  --accent: #14b8a6;
-  --accent-hover: #0d9488;
-  --accent-fg: #06211e;
-  --danger: #f87171;
-  --success: #4ade80;
-  --warning: #fbbf24;
+/* Theme 2: MedCore Blue (Clinical Navy & Frost) */
+[data-theme="THEME_BLUE"] {
+  --bg-app: #f4f7fb;
+  --bg-surface: #ffffff;
+  --bg-surface-alt: #eef3fa;
+  --bg-sidebar: #13294b;
+  --bg-header: #ffffff;
+  --border-subtle: #dce4f0;
+  --text-primary: #0f172a;
+  --text-muted: #55657d;
+  --text-sidebar: #e2eaf6;
+  --accent: #2563eb;
+  --accent-hover: #1d4ed8;
+  --accent-fg: #ffffff;
+  --danger: #dc2626;
+  --success: #15803d;
+  --warning: #b45309;
+}
+
+/* Theme 3: Soft Sage Ivory (Low-Glare Warm Medical Theme) */
+[data-theme="THEME_SAGE"] {
+  --bg-app: #f7f8f5;
+  --bg-surface: #ffffff;
+  --bg-surface-alt: #eff3ec;
+  --bg-sidebar: #1e3a2f;
+  --bg-header: #ffffff;
+  --border-subtle: #e2e6de;
+  --text-primary: #1a2621;
+  --text-muted: #5c6b63;
+  --text-sidebar: #e5efe9;
+  --accent: #15803d;
+  --accent-hover: #166534;
+  --accent-fg: #ffffff;
+  --danger: #dc2626;
+  --success: #15803d;
+  --warning: #b45309;
+}
+
+/* Separate Admin Control Console Theme (Super Admin SOC / Cyber-Audit Center) */
+[data-admin-console="true"] {
+  --bg-app: #090d16;
+  --bg-surface: #111827;
+  --bg-surface-alt: #172033;
+  --bg-sidebar: #060a12;
+  --bg-header: #0d1422;
+  --border-subtle: #1f2937;
+  --text-primary: #e2e8f0;
+  --text-muted: #8b9bb4;
+  --text-sidebar: #cbd5e1;
+  --accent: #06b6d4;
+  --accent-hover: #0891b2;
+  --accent-fg: #04131c;
+  --danger: #ef4444;
+  --success: #10b981;
+  --warning: #f59e0b;
 }
 
 body {

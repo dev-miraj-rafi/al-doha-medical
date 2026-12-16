@@ -6,6 +6,7 @@ import { env } from "./config/env.js";
 import { errorHandler } from "./middleware/errorHandler.js";
 import { requestIdMiddleware } from "./middleware/requestId.js";
 import { auditRouter } from "./modules/audit/audit.routes.js";
+import { adminControlRouter } from "./modules/admin-control/adminControl.routes.js";
 import { accountsRouter } from "./modules/accounts/accounts.routes.js";
 import { attachmentsRouter } from "./modules/attachments/attachments.routes.js";
 import { hrRouter } from "./modules/hr/hr.routes.js";
@@ -52,6 +53,7 @@ export function createApp() {
   app.use("/api/accounts", accountsRouter);
   app.use("/api/hr", hrRouter);
   app.use("/api/saudi-final", saudiFinalRouter);
+  app.use("/api/admin", adminControlRouter);
   app.use("/api/audit-logs", auditRouter);
 
   app.use(errorHandler);

@@ -24,8 +24,9 @@ enum UserStatus {
 }
 
 enum ThemePreference {
-  THEME_LIGHT
-  THEME_DARK
+  THEME_TEAL
+  THEME_BLUE
+  THEME_SAGE
 }
 
 enum PasswordResetStatus {
@@ -72,7 +73,7 @@ model User {
   passwordHash     String          @map("password_hash") @db.VarChar(255)
   roleId           String          @map("role_id") @db.Uuid
   status           UserStatus      @default(ACTIVE)
-  themePreference  ThemePreference @default(THEME_LIGHT) @map("theme_preference")
+  themePreference  ThemePreference @default(THEME_TEAL) @map("theme_preference")
   failedLoginCount Int             @default(0) @map("failed_login_count")
   lockedUntil      DateTime?       @map("locked_until") @db.Timestamptz(6)
   createdById      String?         @map("created_by") @db.Uuid

@@ -131,7 +131,7 @@ export async function seedCoreData(client: PrismaClient = prisma): Promise<void>
         passwordHash,
         roleId: roleMap.get("SUPER_ADMIN")!,
         status: "ACTIVE",
-        themePreference: "THEME_LIGHT",
+        themePreference: "THEME_TEAL",
       },
     });
   }

@@ -48,7 +48,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch {
       setCsrfToken(null);
       setUser(null);
-      applyThemeToDom("THEME_LIGHT");
+      applyThemeToDom("THEME_TEAL");
     } finally {
       setLoading(false);
     }
@@ -74,7 +74,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } finally {
       setCsrfToken(null);
       setUser(null);
-      applyThemeToDom("THEME_LIGHT");
+      applyThemeToDom("THEME_TEAL");
     }
   }, []);
 

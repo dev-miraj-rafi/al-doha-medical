@@ -4,6 +4,7 @@ import {
   createUserSchema,
   generateUuidV7,
   PERMISSIONS,
+  selfPasswordResetRequestSchema,
   updateThemeSchema,
   updateUserSchema,
 } from "@aldoha/shared";
@@ -49,6 +50,71 @@ usersRouter.patch("/me/theme", async (req, res, next) => {
       select: { id: true, themePreference: true },
     });
     res.json(updated);
+  } catch (err) {
+    next(err);
+  }
+});
+
+usersRouter.get("/me/password-reset-requests", async (req, res, next) => {
+  try {
+    const items = await prisma.passwordResetRequest.findMany({
+      where: { userId: req.auth!.id },
+      orderBy: { requestedAt: "desc" },
+      take: 20,
+      include: { handledBy: { select: { fullName: true } } },
+    });
+    res.json({
+      items: items.map((r) => ({
+        id: r.id,
+        status: r.status,
+        note: r.note,
+        requestedAt: r.requestedAt.toISOString(),
+        handledAt: r.handledAt ? r.handledAt.toISOString() : null,
+        handledByName: r.handledBy?.fullName ?? null,
+      })),
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+usersRouter.post("/me/password-reset-requests", async (req, res, next) => {
+  try {
+    const body = selfPasswordResetRequestSchema.parse(req.body ?? {});
+    const created = await prisma.$transaction(async (tx) => {
+      const reqRow = await tx.passwordResetRequest.create({
+        data: {
+          id: generateUuidV7(),
+          userId: req.auth!.id,
+          status: "PENDING",
+          note: body.note ?? null,
+        },
+      });
+      await recordAudit(
+        {
+          actorUserId: req.auth!.id,
+          actorRole: req.auth!.roleCode,
+          eventType: "PASSWORD_RESET_REQUESTED_SELF",
+          entityType: "password_reset_requests",
+          entityId: reqRow.id,
+          afterSummary: {
+            username: req.auth!.username,
+            note: body.note ?? null,
+          },
+          ipAddress: req.ip ?? null,
+        },
+        tx
+      );
+      return reqRow;
+    });
+    res.status(201).json({
+      item: {
+        id: created.id,
+        status: created.status,
+        note: created.note,
+        requestedAt: created.requestedAt.toISOString(),
+      },
+    });
   } catch (err) {
     next(err);
   }

@@ -2,8 +2,15 @@ import type { ReactNode } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AuthProvider, useAuth } from "./lib/authContext";
+import { AdminControlLayout } from "./components/layout/AdminControlLayout";
 import { AppLayout } from "./components/layout/AppLayout";
 import { AccountsPage } from "./pages/AccountsPage";
+import {
+  AdminBackupsPage,
+  AdminConfigPage,
+  AdminErrorsPage,
+  AdminOverviewPage,
+} from "./pages/AdminControlPages";
 import { AttachmentManagementPage } from "./pages/AttachmentManagementPage";
 import { AuditLogsPage } from "./pages/AuditLogsPage";
 import { BridgeManagementPage } from "./pages/BridgeManagementPage";
@@ -86,6 +93,23 @@ export function App() {
               <Route path="/users" element={<UsersPage />} />
               <Route path="/audit-logs" element={<AuditLogsPage />} />
               <Route path="/profile" element={<ProfilePage />} />
+            </Route>
+            <Route
+              path="/admin-control"
+              element={
+                <ProtectedRoute>
+                  <AdminControlLayout />
+                </ProtectedRoute>
+              }
+            >
+              <Route index element={<AdminOverviewPage />} />
+              <Route path="users" element={<UsersPage />} />
+              <Route path="master-data" element={<MasterDataPage />} />
+              <Route path="bridge" element={<BridgeManagementPage />} />
+              <Route path="config" element={<AdminConfigPage />} />
+              <Route path="backups" element={<AdminBackupsPage />} />
+              <Route path="errors" element={<AdminErrorsPage />} />
+              <Route path="audit-logs" element={<AuditLogsPage />} />
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
