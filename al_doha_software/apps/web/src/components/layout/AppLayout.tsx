@@ -1,13 +1,18 @@
 import { NavLink, Outlet } from "react-router-dom";
 import {
   Activity,
+  Camera,
   Database,
+  FileSpreadsheet,
+  Fingerprint,
   LayoutDashboard,
   LogOut,
   Moon,
+  ScanLine,
   ShieldCheck,
   Sun,
   UserCircle,
+  UserPlus,
   Users,
 } from "lucide-react";
 import { PERMISSIONS, type PermissionCode } from "@aldoha/shared";
@@ -24,6 +29,26 @@ interface NavItem {
 
 const NAV_ITEMS: NavItem[] = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard, perm: PERMISSIONS.DASHBOARD_VIEW },
+  { to: "/patients/new", label: "Add Patient", icon: UserPlus, perm: PERMISSIONS.CASE_CREATE },
+  { to: "/reports", label: "Report List", icon: FileSpreadsheet, perm: PERMISSIONS.CASE_VIEW },
+  {
+    to: "/attachments/photos",
+    label: "Photo Management",
+    icon: Camera,
+    perm: PERMISSIONS.ATTACHMENT_VIEW,
+  },
+  {
+    to: "/attachments/fingerprints",
+    label: "Fingerprints",
+    icon: Fingerprint,
+    perm: PERMISSIONS.ATTACHMENT_VIEW,
+  },
+  {
+    to: "/attachments/xrays",
+    label: "X-Ray Management",
+    icon: ScanLine,
+    perm: PERMISSIONS.ATTACHMENT_VIEW,
+  },
   { to: "/master-data", label: "Master Data", icon: Database, perm: PERMISSIONS.MASTER_VIEW },
   { to: "/users", label: "Users & Resets", icon: Users, perm: PERMISSIONS.USER_MANAGE },
   {
@@ -86,7 +111,7 @@ export function AppLayout() {
         </nav>
 
         <div className="border-t border-white/10 p-3 text-xs opacity-75">
-          Step 1 Foundation Build
+          Step 2 · Patients &amp; Cases
         </div>
       </aside>
 

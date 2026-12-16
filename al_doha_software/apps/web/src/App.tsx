@@ -3,11 +3,14 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AuthProvider, useAuth } from "./lib/authContext";
 import { AppLayout } from "./components/layout/AppLayout";
+import { AttachmentManagementPage } from "./pages/AttachmentManagementPage";
 import { AuditLogsPage } from "./pages/AuditLogsPage";
+import { CaseFormPage } from "./pages/CaseFormPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { LoginPage } from "./pages/LoginPage";
 import { MasterDataPage } from "./pages/MasterDataPage";
 import { ProfilePage } from "./pages/ProfilePage";
+import { ReportListPage } from "./pages/ReportListPage";
 import { UsersPage } from "./pages/UsersPage";
 
 const queryClient = new QueryClient({
@@ -47,6 +50,21 @@ export function App() {
               }
             >
               <Route path="/" element={<DashboardPage />} />
+              <Route path="/patients/new" element={<CaseFormPage />} />
+              <Route path="/reports" element={<ReportListPage />} />
+              <Route path="/reports/:id/edit" element={<CaseFormPage />} />
+              <Route
+                path="/attachments/photos"
+                element={<AttachmentManagementPage attachmentType="PHOTO" />}
+              />
+              <Route
+                path="/attachments/fingerprints"
+                element={<AttachmentManagementPage attachmentType="FINGERPRINT" />}
+              />
+              <Route
+                path="/attachments/xrays"
+                element={<AttachmentManagementPage attachmentType="XRAY" />}
+              />
               <Route path="/master-data" element={<MasterDataPage />} />
               <Route path="/users" element={<UsersPage />} />
               <Route path="/audit-logs" element={<AuditLogsPage />} />

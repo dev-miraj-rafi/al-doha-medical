@@ -1,0 +1,332 @@
+import { useState, type ChangeEvent, type FormEvent } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  ATTACHMENT_COMPUTED_STATUSES,
+  PERMISSIONS,
+  type AttachmentComputedStatus,
+  type AttachmentType,
+} from "@aldoha/shared";
+import { apiFetch } from "../lib/api";
+import { useAuth } from "../lib/authContext";
+import { Alert, Badge, Button, Card, Input, Modal, Select } from "../components/ui/Primitives";
+
+interface AttachmentRow {
+  id: string;
+  caseId: string;
+  regNo: string;
+  regDate: string;
+  patientCode: string;
+  patientName: string;
+  passportNo: string;
+  attachmentType: AttachmentType;
+  computedStatus: AttachmentComputedStatus;
+  activeVersionId: string | null;
+  activeVersion: {
+    id: string;
+    versionNo: number;
+    mimeType: string;
+    byteSize: number;
+    verificationStatus: string;
+    rejectionReason: string | null;
+    createdAt: string;
+  } | null;
+}
+
+function statusTone(s: AttachmentComputedStatus) {
+  if (s === "VERIFIED") return "success";
+  if (s === "UPLOADED") return "warning";
+  if (s === "REJECTED" || s === "UPLOAD_FAILED") return "danger";
+  return "neutral";
+}
+
+export function AttachmentManagementPage({
+  attachmentType,
+}: {
+  attachmentType: AttachmentType;
+}) {
+  const { hasPermission } = useAuth();
+  const qc = useQueryClient();
+
+  const [q, setQ] = useState("");
+  const [status, setStatus] = useState("");
+  const [err, setErr] = useState<string | null>(null);
+  const [viewTarget, setViewTarget] = useState<AttachmentRow | null>(null);
+  const [rejectTarget, setRejectTarget] = useState<{ versionId: string; regNo: string } | null>(
+    null
+  );
+  const [rejectReason, setRejectReason] = useState("");
+
+  const title =
+    attachmentType === "PHOTO"
+      ? "Photo Management"
+      : attachmentType === "FINGERPRINT"
+        ? "Fingerprint Management"
+        : "X-Ray Management";
+
+  const canUpload = hasPermission(PERMISSIONS.ATTACHMENT_UPLOAD);
+  const canVerify = hasPermission(PERMISSIONS.ATTACHMENT_VERIFY);
+
+  const listQ = useQuery({
+    queryKey: ["attachments", attachmentType, q, status],
+    queryFn: () => {
+      const p = new URLSearchParams({ type: attachmentType });
+      if (q.trim()) p.set("q", q.trim());
+      if (status) p.set("status", status);
+      return apiFetch<{ items: AttachmentRow[] }>(`/api/attachments?${p.toString()}`);
+    },
+  });
+
+  const verifyMut = useMutation({
+    mutationFn: ({
+      versionId,
+      nextStatus,
+      reason,
+    }: {
+      versionId: string;
+      nextStatus: "VERIFIED" | "REJECTED";
+      reason?: string;
+    }) =>
+      apiFetch(`/api/attachments/versions/${versionId}/verify`, {
+        method: "PATCH",
+        body: JSON.stringify({ status: nextStatus, rejectionReason: reason }),
+      }),
+    onSuccess: () => {
+      setErr(null);
+      setRejectTarget(null);
+      setRejectReason("");
+      void qc.invalidateQueries({ queryKey: ["attachments", attachmentType] });
+    },
+    onError: (e: Error) => setErr(e.message),
+  });
+
+  async function handleUpload(caseId: string, e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setErr(null);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      await apiFetch(`/api/attachments/cases/${caseId}/${attachmentType}/upload`, {
+        method: "POST",
+        body: fd,
+      });
+      await qc.invalidateQueries({ queryKey: ["attachments", attachmentType] });
+    } catch (uploadErr) {
+      setErr(uploadErr instanceof Error ? uploadErr.message : "Upload failed");
+    }
+  }
+
+  function onRejectSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (!rejectTarget) return;
+    verifyMut.mutate({
+      versionId: rejectTarget.versionId,
+      nextStatus: "REJECTED",
+      reason: rejectReason,
+    });
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h1 className="text-lg font-bold text-ink">{title}</h1>
+          <p className="text-xs text-muted">
+            Images remain hidden by default until explicitly opened. Uploaded &ne; Verified.
+          </p>
+        </div>
+      </div>
+
+      {err && <Alert tone="danger">{err}</Alert>}
+
+      <Card>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <Input
+            label="Search (Reg No / Name / Passport / Patient ID)"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="Search..."
+          />
+          <Select
+            label="Attachment Status"
+            value={status}
+            onChange={(e) => setStatus(e.target.value)}
+          >
+            <option value="">All Statuses</option>
+            {ATTACHMENT_COMPUTED_STATUSES.map((s) => (
+              <option key={s} value={s}>
+                {s}
+              </option>
+            ))}
+          </Select>
+          <div className="flex items-end">
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setQ("");
+                setStatus("");
+              }}
+            >
+              Reset
+            </Button>
+          </div>
+        </div>
+      </Card>
+
+      <Card>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="border-b border-subtle text-muted">
+              <tr>
+                <th className="py-2 pr-3">Reg. No</th>
+                <th className="py-2 pr-3">Patient ID</th>
+                <th className="py-2 pr-3">Patient Name</th>
+                <th className="py-2 pr-3">Passport No</th>
+                <th className="py-2 pr-3">Reg Date</th>
+                <th className="py-2 pr-3">Status</th>
+                <th className="py-2 pr-3">Version</th>
+                <th className="py-2">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-subtle">
+              {(listQ.data?.items ?? []).map((row) => (
+                <tr key={row.id}>
+                  <td className="py-2 pr-3 font-semibold">{row.regNo}</td>
+                  <td className="py-2 pr-3 font-mono">{row.patientCode}</td>
+                  <td className="py-2 pr-3">{row.patientName}</td>
+                  <td className="py-2 pr-3 font-mono">{row.passportNo}</td>
+                  <td className="py-2 pr-3">{row.regDate}</td>
+                  <td className="py-2 pr-3">
+                    <Badge tone={statusTone(row.computedStatus)}>
+                      {row.computedStatus}
+                    </Badge>
+                  </td>
+                  <td className="py-2 pr-3">
+                    {row.activeVersion ? `v${row.activeVersion.versionNo}` : "—"}
+                  </td>
+                  <td className="flex flex-wrap items-center gap-1.5 py-2">
+                    {canUpload && attachmentType !== "FINGERPRINT" && (
+                      <label className="cursor-pointer rounded border border-subtle bg-surface-alt px-2 py-1 text-xs font-medium hover:bg-app">
+                        {row.activeVersionId ? "Replace" : "Upload"}
+                        <input
+                          type="file"
+                          accept={attachmentType === "XRAY" ? "image/*,.pdf" : "image/*"}
+                          className="hidden"
+                          onChange={(e) => void handleUpload(row.caseId, e)}
+                        />
+                      </label>
+                    )}
+
+                    {row.activeVersionId && (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => setViewTarget(row)}
+                      >
+                        View
+                      </Button>
+                    )}
+
+                    {canVerify &&
+                      row.activeVersion &&
+                      row.activeVersion.verificationStatus !== "VERIFIED" && (
+                        <Button
+                          size="sm"
+                          onClick={() =>
+                            verifyMut.mutate({
+                              versionId: row.activeVersion!.id,
+                              nextStatus: "VERIFIED",
+                            })
+                          }
+                        >
+                          Verify
+                        </Button>
+                      )}
+
+                    {canVerify &&
+                      row.activeVersion &&
+                      row.activeVersion.verificationStatus !== "REJECTED" && (
+                        <Button
+                          size="sm"
+                          variant="danger"
+                          onClick={() =>
+                            setRejectTarget({
+                              versionId: row.activeVersion!.id,
+                              regNo: row.regNo,
+                            })
+                          }
+                        >
+                          Reject
+                        </Button>
+                      )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+
+      <Modal
+        open={Boolean(viewTarget)}
+        title={`${attachmentType} Preview — ${viewTarget?.regNo ?? ""} (${viewTarget?.patientName ?? ""})`}
+        onClose={() => setViewTarget(null)}
+      >
+        {viewTarget?.activeVersionId && (
+          <div className="space-y-3">
+            {viewTarget.activeVersion?.mimeType === "application/pdf" ? (
+              <a
+                href={`/api/attachments/versions/${viewTarget.activeVersionId}/content`}
+                target="_blank"
+                rel="noreferrer"
+                className="text-sm text-accent underline"
+              >
+                Open X-Ray PDF in New Tab
+              </a>
+            ) : (
+              <img
+                src={`/api/attachments/versions/${viewTarget.activeVersionId}/content`}
+                alt={viewTarget.regNo}
+                className="mx-auto max-h-96 rounded border border-subtle object-contain"
+              />
+            )}
+            <div className="flex justify-between text-xs text-muted">
+              <span>
+                v{viewTarget.activeVersion?.versionNo} &middot;{" "}
+                {viewTarget.activeVersion?.mimeType} &middot;{" "}
+                {Math.round((viewTarget.activeVersion?.byteSize ?? 0) / 1024)} KB
+              </span>
+              <Badge tone={statusTone(viewTarget.computedStatus)}>
+                {viewTarget.computedStatus}
+              </Badge>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      <Modal
+        open={Boolean(rejectTarget)}
+        title={`Reject ${attachmentType} (${rejectTarget?.regNo ?? ""})`}
+        onClose={() => setRejectTarget(null)}
+      >
+        <form onSubmit={onRejectSubmit} className="space-y-3">
+          <Input
+            label="Rejection Reason"
+            value={rejectReason}
+            onChange={(e) => setRejectReason(e.target.value)}
+            required
+          />
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="secondary" onClick={() => setRejectTarget(null)}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="danger" disabled={verifyMut.isPending}>
+              Confirm Reject
+            </Button>
+          </div>
+        </form>
+      </Modal>
+    </div>
+  );
+}

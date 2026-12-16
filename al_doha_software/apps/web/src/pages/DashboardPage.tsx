@@ -5,21 +5,39 @@ import { apiFetch } from "../lib/api";
 import { useAuth } from "../lib/authContext";
 import { Badge, Button, Card } from "../components/ui/Primitives";
 
+interface DashboardSummary {
+  todaysReports: number;
+  thisMonthReports: number;
+  totalReports: number;
+  pendingReports: number;
+  deliveredReports: number;
+  attachmentsPending: number;
+  bridgeStatus: string;
+  systemHealth: {
+    api: string;
+    db: string;
+    lastBackupAt: string | null;
+    lastBackupStatus: string | null;
+  };
+}
+
 export function DashboardPage() {
   const { user, hasPermission } = useAuth();
-  const healthQuery = useQuery({
-    queryKey: ["health"],
-    queryFn: () => apiFetch<{ status: string; db: string }>("/api/health"),
+  const summaryQuery = useQuery({
+    queryKey: ["dashboard", "summary"],
+    queryFn: () => apiFetch<DashboardSummary>("/api/dashboard/summary"),
   });
 
+  const d = summaryQuery.data;
+
   const kpis = [
-    { label: "Today's Reports", value: "0", note: "Enabled in Step 2" },
-    { label: "This Month's Reports", value: "0", note: "Enabled in Step 2" },
-    { label: "Total Reports", value: "0", note: "Enabled in Step 2" },
-    { label: "Pending Reports", value: "0", note: "Enabled in Step 2" },
-    { label: "Completed / Delivered", value: "0", note: "Enabled in Step 2" },
-    { label: "Attachments Pending", value: "0", note: "Enabled in Step 2" },
-    { label: "Windows Bridge Status", value: "Offline", note: "Enabled in Step 3" },
+    { label: "Today's Reports", value: d ? String(d.todaysReports) : "—" },
+    { label: "This Month's Reports", value: d ? String(d.thisMonthReports) : "—" },
+    { label: "Total Reports", value: d ? String(d.totalReports) : "—" },
+    { label: "Pending Reports", value: d ? String(d.pendingReports) : "—" },
+    { label: "Completed / Delivered", value: d ? String(d.deliveredReports) : "—" },
+    { label: "Attachments Pending", value: d ? String(d.attachmentsPending) : "—" },
+    { label: "Bridge Connection", value: d?.bridgeStatus ?? "OFFLINE" },
   ];
 
   return (
@@ -31,8 +49,8 @@ export function DashboardPage() {
             Non-financial clinical &amp; device operations overview for {user?.fullName}
           </p>
         </div>
-        <Badge tone={healthQuery.data?.status === "ok" ? "success" : "warning"}>
-          API &amp; PostgreSQL: {healthQuery.data?.status === "ok" ? "Connected" : "Checking"}
+        <Badge tone={d?.systemHealth.api === "ok" ? "success" : "warning"}>
+          API &amp; PostgreSQL: {d?.systemHealth.db ?? "Checking"}
         </Badge>
       </div>
 
@@ -41,7 +59,6 @@ export function DashboardPage() {
           <Card key={kpi.label}>
             <div className="text-xs font-medium text-muted">{kpi.label}</div>
             <div className="mt-1 text-2xl font-bold text-ink">{kpi.value}</div>
-            <div className="mt-1 text-[11px] text-muted">{kpi.note}</div>
           </Card>
         ))}
       </div>
@@ -49,25 +66,29 @@ export function DashboardPage() {
       <div className="grid gap-4 lg:grid-cols-2">
         <Card title="Quick Actions">
           <div className="flex flex-wrap gap-2">
-            {hasPermission(PERMISSIONS.MASTER_VIEW) && (
-              <Link to="/master-data">
-                <Button variant="secondary">Open Master Data</Button>
+            {hasPermission(PERMISSIONS.CASE_CREATE) && (
+              <Link to="/patients/new">
+                <Button variant="primary">Add New Patient</Button>
               </Link>
             )}
-            {hasPermission(PERMISSIONS.USER_MANAGE) && (
-              <Link to="/users">
-                <Button variant="secondary">Manage Users</Button>
+            {hasPermission(PERMISSIONS.CASE_VIEW) && (
+              <Link to="/reports">
+                <Button variant="secondary">Open Reports</Button>
               </Link>
             )}
-            {(hasPermission(PERMISSIONS.AUDIT_VIEW_ALL) ||
-              hasPermission(PERMISSIONS.AUDIT_VIEW_OPS)) && (
-              <Link to="/audit-logs">
-                <Button variant="secondary">View Audit Logs</Button>
-              </Link>
+            {hasPermission(PERMISSIONS.ATTACHMENT_VIEW) && (
+              <>
+                <Link to="/attachments/photos">
+                  <Button variant="secondary">Photo Management</Button>
+                </Link>
+                <Link to="/attachments/fingerprints">
+                  <Button variant="secondary">Fingerprints</Button>
+                </Link>
+                <Link to="/attachments/xrays">
+                  <Button variant="secondary">X-Rays</Button>
+                </Link>
+              </>
             )}
-            <Link to="/profile">
-              <Button variant="primary">Profile &amp; Theme</Button>
-            </Link>
           </div>
         </Card>
 
@@ -75,17 +96,21 @@ export function DashboardPage() {
           <div className="space-y-2 text-sm">
             <div className="flex justify-between">
               <span className="text-muted">Application API</span>
-              <Badge tone={healthQuery.data?.status === "ok" ? "success" : "danger"}>
-                {healthQuery.data?.status ?? "..."}
+              <Badge tone={d?.systemHealth.api === "ok" ? "success" : "warning"}>
+                {d?.systemHealth.api ?? "..."}
               </Badge>
             </div>
             <div className="flex justify-between">
               <span className="text-muted">Windows Bridge</span>
-              <Badge tone="neutral">Pending Step 3</Badge>
+              <Badge tone="neutral">{d?.bridgeStatus ?? "OFFLINE"}</Badge>
             </div>
             <div className="flex justify-between">
               <span className="text-muted">Last Backup</span>
-              <Badge tone="neutral">Local Dev Mode</Badge>
+              <Badge tone="neutral">
+                {d?.systemHealth.lastBackupAt
+                  ? new Date(d.systemHealth.lastBackupAt).toLocaleString()
+                  : "Local Dev Mode"}
+              </Badge>
             </div>
           </div>
         </Card>

@@ -88,6 +88,10 @@ model User {
   updatedSettings       SystemSetting[]
   createdPriceHistories MedicalPriceHistory[]
   auditLogs             AuditLog[]
+  createdPatients       Patient[]              @relation("PatientCreator")
+  createdCases          MedicalCase[]          @relation("CaseCreator")
+  uploadedAttachments   AttachmentVersion[]    @relation("AttachmentUploader")
+  verifiedAttachments   AttachmentVersion[]    @relation("AttachmentVerifier")
 
   @@index([roleId])
   @@index([status])
@@ -150,6 +154,7 @@ model Country {
   isActive     Boolean       @default(true) @map("is_active")
   createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
   medicalTypes MedicalType[]
+  medicalCases MedicalCase[]
 
   @@index([isActive])
   @@map("countries")
@@ -163,7 +168,8 @@ model Agency {
   address    String?     @db.VarChar(250)
   isActive   Boolean     @default(true) @map("is_active")
   createdAt  DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
-  references Reference[]
+  references   Reference[]
+  medicalCases MedicalCase[]
 
   @@index([isActive])
   @@map("agencies")
@@ -180,7 +186,8 @@ model Reference {
   isActive        Boolean  @default(true) @map("is_active")
   createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  defaultAgency Agency? @relation(fields: [defaultAgencyId], references: [id])
+  defaultAgency Agency?       @relation(fields: [defaultAgencyId], references: [id])
+  medicalCases  MedicalCase[]
 
   @@index([name])
   @@index([isActive])
@@ -196,6 +203,7 @@ model MedicalType {
   createdAt        DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
   defaultCountry   Country?              @relation(fields: [defaultCountryId], references: [id])
   priceHistory     MedicalPriceHistory[]
+  medicalCases     MedicalCase[]
 
   @@index([isActive])
   @@map("medical_types")
@@ -286,4 +294,223 @@ model BackupRun {
 
   @@index([startedAt(sort: Desc)])
   @@map("backup_runs")
+}
+
+// =========================================================
+// Group C — Patients, Medical Cases (56 Fields) & Attachments
+// =========================================================
+
+enum MedicalStatus {
+  PENDING
+  FIT
+  UNFIT
+  HELD_UP
+}
+
+enum CaseStatus {
+  DRAFT
+  AWAITING_ATTACHMENTS
+  READY_FOR_REPORT
+  ISSUED
+  PRINTED
+  DELIVERED
+  REQUIRES_CORRECTION
+  CANCELLED
+  ARCHIVED
+}
+
+enum AttachmentType {
+  PHOTO
+  FINGERPRINT
+  XRAY
+}
+
+enum AttachmentComputedStatus {
+  MISSING
+  UPLOAD_PENDING
+  UPLOADED
+  VERIFIED
+  REJECTED
+  UPLOAD_FAILED
+}
+
+enum AttachmentSource {
+  WEB_UPLOAD
+  BRIDGE_SLK20R
+  BRIDGE_FOLDER
+}
+
+enum VerificationStatus {
+  UPLOADED
+  VERIFIED
+  REJECTED
+}
+
+model Patient {
+  id                    String    @id @db.Uuid
+  patientCode           String    @unique @map("patient_code") @db.VarChar(24)
+  fullName              String    @map("full_name") @db.VarChar(160)
+  fatherName            String?   @map("father_name") @db.VarChar(160)
+  motherName            String?   @map("mother_name") @db.VarChar(160)
+  dateOfBirth           DateTime? @map("date_of_birth") @db.Date
+  gender                String    @db.VarChar(20)
+  maritalStatus         String    @map("marital_status") @db.VarChar(20)
+  religion              String?   @db.VarChar(60)
+  nationality           String    @db.VarChar(80)
+  primaryPassportNoNorm String    @map("primary_passport_no_norm") @db.VarChar(40)
+  createdById           String?   @map("created_by") @db.Uuid
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  createdBy    User?             @relation("PatientCreator", fields: [createdById], references: [id])
+  passports    PatientPassport[]
+  medicalCases MedicalCase[]
+
+  @@index([primaryPassportNoNorm, nationality])
+  @@index([fullName])
+  @@map("patients")
+}
+
+model PatientPassport {
+  id             String    @id @db.Uuid
+  patientId      String    @map("patient_id") @db.Uuid
+  passportNoRaw  String    @map("passport_no_raw") @db.VarChar(40)
+  passportNoNorm String    @map("passport_no_norm") @db.VarChar(40)
+  issueDate      DateTime? @map("issue_date") @db.Date
+  issuePlace     String?   @map("issue_place") @db.VarChar(100)
+  nationality    String    @db.VarChar(80)
+  isCurrent      Boolean   @default(true) @map("is_current")
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  patient      Patient       @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  medicalCases MedicalCase[]
+
+  @@index([patientId])
+  @@map("patient_passports")
+}
+
+model MedicalCase {
+  id                String        @id @db.Uuid
+  regNo             String        @map("reg_no") @db.VarChar(60)
+  patientId         String        @map("patient_id") @db.Uuid
+  passportId        String        @map("passport_id") @db.Uuid
+  medicalTypeId     String?       @map("medical_type_id") @db.Uuid
+  countryId         String        @map("country_id") @db.Uuid
+  agencyId          String?       @map("agency_id") @db.Uuid
+  referenceId       String?       @map("reference_id") @db.Uuid
+  companyName       String?       @map("company_name") @db.VarChar(160)
+  regDate           DateTime      @map("reg_date") @db.Date
+  examDate          DateTime?     @map("exam_date") @db.Date
+  expiryDate        DateTime?     @map("expiry_date") @db.Date
+  ageYears          Int?          @map("age_years")
+  medicalStatus     MedicalStatus @default(PENDING) @map("medical_status")
+  remarks           String?       @db.VarChar(250)
+  receiptAmountText String?       @map("receipt_amount_text") @db.VarChar(60)
+  receiptPaidText   String?       @map("receipt_paid_text") @db.VarChar(60)
+  receiptInWord     String?       @map("receipt_in_word") @db.VarChar(250)
+  caseStatus        CaseStatus    @default(AWAITING_ATTACHMENTS) @map("case_status")
+  isArchived        Boolean       @default(false) @map("is_archived")
+  createdById       String?       @map("created_by") @db.Uuid
+  createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  patient     Patient          @relation(fields: [patientId], references: [id])
+  passport    PatientPassport  @relation(fields: [passportId], references: [id])
+  medicalType MedicalType?     @relation(fields: [medicalTypeId], references: [id])
+  country     Country          @relation(fields: [countryId], references: [id])
+  agency      Agency?          @relation(fields: [agencyId], references: [id])
+  reference   Reference?       @relation(fields: [referenceId], references: [id])
+  createdBy   User?            @relation("CaseCreator", fields: [createdById], references: [id])
+  exam        MedicalCaseExam?
+  attachments Attachment[]
+
+  @@index([regDate(sort: Desc)])
+  @@index([caseStatus])
+  @@index([patientId])
+  @@index([countryId])
+  @@map("medical_cases")
+}
+
+model MedicalCaseExam {
+  caseId             String  @id @map("case_id") @db.Uuid
+  heightCm           String? @map("height_cm") @db.VarChar(20)
+  weightKg           String? @map("weight_kg") @db.VarChar(20)
+  bp                 String? @db.VarChar(30)
+  pulseBpm           String? @map("pulse_bpm") @db.VarChar(20)
+  chestXrayFinding   String? @map("chest_xray_finding") @db.VarChar(120)
+  urineSugar         String? @map("urine_sugar") @db.VarChar(60)
+  urineAlbumin       String? @map("urine_albumin") @db.VarChar(60)
+  malaria            String? @db.VarChar(60)
+  microfilaria       String? @db.VarChar(60)
+  bloodGroup         String? @map("blood_group") @db.VarChar(30)
+  haemoglobin        String? @db.VarChar(30)
+  rbs                String? @db.VarChar(30)
+  sBilirubin         String? @map("s_bilirubin") @db.VarChar(30)
+  sgpt               String? @db.VarChar(30)
+  sgot               String? @db.VarChar(30)
+  creatinine         String? @db.VarChar(30)
+  hiv                String? @db.VarChar(60)
+  hbsag              String? @db.VarChar(60)
+  antiHcv            String? @map("anti_hcv") @db.VarChar(60)
+  vdrl               String  @default("NON-REACTIVE") @db.VarChar(30)
+  tpha               String  @default("NEGATIVE") @db.VarChar(30)
+  pregnancy          String  @default("NOT APPLICABLE") @db.VarChar(30)
+  opiates            String  @default("NEGATIVE") @db.VarChar(30)
+  amphetamine        String  @default("NEGATIVE") @db.VarChar(30)
+  cannabinoids       String  @default("NEGATIVE") @db.VarChar(30)
+  leprosy            String  @default("Not Applicable") @db.VarChar(30)
+  singleTestName     String? @map("single_test_name") @db.VarChar(160)
+  singleTestResult   String? @map("single_test_result") @db.VarChar(160)
+  singleTestComments String? @map("single_test_comments") @db.VarChar(300)
+  medicines          Json    @default("[\"\",\"\",\"\",\"\"]") @db.JsonB
+
+  medicalCase MedicalCase @relation(fields: [caseId], references: [id], onDelete: Cascade)
+
+  @@map("medical_case_exams")
+}
+
+model Attachment {
+  id              String                   @id @db.Uuid
+  caseId          String                   @map("case_id") @db.Uuid
+  attachmentType  AttachmentType           @map("attachment_type")
+  computedStatus  AttachmentComputedStatus @default(MISSING) @map("computed_status")
+  activeVersionId String?                  @unique @map("active_version_id") @db.Uuid
+  updatedAt       DateTime                 @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  medicalCase   MedicalCase         @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  activeVersion AttachmentVersion?  @relation("ActiveAttachmentVersion", fields: [activeVersionId], references: [id], onDelete: SetNull)
+  versions      AttachmentVersion[] @relation("AttachmentVersions")
+
+  @@unique([caseId, attachmentType])
+  @@map("attachments")
+}
+
+model AttachmentVersion {
+  id                        String             @id @db.Uuid
+  attachmentId              String             @map("attachment_id") @db.Uuid
+  versionNo                 Int                @map("version_no")
+  storageProvider           String             @default("LOCAL_VPS") @map("storage_provider") @db.VarChar(30)
+  relativeStorageKey        String             @map("relative_storage_key") @db.VarChar(255)
+  mimeType                  String             @map("mime_type") @db.VarChar(80)
+  byteSize                  Int                @map("byte_size")
+  sha256Hex                 String             @map("sha256_hex") @db.Char(64)
+  widthPx                   Int?               @map("width_px")
+  heightPx                  Int?               @map("height_px")
+  source                    AttachmentSource   @default(WEB_UPLOAD)
+  originalFilenameSanitized String?            @map("original_filename_sanitized") @db.VarChar(255)
+  verificationStatus        VerificationStatus @default(UPLOADED) @map("verification_status")
+  verifiedById              String?            @map("verified_by") @db.Uuid
+  verifiedAt                DateTime?          @map("verified_at") @db.Timestamptz(6)
+  rejectionReason           String?            @map("rejection_reason") @db.VarChar(300)
+  uploadedById              String?            @map("uploaded_by") @db.Uuid
+  createdAt                 DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  attachment Attachment  @relation("AttachmentVersions", fields: [attachmentId], references: [id], onDelete: Cascade)
+  activeFor  Attachment? @relation("ActiveAttachmentVersion")
+  verifiedBy User?       @relation("AttachmentVerifier", fields: [verifiedById], references: [id])
+  uploadedBy User?       @relation("AttachmentUploader", fields: [uploadedById], references: [id])
+
+  @@unique([attachmentId, versionNo])
+  @@index([verificationStatus])
+  @@map("attachment_versions")
 }
