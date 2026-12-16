@@ -1,0 +1,39 @@
+# Legacy reference materials (NEVER commit or push)
+origial_format/
+
+# Local dev file storage (NEVER commit or push)
+al_doha_storage/
+
+# Environment files
+.env
+.env.*
+!.env.example
+
+# Node / Web
+node_modules/
+dist/
+build/
+.vite/
+coverage/
+
+# .NET / C#
+bin/
+obj/
+.vs/
+*.user
+*.suo
+
+# Local databases & backups
+*.db
+*.db-shm
+*.db-wal
+*.dump
+*.sql.gz
+
+# PoC capture outputs
+al_doha_software/apps/windows-bridge/tools/Slk20rPoc/captures/
+
+# OS & Logs
+*.log
+Thumbs.db
+.DS_Store
