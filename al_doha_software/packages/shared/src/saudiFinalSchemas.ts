@@ -39,7 +39,7 @@ export const saudiFinalExportZipSchema = z.object({
 });
 
 export const saudiFinalPurgeSchema = z.object({
-  retentionDays: z.coerce.number().int().min(1).max(3650).default(60),
+  retentionDays: z.coerce.number().int().min(1).max(3650).optional(),
 });
 
 export type SaudiFinalCreateFieldsInput = z.infer<typeof saudiFinalCreateFieldsSchema>;

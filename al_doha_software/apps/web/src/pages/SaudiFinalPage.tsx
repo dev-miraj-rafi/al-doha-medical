@@ -291,14 +291,14 @@ export function SaudiFinalPage() {
 
   const purgeMut = useMutation({
     mutationFn: () =>
-      apiFetch<{ purgedCount: number }>("/api/saudi-final/purge-expired", {
+      apiFetch<{ purgedCount: number; retentionDays: number }>("/api/saudi-final/purge-expired", {
         method: "POST",
-        body: JSON.stringify({ retentionDays: 60 }),
+        body: JSON.stringify({}),
       }),
     onSuccess: (data) => {
       setFeedback({
         tone: "success",
-        message: `60-day retention purge complete: ${data.purgedCount} expired R2 image(s) permanently removed; metadata preserved.`,
+        message: `${data.retentionDays}-day retention purge complete: ${data.purgedCount} expired R2 image(s) permanently removed; metadata preserved.`,
       });
       void qc.invalidateQueries({ queryKey: ["saudi-final"] });
     },

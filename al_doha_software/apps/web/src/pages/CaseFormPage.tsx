@@ -620,15 +620,17 @@ export function CaseFormPage() {
                   onChange={(e) => void handleQuickUpload("PHOTO", e)}
                 />
               </label>
-              <label className="cursor-pointer rounded border border-subtle bg-surface-alt px-2.5 py-1 text-xs font-medium hover:bg-app">
-                Upload X-Ray
-                <input
-                  type="file"
-                  accept="image/*,.pdf"
-                  className="hidden"
-                  onChange={(e) => void handleQuickUpload("XRAY", e)}
-                />
-              </label>
+              {hasPermission(PERMISSIONS.ATTACHMENT_VERIFY) && (
+                <label className="cursor-pointer rounded border border-subtle bg-surface-alt px-2.5 py-1 text-xs font-medium hover:bg-app">
+                  Upload X-Ray
+                  <input
+                    type="file"
+                    accept="image/*,.pdf"
+                    className="hidden"
+                    onChange={(e) => void handleQuickUpload("XRAY", e)}
+                  />
+                </label>
+              )}
             </div>
           )}
         </div>

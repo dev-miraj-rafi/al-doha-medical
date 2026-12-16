@@ -234,8 +234,11 @@ usersRouter.patch(
         throw new HttpError(404, "User not found");
       }
 
-      if (userId === req.auth!.id && body.status === "DISABLED") {
-        throw new HttpError(400, "Super Admin cannot disable their own active account");
+      if (
+        userId === req.auth!.id &&
+        (body.status === "DISABLED" || (body.roleCode && body.roleCode !== "SUPER_ADMIN"))
+      ) {
+        throw new HttpError(400, "Super Admin cannot disable or demote their own active account");
       }
 
       let nextRoleId = existing.roleId;

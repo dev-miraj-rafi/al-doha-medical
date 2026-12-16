@@ -11,9 +11,28 @@ const SUPER_ADMIN_ONLY_EVENTS = [
   "USER_UPDATED",
   "USER_DISABLED",
   "USER_PASSWORD_RESET",
+  "PASSWORD_RESET_REQUESTED",
+  "PASSWORD_RESET_REQUESTED_SELF",
   "PASSWORD_RESET_REJECTED",
   "SYSTEM_SETTING_UPDATED",
+  "AUTH_LOGIN_FAILED",
   "AUTH_ACCOUNT_LOCKED",
+  "ADMIN_SESSION_REVOKED",
+  "ADMIN_USER_UNLOCKED",
+  "ADMIN_CONFIG_UPDATED",
+  "ADMIN_BRANDING_UPDATED",
+  "ADMIN_BACKUP_TRIGGERED",
+  "BRIDGE_INSTALLATION_CREATED",
+  "BRIDGE_INSTALLATION_UPDATED",
+  "BRIDGE_INSTALLATION_REVOKED",
+  "MASTER_COUNTRY_CREATED",
+  "MASTER_COUNTRY_UPDATED",
+  "MASTER_AGENCY_CREATED",
+  "MASTER_AGENCY_UPDATED",
+  "MASTER_MEDICAL_TYPE_CREATED",
+  "MASTER_MEDICAL_TYPE_UPDATED",
+  "MEDICAL_PRICE_CHANGED",
+  "SAUDI_FINAL_PHOTO_PURGED",
 ];
 
 auditRouter.get(
@@ -26,10 +45,16 @@ auditRouter.get(
       const canViewAll = req.auth!.permissions.has(PERMISSIONS.AUDIT_VIEW_ALL);
 
       const where: Record<string, unknown> = {};
-      if (query.eventType) {
+      if (!canViewAll) {
+        if (query.eventType) {
+          where.eventType = SUPER_ADMIN_ONLY_EVENTS.includes(query.eventType)
+            ? "__FORBIDDEN_SUPER_ADMIN_EVENT__"
+            : query.eventType;
+        } else {
+          where.eventType = { notIn: SUPER_ADMIN_ONLY_EVENTS };
+        }
+      } else if (query.eventType) {
         where.eventType = query.eventType;
-      } else if (!canViewAll) {
-        where.eventType = { notIn: SUPER_ADMIN_ONLY_EVENTS };
       }
 
       if (query.entityType) {

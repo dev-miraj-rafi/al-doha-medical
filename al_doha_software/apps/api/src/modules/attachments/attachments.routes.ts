@@ -159,6 +159,9 @@ attachmentsRouter.post(
     try {
       const caseId = String(req.params.caseId);
       const type = parseAttachmentType(String(req.params.type));
+      if (type === "XRAY" && !req.auth!.permissions.has(PERMISSIONS.ATTACHMENT_VERIFY)) {
+        throw new HttpError(403, "Forbidden: Reception has X-Ray status-only access");
+      }
 
       if (!req.file || !req.file.buffer) {
         throw new HttpError(400, "No file provided");
@@ -291,8 +294,15 @@ attachmentsRouter.get(
       const versionId = String(req.params.versionId);
       const version = await prisma.attachmentVersion.findUnique({
         where: { id: versionId },
+        include: { attachment: { select: { attachmentType: true } } },
       });
       if (!version) throw new HttpError(404, "Attachment version not found");
+      if (
+        version.attachment.attachmentType === "XRAY" &&
+        !req.auth!.permissions.has(PERMISSIONS.ATTACHMENT_VERIFY)
+      ) {
+        throw new HttpError(403, "Forbidden: Reception has X-Ray status-only access");
+      }
 
       const data = await storageProvider.getObject(
         "vps_private",

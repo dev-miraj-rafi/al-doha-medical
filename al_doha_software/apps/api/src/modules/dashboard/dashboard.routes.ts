@@ -10,8 +10,11 @@ dashboardRouter.get(
   "/summary",
   requireAuth,
   requirePermission(PERMISSIONS.DASHBOARD_VIEW),
-  async (_req, res, next) => {
+  async (req, res, next) => {
     try {
+      const canViewOpsHealth =
+        req.auth!.permissions.has(PERMISSIONS.AUDIT_VIEW_OPS) ||
+        req.auth!.permissions.has(PERMISSIONS.SYSTEM_HEALTH_CONFIGURE);
       const now = new Date();
       const todayIso = now.toISOString().slice(0, 10);
       const monthStartIso = `${todayIso.slice(0, 7)}-01`;
@@ -86,8 +89,8 @@ dashboardRouter.get(
         systemHealth: {
           api: "ok",
           db: "connected",
-          lastBackupAt: lastBackup?.completedAt?.toISOString() ?? null,
-          lastBackupStatus: lastBackup?.status ?? null,
+          lastBackupAt: canViewOpsHealth ? (lastBackup?.completedAt?.toISOString() ?? null) : null,
+          lastBackupStatus: canViewOpsHealth ? (lastBackup?.status ?? null) : null,
         },
       });
     } catch (err) {

@@ -19,7 +19,7 @@ const storageProvider = new LocalDiskStorageProvider(
 const retentionTimer =
   env.nodeEnv !== "test"
     ? setInterval(() => {
-        runSaudiFinalRetentionPurge(storageProvider, 60)
+        runSaudiFinalRetentionPurge(storageProvider)
           .then((res) => {
             if (res.purgedCount > 0) {
               console.log(`Saudi Final 60-day purge removed ${res.purgedCount} expired photos.`);

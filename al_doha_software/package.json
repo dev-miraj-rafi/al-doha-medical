@@ -14,6 +14,7 @@
     "test": "npm run test --workspace=@aldoha/shared && npm run test --workspace=@aldoha/api",
     "typecheck": "npm run typecheck --workspace=@aldoha/shared && npm run typecheck --workspace=@aldoha/api && npm run typecheck --workspace=@aldoha/web",
     "db:migrate": "npm run db:migrate --workspace=@aldoha/api",
-    "db:seed": "npm run db:seed --workspace=@aldoha/api"
+    "db:seed": "npm run db:seed --workspace=@aldoha/api",
+    "db:seed:final": "npm run db:seed:final --workspace=@aldoha/api"
   }
 }

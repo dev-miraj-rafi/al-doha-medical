@@ -46,6 +46,8 @@ export function ReportListPage() {
   const [toDate, setToDate] = useState("");
   const [countryId, setCountryId] = useState("");
   const [medicalTypeId, setMedicalTypeId] = useState("");
+  const [agencyId, setAgencyId] = useState("");
+  const [referenceId, setReferenceId] = useState("");
   const [caseStatus, setCaseStatus] = useState("");
   const [attachmentStatus, setAttachmentStatus] = useState("");
 
@@ -67,6 +69,16 @@ export function ReportListPage() {
     queryFn: () =>
       apiFetch<{ items: Array<{ id: string; name: string }> }>("/api/master/medical-types"),
   });
+  const agenciesQ = useQuery({
+    queryKey: ["master", "agencies"],
+    queryFn: () =>
+      apiFetch<{ items: Array<{ id: string; name: string }> }>("/api/master/agencies"),
+  });
+  const refsQ = useQuery({
+    queryKey: ["master", "references"],
+    queryFn: () =>
+      apiFetch<{ items: Array<{ id: string; name: string }> }>("/api/master/references"),
+  });
 
   const casesQ = useQuery({
     queryKey: [
@@ -76,6 +88,8 @@ export function ReportListPage() {
       toDate,
       countryId,
       medicalTypeId,
+      agencyId,
+      referenceId,
       caseStatus,
       attachmentStatus,
     ],
@@ -86,6 +100,8 @@ export function ReportListPage() {
       if (toDate) p.set("toDate", toDate);
       if (countryId) p.set("countryId", countryId);
       if (medicalTypeId) p.set("medicalTypeId", medicalTypeId);
+      if (agencyId) p.set("agencyId", agencyId);
+      if (referenceId) p.set("referenceId", referenceId);
       if (caseStatus) p.set("caseStatus", caseStatus);
       if (attachmentStatus) p.set("attachmentStatus", attachmentStatus);
       return apiFetch<{ total: number; items: ReportRow[] }>(`/api/cases?${p.toString()}`);
@@ -175,6 +191,30 @@ export function ReportListPage() {
             ))}
           </Select>
           <Select
+            label="Agency"
+            value={agencyId}
+            onChange={(e) => setAgencyId(e.target.value)}
+          >
+            <option value="">All Agencies</option>
+            {(agenciesQ.data?.items ?? []).map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name}
+              </option>
+            ))}
+          </Select>
+          <Select
+            label="Reference"
+            value={referenceId}
+            onChange={(e) => setReferenceId(e.target.value)}
+          >
+            <option value="">All References</option>
+            {(refsQ.data?.items ?? []).map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.name}
+              </option>
+            ))}
+          </Select>
+          <Select
             label="Case Status"
             value={caseStatus}
             onChange={(e) => setCaseStatus(e.target.value)}
@@ -207,6 +247,8 @@ export function ReportListPage() {
                 setToDate("");
                 setCountryId("");
                 setMedicalTypeId("");
+                setAgencyId("");
+                setReferenceId("");
                 setCaseStatus("");
                 setAttachmentStatus("");
               }}
@@ -273,9 +315,16 @@ export function ReportListPage() {
                   <td className="flex gap-1.5 py-2">
                     <Link to={`/reports/${r.id}/edit`}>
                       <Button size="sm" variant="secondary">
-                        Edit
+                        View / Edit
                       </Button>
                     </Link>
+                    {hasPermission(PERMISSIONS.ATTACHMENT_VIEW) && (
+                      <Link to={`/attachments/photos?q=${encodeURIComponent(r.regNo)}`}>
+                        <Button size="sm" variant="secondary">
+                          Attachments
+                        </Button>
+                      </Link>
+                    )}
                     <Button
                       size="sm"
                       onClick={() => setPrintTarget({ id: r.id, regNo: r.regNo })}

@@ -31,9 +31,9 @@ const upload = multer({
 });
 
 const BRANDING_FILES: Record<string, string> = {
-  clinic_logo: "logo_v1.png",
+  clinic_logo: "house82_letterhead_v1.jpg",
   doctor_sign: "doctorsign_v1.png",
-  office_seal: "seal_v1.png",
+  office_seal: "officeseal_v1.png",
 };
 
 async function measureDirStats(rootDir: string): Promise<{ fileCount: number; totalBytes: number }> {
@@ -139,14 +139,19 @@ adminControlRouter.get("/overview", async (_req, res, next) => {
         where: {
           eventType: {
             in: [
-              "LOGIN_FAILED",
-              "LOGIN_LOCKED",
+              "AUTH_LOGIN_FAILED",
+              "AUTH_ACCOUNT_LOCKED",
+              "USER_CREATED",
               "USER_DISABLED",
+              "USER_PASSWORD_RESET",
+              "PASSWORD_RESET_REQUESTED_SELF",
               "ADMIN_SESSION_REVOKED",
               "ADMIN_USER_UNLOCKED",
               "ADMIN_CONFIG_UPDATED",
+              "ADMIN_BRANDING_UPDATED",
               "ADMIN_BACKUP_TRIGGERED",
-              "PASSWORD_RESET_COMPLETED",
+              "BRIDGE_INSTALLATION_REVOKED",
+              "SAUDI_FINAL_PHOTO_PURGED",
             ],
           },
         },
@@ -416,7 +421,9 @@ adminControlRouter.get("/config", async (_req, res, next) => {
         clinicAddress:
           typeof letterhead.clinicAddress === "string"
             ? letterhead.clinicAddress
-            : "House-82, Dengue Miah Mension, South (1st Floor), Sainik Club, Banani, Dhaka-1213",
+            : typeof letterhead.address === "string"
+              ? letterhead.address
+              : "House-82, Dengue Miah Mension, South (1st Floor), Sainik Club, Banani, Dhaka-1213",
         clinicPhone:
           typeof letterhead.clinicPhone === "string" ? letterhead.clinicPhone : "",
         clinicEmail:
@@ -447,6 +454,7 @@ adminControlRouter.patch("/config", async (req, res, next) => {
           "clinic_letterhead",
           {
             clinicName: input.clinicName,
+            address: input.clinicAddress,
             clinicAddress: input.clinicAddress,
             clinicPhone: input.clinicPhone ?? "",
             clinicEmail: input.clinicEmail ?? "",
@@ -510,14 +518,20 @@ adminControlRouter.post(
         throw new HttpError(400, "Branding asset must be PNG, JPEG, or WEBP");
       }
 
-      const pngBuffer = await sharp(req.file.buffer)
-        .rotate()
-        .resize({ width: 800, height: 400, fit: "inside", withoutEnlargement: true })
-        .png({ compressionLevel: 9 })
-        .toBuffer();
+      const outBuffer = targetFilename.toLowerCase().endsWith(".jpg")
+        ? await sharp(req.file.buffer)
+            .rotate()
+            .resize({ width: 1400, height: 450, fit: "inside", withoutEnlargement: true })
+            .jpeg({ quality: 92 })
+            .toBuffer()
+        : await sharp(req.file.buffer)
+            .rotate()
+            .resize({ width: 800, height: 400, fit: "inside", withoutEnlargement: true })
+            .png({ compressionLevel: 9 })
+            .toBuffer();
 
       const relKey = `branding/${targetFilename}`;
-      await storageProvider.putObject("vps_private", relKey, pngBuffer);
+      await storageProvider.putObject("vps_private", relKey, outBuffer);
 
       await recordAudit({
         actorUserId: req.auth!.id,
@@ -527,7 +541,7 @@ adminControlRouter.post(
         entityId: assetKey,
         afterSummary: {
           filename: targetFilename,
-          byteSize: pngBuffer.length,
+          byteSize: outBuffer.length,
         },
         ipAddress: req.ip ?? null,
       });
@@ -536,7 +550,7 @@ adminControlRouter.post(
         ok: true,
         assetKey,
         filename: targetFilename,
-        byteSize: pngBuffer.length,
+        byteSize: outBuffer.length,
       });
     } catch (err) {
       next(err);

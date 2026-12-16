@@ -13,7 +13,7 @@ export function sanitizeExportSegment(raw: string): string {
 
 export async function runSaudiFinalRetentionPurge(
   storageProvider: IStorageProvider,
-  retentionDays = 60,
+  retentionDays?: number,
   actor?: { userId: string | null; role: string; ip?: string | null }
 ): Promise<{
   purgedCount: number;
@@ -21,7 +21,16 @@ export async function runSaudiFinalRetentionPurge(
   retentionDays: number;
   cutoffIso: string;
 }> {
-  const cutoff = new Date(Date.now() - retentionDays * 24 * 60 * 60 * 1000);
+  let effectiveDays = retentionDays;
+  if (effectiveDays === undefined) {
+    const setting = await prisma.systemSetting.findUnique({
+      where: { key: "saudi_final_retention" },
+    });
+    const val = (setting?.valueJson ?? {}) as { days?: unknown };
+    effectiveDays = typeof val.days === "number" && val.days >= 1 ? val.days : 60;
+  }
+
+  const cutoff = new Date(Date.now() - effectiveDays * 24 * 60 * 60 * 1000);
   const expired = await prisma.saudiFinalRecord.findMany({
     where: {
       status: { in: ["ACTIVE", "EXPORTED"] },
@@ -71,7 +80,7 @@ export async function runSaudiFinalRetentionPurge(
             storageKey: null,
             passengerName: rec.passengerName,
             passportNoNorm: rec.passportNoNorm,
-            retentionDays,
+            retentionDays: effectiveDays,
           },
           ipAddress: actor?.ip ?? null,
         },
@@ -85,7 +94,7 @@ export async function runSaudiFinalRetentionPurge(
   return {
     purgedCount: purgedIds.length,
     purgedIds,
-    retentionDays,
+    retentionDays: effectiveDays,
     cutoffIso: cutoff.toISOString(),
   };
 }

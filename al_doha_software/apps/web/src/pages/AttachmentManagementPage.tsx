@@ -1,4 +1,5 @@
 import { useState, type ChangeEvent, type FormEvent } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ATTACHMENT_COMPUTED_STATUSES,
@@ -46,8 +47,9 @@ export function AttachmentManagementPage({
 }) {
   const { hasPermission } = useAuth();
   const qc = useQueryClient();
+  const [searchParams] = useSearchParams();
 
-  const [q, setQ] = useState("");
+  const [q, setQ] = useState(() => searchParams.get("q") ?? "");
   const [status, setStatus] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const [viewTarget, setViewTarget] = useState<AttachmentRow | null>(null);
@@ -73,6 +75,8 @@ export function AttachmentManagementPage({
 
   const canUpload = hasPermission(PERMISSIONS.ATTACHMENT_UPLOAD);
   const canVerify = hasPermission(PERMISSIONS.ATTACHMENT_VERIFY);
+  const canUploadType = canUpload && (attachmentType !== "XRAY" || canVerify);
+  const canViewContent = attachmentType !== "XRAY" || canVerify;
 
   const listQ = useQuery({
     queryKey: ["attachments", attachmentType, q, status],
@@ -263,7 +267,7 @@ export function AttachmentManagementPage({
                     {row.activeVersion ? `v${row.activeVersion.versionNo}` : "—"}
                   </td>
                   <td className="flex flex-wrap items-center gap-1.5 py-2">
-                    {canUpload && attachmentType === "FINGERPRINT" && (
+                    {canUploadType && attachmentType === "FINGERPRINT" && (
                       <Button
                         size="sm"
                         disabled={capturingRegNo === row.regNo}
@@ -273,7 +277,7 @@ export function AttachmentManagementPage({
                       </Button>
                     )}
 
-                    {canUpload && attachmentType !== "FINGERPRINT" && (
+                    {canUploadType && attachmentType !== "FINGERPRINT" && (
                       <label className="cursor-pointer rounded border border-subtle bg-surface-alt px-2 py-1 text-xs font-medium hover:bg-app">
                         {row.activeVersionId ? "Replace" : "Upload"}
                         <input
@@ -285,7 +289,7 @@ export function AttachmentManagementPage({
                       </label>
                     )}
 
-                    {row.activeVersionId && (
+                    {canViewContent && row.activeVersionId && (
                       <Button
                         size="sm"
                         variant="secondary"

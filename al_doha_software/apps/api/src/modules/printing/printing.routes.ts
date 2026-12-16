@@ -149,7 +149,7 @@ printingRouter.post(
         where: { key: { in: ["clinic_letterhead", "public_verify_base_url"] } },
       });
       const letterhead = (settings.find((s) => s.key === "clinic_letterhead")?.valueJson ??
-        {}) as { clinicName?: string; address?: string };
+        {}) as { clinicName?: string; address?: string; clinicAddress?: string };
       const verifyCfg = (settings.find((s) => s.key === "public_verify_base_url")
         ?.valueJson ?? {}) as { url?: string };
       const baseUrl = (verifyCfg.url ?? "https://verify.aldohamedical.example").replace(
@@ -171,6 +171,7 @@ printingRouter.post(
           clinic_name: letterhead.clinicName ?? "AL DOHA MEDICAL CENTER",
           clinic_address:
             letterhead.address ??
+            letterhead.clinicAddress ??
             "House-82, Dengue Miah Mension, South (1st Floor), Sainik Club, Banani, Dhaka-1213",
         },
         case: {

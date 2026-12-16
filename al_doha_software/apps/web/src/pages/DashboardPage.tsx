@@ -113,14 +113,17 @@ export function DashboardPage() {
                 {d?.bridgeStatus ?? "OFFLINE"} ({d?.bridgePendingUploads ?? 0} queued)
               </Badge>
             </div>
-            <div className="flex justify-between">
-              <span className="text-muted">Last Backup</span>
-              <Badge tone="neutral">
-                {d?.systemHealth.lastBackupAt
-                  ? new Date(d.systemHealth.lastBackupAt).toLocaleString()
-                  : "Local Dev Mode"}
-              </Badge>
-            </div>
+            {(hasPermission(PERMISSIONS.AUDIT_VIEW_OPS) ||
+              hasPermission(PERMISSIONS.SYSTEM_HEALTH_CONFIGURE)) && (
+              <div className="flex justify-between">
+                <span className="text-muted">Last Backup</span>
+                <Badge tone="neutral">
+                  {d?.systemHealth.lastBackupAt
+                    ? new Date(d.systemHealth.lastBackupAt).toLocaleString()
+                    : "Local Dev Mode"}
+                </Badge>
+              </div>
+            )}
           </div>
         </Card>
       </div>
