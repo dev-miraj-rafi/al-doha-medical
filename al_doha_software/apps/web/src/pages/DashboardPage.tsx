@@ -90,6 +90,12 @@ export function DashboardPage() {
                 </Link>
               </>
             )}
+            {(hasPermission(PERMISSIONS.SAUDI_FINAL_CAPTURE) ||
+              hasPermission(PERMISSIONS.SAUDI_FINAL_MANAGE)) && (
+              <Link to="/saudi-final">
+                <Button variant="secondary">Capture Saudi Final Photo</Button>
+              </Link>
+            )}
           </div>
         </Card>
 

@@ -173,3 +173,41 @@ export async function processAttachmentBuffer(
     }
   });
 }
+
+/**
+ * High-quality color JPEG for Saudi Final live webcam captures (q93, max 1200x1600 px).
+ */
+export async function processSaudiFinalPhotoBuffer(
+  rawBuffer: Buffer
+): Promise<ProcessedAttachment> {
+  const kind = detectFileKind(rawBuffer);
+  if (kind === "UNKNOWN" || kind === "PDF" || kind === "BMP") {
+    throw new HttpError(
+      400,
+      "Saudi Final photo must be a valid JPEG, PNG, WEBP, or TIFF image"
+    );
+  }
+
+  return withSharpSlot(async () => {
+    try {
+      const { data, info } = await sharp(rawBuffer)
+        .rotate()
+        .toColourspace("srgb")
+        .resize({ width: 1200, height: 1600, fit: "inside", withoutEnlargement: true })
+        .jpeg({ quality: 93, mozjpeg: true, chromaSubsampling: "4:4:4" })
+        .toBuffer({ resolveWithObject: true });
+
+      return {
+        buffer: data,
+        mimeType: "image/jpeg",
+        ext: "jpg",
+        widthPx: info.width,
+        heightPx: info.height,
+        byteSize: data.length,
+        sha256Hex: crypto.createHash("sha256").update(data).digest("hex"),
+      };
+    } catch {
+      throw new HttpError(400, "Corrupt or unreadable Saudi Final image");
+    }
+  });
+}

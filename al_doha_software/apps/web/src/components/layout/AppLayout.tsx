@@ -52,6 +52,12 @@ const NAV_ITEMS: NavItem[] = [
     icon: ScanLine,
     perm: PERMISSIONS.ATTACHMENT_VIEW,
   },
+  {
+    to: "/saudi-final",
+    label: "Saudi Final",
+    icon: Camera,
+    anyPerms: [PERMISSIONS.SAUDI_FINAL_CAPTURE, PERMISSIONS.SAUDI_FINAL_MANAGE],
+  },
   { to: "/master-data", label: "Master Data", icon: Database, perm: PERMISSIONS.MASTER_VIEW },
   { to: "/accounts", label: "Accounts", icon: Wallet, perm: PERMISSIONS.ACCOUNTS_VIEW },
   { to: "/hr", label: "HR & Payroll", icon: UserCheck, perm: PERMISSIONS.HR_VIEW },
@@ -117,7 +123,7 @@ export function AppLayout() {
         </nav>
 
         <div className="border-t border-white/10 p-3 text-xs opacity-75">
-          Step 6 · HR & Payroll
+          Step 7 · Saudi Final R2
         </div>
       </aside>
 

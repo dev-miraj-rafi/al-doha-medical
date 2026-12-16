@@ -15,6 +15,7 @@ import { MasterDataPage } from "./pages/MasterDataPage";
 import { PrintReportPage } from "./pages/PrintReportPage";
 import { ProfilePage } from "./pages/ProfilePage";
 import { ReportListPage } from "./pages/ReportListPage";
+import { SaudiFinalPage } from "./pages/SaudiFinalPage";
 import { UsersPage } from "./pages/UsersPage";
 
 const queryClient = new QueryClient({
@@ -80,6 +81,7 @@ export function App() {
               <Route path="/master-data" element={<MasterDataPage />} />
               <Route path="/accounts" element={<AccountsPage />} />
               <Route path="/hr" element={<HrPage />} />
+              <Route path="/saudi-final" element={<SaudiFinalPage />} />
               <Route path="/bridge" element={<BridgeManagementPage />} />
               <Route path="/users" element={<UsersPage />} />
               <Route path="/audit-logs" element={<AuditLogsPage />} />

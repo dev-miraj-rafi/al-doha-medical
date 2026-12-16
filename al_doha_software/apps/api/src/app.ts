@@ -19,6 +19,7 @@ import { settingsRouter } from "./modules/master-data/settings.routes.js";
 import { patientsRouter } from "./modules/patients/patients.routes.js";
 import { printingRouter } from "./modules/printing/printing.routes.js";
 import { publicVerifyRouter } from "./modules/public-verify/publicVerify.routes.js";
+import { saudiFinalRouter } from "./modules/saudi-final/saudiFinal.routes.js";
 import { usersRouter } from "./modules/users/users.routes.js";
 
 export function createApp() {
@@ -50,6 +51,7 @@ export function createApp() {
   app.use("/api/public", publicVerifyRouter);
   app.use("/api/accounts", accountsRouter);
   app.use("/api/hr", hrRouter);
+  app.use("/api/saudi-final", saudiFinalRouter);
   app.use("/api/audit-logs", auditRouter);
 
   app.use(errorHandler);

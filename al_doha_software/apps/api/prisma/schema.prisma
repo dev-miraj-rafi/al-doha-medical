@@ -110,6 +110,7 @@ model User {
   payrollCyclesClosed       PayrollCycle[]      @relation("PayrollCycleCloser")
   payrollPaymentsRecorded   PayrollPayment[]    @relation("PayrollPaymentRecorder")
   attendanceCorrectionsMade AttendanceCorrection[] @relation("AttendanceCorrector")
+  saudiFinalCaptures        SaudiFinalRecord[]    @relation("SaudiFinalCapturer")
 
   @@index([roleId])
   @@index([status])
@@ -208,6 +209,7 @@ model Reference {
   medicalCases      MedicalCase[]
   financialCharges  FinancialCharge[]
   financialPayments FinancialPayment[]
+  saudiFinalRecords SaudiFinalRecord[]
 
   @@index([name])
   @@index([isActive])
@@ -384,9 +386,10 @@ model Patient {
   createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt             DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  createdBy    User?             @relation("PatientCreator", fields: [createdById], references: [id])
-  passports    PatientPassport[]
-  medicalCases MedicalCase[]
+  createdBy         User?              @relation("PatientCreator", fields: [createdById], references: [id])
+  passports         PatientPassport[]
+  medicalCases      MedicalCase[]
+  saudiFinalRecords SaudiFinalRecord[]
 
   @@index([primaryPassportNoNorm, nationality])
   @@index([fullName])
@@ -1126,4 +1129,47 @@ model AttendanceCorrection {
 
   @@index([attendanceDailyId])
   @@map("attendance_corrections")
+}
+
+// ============================================================
+// GROUP G / SAUDI FINAL R2 RECORDS (STEP 7)
+// ============================================================
+
+enum SaudiFinalStatus {
+  ACTIVE
+  EXPORTED
+  PURGED
+}
+
+model SaudiFinalRecord {
+  id              String           @id @db.Uuid
+  patientId       String?          @map("patient_id") @db.Uuid
+  passengerName   String           @map("passenger_name") @db.VarChar(160)
+  passportNoRaw   String           @map("passport_no_raw") @db.VarChar(60)
+  passportNoNorm  String           @map("passport_no_norm") @db.VarChar(60)
+  referenceId     String?          @map("reference_id") @db.Uuid
+  notes           String?          @db.VarChar(500)
+  storageProvider String           @default("CLOUDFLARE_R2") @map("storage_provider") @db.VarChar(32)
+  storageKey      String?          @map("storage_key") @db.VarChar(300)
+  mimeType        String?          @map("mime_type") @db.VarChar(60)
+  sha256Hex       String?          @map("sha256_hex") @db.Char(64)
+  byteSize        Int?             @map("byte_size")
+  widthPx         Int?             @map("width_px")
+  heightPx        Int?             @map("height_px")
+  capturedAt      DateTime         @default(now()) @map("captured_at") @db.Timestamptz(6)
+  capturedById    String           @map("captured_by_id") @db.Uuid
+  status          SaudiFinalStatus @default(ACTIVE)
+  lastExportedAt  DateTime?        @map("last_exported_at") @db.Timestamptz(6)
+  purgedAt        DateTime?        @map("purged_at") @db.Timestamptz(6)
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  patient    Patient?   @relation(fields: [patientId], references: [id])
+  reference  Reference? @relation(fields: [referenceId], references: [id])
+  capturedBy User       @relation("SaudiFinalCapturer", fields: [capturedById], references: [id])
+
+  @@index([capturedAt(sort: Desc)])
+  @@index([passportNoNorm])
+  @@index([status, capturedAt])
+  @@map("saudi_final_records")
 }
