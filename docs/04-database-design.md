@@ -65,7 +65,7 @@ erDiagram
 | `roles` | `id` (UUID) | `code` (`RECEPTION_OPERATOR`, `IT_OPERATOR`, `MANAGEMENT`, `SUPER_ADMIN`), `name`, `is_system` | `UNIQUE(code)` |
 | `permissions` | `id` (UUID) | `code`, `module`, `description` | `UNIQUE(code)` |
 | `role_permissions` | `(role_id, permission_id)` | FK `role_id -> roles`, FK `permission_id -> permissions` | Composite PK |
-| `users` | `id` (UUID) | `username`, `full_name`, `password_hash` (Argon2id), `role_id -> roles`, `status` (`ACTIVE`/`DISABLED`), `theme_preference` (`THEME_LIGHT`/`THEME_DARK`), `failed_login_count INT`, `locked_until TIMESTAMPTZ`, `created_by -> users`, `created_at` | `UNIQUE(LOWER(username))` |
+| `users` | `id` (UUID) | `username`, `full_name`, `password_hash` (Argon2id), `role_id -> roles`, `status` (`ACTIVE`/`DISABLED`), `theme_preference` (`THEME_TEAL`/`THEME_BLUE`/`THEME_SAGE`, default `THEME_TEAL`), `failed_login_count INT`, `locked_until TIMESTAMPTZ`, `created_by -> users`, `created_at` | `UNIQUE(LOWER(username))` |
 | `sessions` | `id` (UUID) | `user_id -> users`, `token_hash`, `ip_address`, `user_agent`, `last_active_at`, `expires_at`, `revoked_at` | `UNIQUE(token_hash)`, `INDEX(user_id, revoked_at)` |
 | `password_reset_requests` | `id` (UUID) | `user_id -> users`, `status` (`PENDING`/`COMPLETED`/`REJECTED`), `requested_at`, `handled_by -> users`, `handled_at`, `note` | `INDEX(status, requested_at)` |
 | `system_settings` | `key` (VARCHAR) | `value_json JSONB`, `updated_by -> users`, `updated_at` (stores House-82 letterhead config, active doctor signature key, office seal key, `PUBLIC_VERIFY_BASE_URL`) | PK `key` |

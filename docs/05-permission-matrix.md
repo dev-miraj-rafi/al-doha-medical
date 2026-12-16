@@ -30,6 +30,7 @@
 | **Master Data: Medical Types & Service Prices** | V (Name Only) | V (Name Only) | V | V, C, E, Cfg |
 | **Master Data: Salary Structures & System Settings** | — | — | V (Salary) | V, C, E, Cfg |
 | **User Accounts, Roles, Enable/Disable, Password Resets** | Own Profile + Reset Req | Own Profile + Reset Req | Own Profile + Reset Req | Full Control |
-| **Personal UI Theme (2 Approved Themes)** | Own Only | Own Only | Own Only | Own Only |
+| **Profile & Settings (3 Daylight Medical Themes + Password Reset Request)** | Own Only | Own Only | Own Only | Own Only |
+| **Admin Control Console (Separate Cyber/SOC Menu: Security, Sessions, Errors, Config, Backups)** | — | — | — | Full Control |
 | **Audit Logs & Security Events** | — | — | V (Ops Scope) | Full V (Read-Only) |
 | **Permanent Hard Delete of Records** | — | — | — | — *(Prohibited)* |

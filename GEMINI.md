@@ -28,7 +28,7 @@ Every future session working in this workspace **MUST** read these files before 
 
 - **Target VPS:** Spaceship Standard VPS (**1 vCPU, 2 GB RAM, 25 GB NVMe SSD, 1 TB Bandwidth**), Ubuntu 24.04 LTS + 2 GB swap.
 - **No Docker & No Headless Chromium on VPS:** Services run natively via `systemd` + `Caddy` to keep total VPS RAM around ~650–850 MB. Never run `vite build` on the VPS; build static `dist/` off-VPS.
-- **Frontend (`apps/web`):** React + TypeScript + Tailwind CSS + shadcn/ui + TanStack Query + React Hook Form + Zod + Vite (static bundle served by Caddy). Two user-selectable visual themes (color tokens only; layout invariant).
+- **Frontend (`apps/web`):** React + TypeScript + Tailwind CSS + shadcn/ui + TanStack Query + React Hook Form + Zod + Vite (static bundle served by Caddy). Three daylight medical themes (`THEME_TEAL` Clinical Teal, `THEME_BLUE` MedCore Blue, `THEME_SAGE` Soft Sage Ivory — no dark theme for clinic staff; color tokens only, layout invariant) in unified **Profile & Settings** (identical for all roles), plus a totally separate Super Admin-only **Admin Control** console (`/admin-control/*`) styled with its own Cyber/SOC audit theme.
 - **Backend (`apps/api`):** Modular Node.js (LTS) + Express + TypeScript + Zod + Prisma ORM.
 - **Database:** PostgreSQL 16 (`shared_buffers = 384MB`, `max_connections = 50`, `NUMERIC(12,2)` for all money fields, `UUIDv7` keys).
 - **Print Engine (5 Formats):** Locked Blank-A4 HTML/CSS Print View (`@page { size: A4 portrait; margin: 0; }`, `210mm × 297mm`) with inline SVG Code 128 Barcode + inline SVG QR Code, image-load completion guard, and `window.print()`. Zero permanent PDFs stored.

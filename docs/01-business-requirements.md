@@ -39,7 +39,8 @@
 | FR-AUTH-02 | Four roles: **Reception Operator**, **IT Operator**, **Management**, **Super Admin** (separating Reception & IT permissions per Part 2.1). | `[Confirmed]` | Backend RBAC enforced on every endpoint. |
 | FR-AUTH-03 | Password reset requests submitted by users require Super Admin authorization & execution. | `[Confirmed]` | Part 2.1 & 10.1. |
 | FR-AUTH-04 | Super Admin authenticates with **strong password only** (no MFA/TOTP), protected by Argon2id, progressive login rate limiting, lockout, and audit logging. | `[Confirmed]` | Decision **D-12**. |
-| FR-AUTH-05 | Per-user profile view (username, role, account status) and **2 approved visual themes** (color palette only; layout unchanged). | `[Confirmed]` | Part 10.1 & 10.2. |
+| FR-AUTH-05 | Unified **Profile & Settings** menu identical for all users: own account info, in-app password reset request + history, and **3 daylight medical themes** (`Clinical Teal`, `MedCore Blue`, `Soft Sage Ivory`; color palette only, no dark mode for clinic staff). | `[Confirmed]` | Part 10.1 & 10.2 (Step 8). |
+| FR-AUTH-06 | Dedicated Super Admin-only **Admin Control** console (`/admin-control/*`) with its own Cyber/SOC audit theme (`[data-admin-console="true"]`), unifying System Health/Security, Active Sessions & Force-Revoke, Account Unlock, Users & Resets, Master Data & Prices, Bridge & Sync, Branding/Signature/Seal/QR Config, Storage & Backups, Application Errors, and Read-Only Audit Logs. | `[Confirmed]` | Part 2.3 & 10.3 (Step 8). |
 
 ### 3.2 Operational Dashboard
 | ID | Requirement | Status | Notes |
