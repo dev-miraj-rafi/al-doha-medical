@@ -17,6 +17,7 @@ dashboardRouter.get(
       const monthStartIso = `${todayIso.slice(0, 7)}-01`;
       const todayDate = new Date(`${todayIso}T00:00:00.000Z`);
       const monthStartDate = new Date(`${monthStartIso}T00:00:00.000Z`);
+      const onlineCutoff = new Date(now.getTime() - 180 * 1000);
 
       const [
         todaysReports,
@@ -26,6 +27,8 @@ dashboardRouter.get(
         deliveredReports,
         attachmentsPending,
         lastBackup,
+        onlineBridges,
+        bridgeAgg,
       ] = await Promise.all([
         prisma.medicalCase.count({
           where: { isArchived: false, regDate: todayDate },
@@ -39,7 +42,9 @@ dashboardRouter.get(
         prisma.medicalCase.count({
           where: {
             isArchived: false,
-            caseStatus: { in: ["DRAFT", "AWAITING_ATTACHMENTS", "READY_FOR_REPORT", "REQUIRES_CORRECTION"] },
+            caseStatus: {
+              in: ["DRAFT", "AWAITING_ATTACHMENTS", "READY_FOR_REPORT", "REQUIRES_CORRECTION"],
+            },
           },
         }),
         prisma.medicalCase.count({
@@ -48,11 +53,23 @@ dashboardRouter.get(
         prisma.attachment.count({
           where: {
             medicalCase: { isArchived: false },
-            computedStatus: { in: ["MISSING", "UPLOAD_PENDING", "UPLOAD_FAILED", "REJECTED"] },
+            computedStatus: {
+              in: ["MISSING", "UPLOAD_PENDING", "UPLOAD_FAILED", "REJECTED"],
+            },
           },
         }),
         prisma.backupRun.findFirst({
           orderBy: { startedAt: "desc" },
+        }),
+        prisma.bridgeInstallation.count({
+          where: {
+            status: "ACTIVE",
+            lastHeartbeatAt: { gte: onlineCutoff },
+          },
+        }),
+        prisma.bridgeInstallation.aggregate({
+          where: { status: "ACTIVE" },
+          _sum: { pendingQueueCount: true },
         }),
       ]);
 
@@ -64,7 +81,8 @@ dashboardRouter.get(
         pendingReports,
         deliveredReports,
         attachmentsPending,
-        bridgeStatus: "OFFLINE",
+        bridgeStatus: onlineBridges > 0 ? "ONLINE" : "OFFLINE",
+        bridgePendingUploads: bridgeAgg._sum.pendingQueueCount ?? 0,
         systemHealth: {
           api: "ok",
           db: "connected",

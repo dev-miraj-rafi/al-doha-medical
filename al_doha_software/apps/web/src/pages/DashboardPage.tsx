@@ -13,6 +13,7 @@ interface DashboardSummary {
   deliveredReports: number;
   attachmentsPending: number;
   bridgeStatus: string;
+  bridgePendingUploads?: number;
   systemHealth: {
     api: string;
     db: string;
@@ -102,7 +103,9 @@ export function DashboardPage() {
             </div>
             <div className="flex justify-between">
               <span className="text-muted">Windows Bridge</span>
-              <Badge tone="neutral">{d?.bridgeStatus ?? "OFFLINE"}</Badge>
+              <Badge tone={d?.bridgeStatus === "ONLINE" ? "success" : "neutral"}>
+                {d?.bridgeStatus ?? "OFFLINE"} ({d?.bridgePendingUploads ?? 0} queued)
+              </Badge>
             </div>
             <div className="flex justify-between">
               <span className="text-muted">Last Backup</span>

@@ -92,6 +92,7 @@ model User {
   createdCases          MedicalCase[]          @relation("CaseCreator")
   uploadedAttachments   AttachmentVersion[]    @relation("AttachmentUploader")
   verifiedAttachments   AttachmentVersion[]    @relation("AttachmentVerifier")
+  registeredBridges     BridgeInstallation[]   @relation("BridgeRegistrar")
 
   @@index([roleId])
   @@index([status])
@@ -421,8 +422,9 @@ model MedicalCase {
   agency      Agency?          @relation(fields: [agencyId], references: [id])
   reference   Reference?       @relation(fields: [referenceId], references: [id])
   createdBy   User?            @relation("CaseCreator", fields: [createdById], references: [id])
-  exam        MedicalCaseExam?
-  attachments Attachment[]
+  exam           MedicalCaseExam?
+  attachments    Attachment[]
+  syncOperations SyncOperation[]
 
   @@index([regDate(sort: Desc)])
   @@index([caseStatus])
@@ -498,6 +500,7 @@ model AttachmentVersion {
   heightPx                  Int?               @map("height_px")
   source                    AttachmentSource   @default(WEB_UPLOAD)
   originalFilenameSanitized String?            @map("original_filename_sanitized") @db.VarChar(255)
+  syncOperationId           String?            @unique @map("sync_operation_id") @db.Uuid
   verificationStatus        VerificationStatus @default(UPLOADED) @map("verification_status")
   verifiedById              String?            @map("verified_by") @db.Uuid
   verifiedAt                DateTime?          @map("verified_at") @db.Timestamptz(6)
@@ -505,12 +508,113 @@ model AttachmentVersion {
   uploadedById              String?            @map("uploaded_by") @db.Uuid
   createdAt                 DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  attachment Attachment  @relation("AttachmentVersions", fields: [attachmentId], references: [id], onDelete: Cascade)
-  activeFor  Attachment? @relation("ActiveAttachmentVersion")
-  verifiedBy User?       @relation("AttachmentVerifier", fields: [verifiedById], references: [id])
-  uploadedBy User?       @relation("AttachmentUploader", fields: [uploadedById], references: [id])
+  attachment    Attachment     @relation("AttachmentVersions", fields: [attachmentId], references: [id], onDelete: Cascade)
+  activeFor     Attachment?    @relation("ActiveAttachmentVersion")
+  syncOperation SyncOperation? @relation("SyncOpAttachment", fields: [syncOperationId], references: [operationId])
+  verifiedBy    User?          @relation("AttachmentVerifier", fields: [verifiedById], references: [id])
+  uploadedBy    User?          @relation("AttachmentUploader", fields: [uploadedById], references: [id])
 
   @@unique([attachmentId, versionNo])
   @@index([verificationStatus])
   @@map("attachment_versions")
+}
+
+// =========================================================
+// Group G (Phase 3) — Windows Bridge & Idempotent Sync
+// =========================================================
+
+enum BridgeInstallationStatus {
+  ACTIVE
+  REVOKED
+}
+
+enum BridgeDeviceType {
+  SLK20R_FINGERPRINT
+  ZK_ATTENDANCE
+  PHOTO_FOLDER
+  XRAY_FOLDER
+}
+
+enum BridgeDeviceStatus {
+  ONLINE
+  OFFLINE
+  ERROR
+}
+
+enum SyncOpType {
+  FINGERPRINT_UPLOAD
+  PHOTO_UPLOAD
+  XRAY_UPLOAD
+  ATTENDANCE_BATCH
+}
+
+enum SyncOpStatus {
+  RECEIVED
+  COMPLETED
+  FAILED
+}
+
+model BridgeInstallation {
+  id                 String                   @id @db.Uuid
+  workstationName    String                   @map("workstation_name") @db.VarChar(100)
+  machineFingerprint String                   @map("machine_fingerprint") @db.VarChar(160)
+  bridgeVersion      String                   @default("0.0.0") @map("bridge_version") @db.VarChar(40)
+  apiTokenHash       String                   @unique @map("api_token_hash") @db.Char(64)
+  captureSecret      String                   @map("capture_secret") @db.VarChar(128)
+  watchedPhotoDir    String?                  @map("watched_photo_dir") @db.VarChar(260)
+  watchedXrayDir     String?                  @map("watched_xray_dir") @db.VarChar(260)
+  status             BridgeInstallationStatus @default(ACTIVE)
+  lastHeartbeatAt    DateTime?                @map("last_heartbeat_at") @db.Timestamptz(6)
+  pendingQueueCount  Int                      @default(0) @map("pending_queue_count")
+  slk20rConnected    Boolean                  @default(false) @map("slk20r_connected")
+  lastError          String?                  @map("last_error") @db.VarChar(400)
+  registeredById     String?                  @map("registered_by") @db.Uuid
+  createdAt          DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime                 @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  registeredBy   User?           @relation("BridgeRegistrar", fields: [registeredById], references: [id])
+  devices        BridgeDevice[]
+  syncOperations SyncOperation[]
+
+  @@index([status])
+  @@map("bridge_installations")
+}
+
+model BridgeDevice {
+  id             String             @id @db.Uuid
+  installationId String             @map("installation_id") @db.Uuid
+  deviceType     BridgeDeviceType   @map("device_type")
+  deviceModel    String?            @map("device_model") @db.VarChar(80)
+  serialNumber   String?            @map("serial_number") @db.VarChar(80)
+  status         BridgeDeviceStatus @default(OFFLINE)
+  lastSeenAt     DateTime?          @map("last_seen_at") @db.Timestamptz(6)
+
+  installation   BridgeInstallation @relation(fields: [installationId], references: [id], onDelete: Cascade)
+  syncOperations SyncOperation[]
+
+  @@unique([installationId, deviceType])
+  @@index([installationId, deviceType])
+  @@map("bridge_devices")
+}
+
+model SyncOperation {
+  operationId    String       @id @map("operation_id") @db.Uuid
+  installationId String       @map("installation_id") @db.Uuid
+  deviceId       String?      @map("device_id") @db.Uuid
+  opType         SyncOpType   @map("op_type")
+  caseId         String?      @map("case_id") @db.Uuid
+  payloadSha256  String       @map("payload_sha256") @db.Char(64)
+  status         SyncOpStatus @default(RECEIVED)
+  resultEntityId String?      @map("result_entity_id") @db.Uuid
+  errorMessage   String?      @map("error_message") @db.VarChar(400)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  installation      BridgeInstallation @relation(fields: [installationId], references: [id], onDelete: Cascade)
+  device            BridgeDevice?      @relation(fields: [deviceId], references: [id])
+  medicalCase       MedicalCase?       @relation(fields: [caseId], references: [id])
+  attachmentVersion AttachmentVersion? @relation("SyncOpAttachment")
+
+  @@index([installationId, createdAt(sort: Desc)])
+  @@index([caseId])
+  @@map("sync_operations")
 }

@@ -1,0 +1,626 @@
+import crypto from "node:crypto";
+import { Router } from "express";
+import multer from "multer";
+import sharp from "sharp";
+import {
+  ATTACHMENT_TYPES,
+  bridgeCaptureTicketRequestSchema,
+  bridgeHeartbeatSchema,
+  bridgeRegisterSchema,
+  bridgeUpdateSchema,
+  generateUuidV7,
+  normalizeRegNo,
+  PERMISSIONS,
+  type AttachmentType,
+} from "@aldoha/shared";
+import { AttachmentSource, BridgeDeviceStatus, SyncOpType } from "@prisma/client";
+import { env } from "../../config/env.js";
+import { detectFileKind } from "../../lib/imageProcessor.js";
+import { prisma } from "../../lib/prisma.js";
+import { LocalDiskStorageProvider } from "../../lib/storage.js";
+import { requireAuth, requireCsrf } from "../../middleware/auth.js";
+import { HttpError } from "../../middleware/errorHandler.js";
+import { requirePermission } from "../../middleware/rbac.js";
+import { recordAudit } from "../audit/audit.service.js";
+import { hashBridgeToken, requireBridgeAuth } from "./bridgeAuth.js";
+
+export const bridgeRouter = Router();
+
+const storageProvider = new LocalDiskStorageProvider(
+  env.storageVpsLocalDir,
+  env.storageR2LocalDir
+);
+
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * 1024 * 1024 },
+});
+
+const HEARTBEAT_ONLINE_WINDOW_MS = 180 * 1000;
+
+function isOnline(lastHeartbeatAt: Date | null): boolean {
+  if (!lastHeartbeatAt) return false;
+  return Date.now() - lastHeartbeatAt.getTime() <= HEARTBEAT_ONLINE_WINDOW_MS;
+}
+
+function sanitizeFilename(name: string | undefined): string {
+  if (!name) return "bridge_sync";
+  return name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 120);
+}
+
+// =========================================================
+// Staff / Admin Endpoints (Session Cookie + CSRF + RBAC)
+// =========================================================
+
+bridgeRouter.get(
+  "/installations",
+  requireAuth,
+  requireCsrf,
+  requirePermission(PERMISSIONS.SYSTEM_HEALTH_VIEW),
+  async (req, res, next) => {
+    try {
+      const canSeeDetails =
+        req.auth!.roleCode === "SUPER_ADMIN" || req.auth!.roleCode === "MANAGEMENT";
+
+      const installations = await prisma.bridgeInstallation.findMany({
+        orderBy: { createdAt: "desc" },
+        include: canSeeDetails ? { devices: true } : undefined,
+      });
+
+      res.json({
+        items: installations.map((b) => {
+          const base = {
+            id: b.id,
+            workstationName: b.workstationName,
+            status: b.status,
+            online: b.status === "ACTIVE" && isOnline(b.lastHeartbeatAt),
+            slk20rConnected: b.slk20rConnected,
+            lastHeartbeatAt: b.lastHeartbeatAt?.toISOString() ?? null,
+          };
+
+          if (!canSeeDetails) return base;
+
+          return {
+            ...base,
+            machineFingerprint: b.machineFingerprint,
+            bridgeVersion: b.bridgeVersion,
+            watchedPhotoDir: b.watchedPhotoDir,
+            watchedXrayDir: b.watchedXrayDir,
+            pendingQueueCount: b.pendingQueueCount,
+            lastError: b.lastError,
+            createdAt: b.createdAt.toISOString(),
+            devices: (
+              (b as typeof b & {
+                devices?: Array<{
+                  id: string;
+                  deviceType: string;
+                  status: string;
+                  lastSeenAt: Date | null;
+                }>;
+              }).devices ?? []
+            ).map((d) => ({
+              id: d.id,
+              deviceType: d.deviceType,
+              status: d.status,
+              lastSeenAt: d.lastSeenAt?.toISOString() ?? null,
+            })),
+          };
+        }),
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+bridgeRouter.post(
+  "/installations",
+  requireAuth,
+  requireCsrf,
+  requirePermission(PERMISSIONS.SYSTEM_HEALTH_CONFIGURE),
+  async (req, res, next) => {
+    try {
+      const body = bridgeRegisterSchema.parse(req.body);
+      const id = generateUuidV7();
+      const rawApiToken = `aldoha_brg_${crypto.randomBytes(24).toString("hex")}`;
+      const apiTokenHash = hashBridgeToken(rawApiToken);
+      const captureSecret = crypto.randomBytes(32).toString("hex");
+
+      const created = await prisma.$transaction(async (tx) => {
+        const inst = await tx.bridgeInstallation.create({
+          data: {
+            id,
+            workstationName: body.workstationName,
+            machineFingerprint: body.machineFingerprint,
+            apiTokenHash,
+            captureSecret,
+            watchedPhotoDir: body.watchedPhotoDir,
+            watchedXrayDir: body.watchedXrayDir,
+            status: "ACTIVE",
+            registeredById: req.auth!.id,
+          },
+        });
+
+        await recordAudit(
+          {
+            actorUserId: req.auth!.id,
+            actorRole: req.auth!.roleCode,
+            eventType: "BRIDGE_REGISTERED",
+            entityType: "bridge_installation",
+            entityId: inst.id,
+            afterSummary: {
+              workstationName: inst.workstationName,
+              watchedPhotoDir: inst.watchedPhotoDir,
+              watchedXrayDir: inst.watchedXrayDir,
+            },
+            ipAddress: req.ip ?? null,
+          },
+          tx
+        );
+
+        return inst;
+      });
+
+      // Raw apiToken & captureSecret are returned ONCE for --configure
+      res.status(201).json({
+        id: created.id,
+        workstationName: created.workstationName,
+        status: created.status,
+        watchedPhotoDir: created.watchedPhotoDir,
+        watchedXrayDir: created.watchedXrayDir,
+        rawApiToken,
+        captureSecret,
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+bridgeRouter.patch(
+  "/installations/:id",
+  requireAuth,
+  requireCsrf,
+  requirePermission(PERMISSIONS.SYSTEM_HEALTH_CONFIGURE),
+  async (req, res, next) => {
+    try {
+      const id = String(req.params.id);
+      const body = bridgeUpdateSchema.parse(req.body);
+
+      const existing = await prisma.bridgeInstallation.findUnique({ where: { id } });
+      if (!existing) throw new HttpError(404, "Bridge installation not found");
+
+      const updated = await prisma.$transaction(async (tx) => {
+        const inst = await tx.bridgeInstallation.update({
+          where: { id },
+          data: {
+            workstationName: body.workstationName ?? existing.workstationName,
+            watchedPhotoDir:
+              body.watchedPhotoDir !== undefined
+                ? body.watchedPhotoDir
+                : existing.watchedPhotoDir,
+            watchedXrayDir:
+              body.watchedXrayDir !== undefined
+                ? body.watchedXrayDir
+                : existing.watchedXrayDir,
+            status: body.status ?? existing.status,
+          },
+        });
+
+        await recordAudit(
+          {
+            actorUserId: req.auth!.id,
+            actorRole: req.auth!.roleCode,
+            eventType:
+              body.status === "REVOKED" ? "BRIDGE_REVOKED" : "BRIDGE_UPDATED",
+            entityType: "bridge_installation",
+            entityId: id,
+            beforeSummary: {
+              status: existing.status,
+              watchedPhotoDir: existing.watchedPhotoDir,
+              watchedXrayDir: existing.watchedXrayDir,
+            },
+            afterSummary: {
+              status: inst.status,
+              watchedPhotoDir: inst.watchedPhotoDir,
+              watchedXrayDir: inst.watchedXrayDir,
+            },
+            ipAddress: req.ip ?? null,
+          },
+          tx
+        );
+
+        return inst;
+      });
+
+      res.json({
+        id: updated.id,
+        workstationName: updated.workstationName,
+        watchedPhotoDir: updated.watchedPhotoDir,
+        watchedXrayDir: updated.watchedXrayDir,
+        status: updated.status,
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+bridgeRouter.post(
+  "/capture-tickets",
+  requireAuth,
+  requireCsrf,
+  requirePermission(PERMISSIONS.ATTACHMENT_UPLOAD),
+  async (req, res, next) => {
+    try {
+      const body = bridgeCaptureTicketRequestSchema.parse(req.body);
+      const mc = await prisma.medicalCase.findUnique({
+        where: { id: body.caseId },
+        include: { patient: { select: { fullName: true, patientCode: true } } },
+      });
+      if (!mc) throw new HttpError(404, "Medical case not found");
+      if (mc.isArchived) throw new HttpError(400, "Cannot capture for archived case");
+
+      const installation = body.installationId
+        ? await prisma.bridgeInstallation.findFirst({
+            where: { id: body.installationId, status: "ACTIVE" },
+          })
+        : await prisma.bridgeInstallation.findFirst({
+            where: { status: "ACTIVE" },
+            orderBy: [{ slk20rConnected: "desc" }, { lastHeartbeatAt: "desc" }],
+          });
+
+      if (!installation) {
+        throw new HttpError(
+          404,
+          "No active AL Doha Bridge workstation is registered"
+        );
+      }
+
+      const exp = Math.floor(Date.now() / 1000) + 60;
+      const payload = {
+        ticketId: generateUuidV7(),
+        caseId: mc.id,
+        regNo: mc.regNo,
+        userId: req.auth!.id,
+        installationId: installation.id,
+        exp,
+      };
+      const payloadB64 = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
+      const sig = crypto
+        .createHmac("sha256", installation.captureSecret)
+        .update(payloadB64)
+        .digest("hex");
+
+      res.json({
+        captureTicket: `${payloadB64}.${sig}`,
+        expiresAt: new Date(exp * 1000).toISOString(),
+        installationId: installation.id,
+        caseId: mc.id,
+        regNo: mc.regNo,
+        patientName: mc.patient.fullName,
+        patientCode: mc.patient.patientCode,
+        bridgeUrl: "http://127.0.0.1:47821/capture",
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+// =========================================================
+// Device Endpoints (DPAPI Bearer Token Auth)
+// =========================================================
+
+bridgeRouter.post("/heartbeat", requireBridgeAuth, async (req, res, next) => {
+  try {
+    const inst = req.bridgeInstallation!;
+    const body = bridgeHeartbeatSchema.parse(req.body);
+    const now = new Date();
+
+    await prisma.$transaction(async (tx) => {
+      await tx.bridgeInstallation.update({
+        where: { id: inst.id },
+        data: {
+          bridgeVersion: body.bridgeVersion,
+          machineFingerprint: body.machineFingerprint ?? inst.machineFingerprint,
+          slk20rConnected: body.slk20rConnected,
+          pendingQueueCount: body.pendingQueueCount,
+          lastError: body.lastError,
+          lastHeartbeatAt: now,
+        },
+      });
+
+      const deviceStates: Array<{
+        type: "SLK20R_FINGERPRINT" | "PHOTO_FOLDER" | "XRAY_FOLDER" | "ZK_ATTENDANCE";
+        online: boolean;
+      }> = [
+        { type: "SLK20R_FINGERPRINT", online: body.slk20rConnected },
+        { type: "PHOTO_FOLDER", online: body.photoFolderActive },
+        { type: "XRAY_FOLDER", online: body.xrayFolderActive },
+        { type: "ZK_ATTENDANCE", online: body.attendanceConnected },
+      ];
+
+      for (const d of deviceStates) {
+        const status: BridgeDeviceStatus = d.online ? "ONLINE" : "OFFLINE";
+        await tx.bridgeDevice.upsert({
+          where: {
+            installationId_deviceType: {
+              installationId: inst.id,
+              deviceType: d.type,
+            },
+          },
+          update: {
+            status,
+            ...(d.online ? { lastSeenAt: now } : {}),
+          },
+          create: {
+            id: generateUuidV7(),
+            installationId: inst.id,
+            deviceType: d.type,
+            status,
+            lastSeenAt: d.online ? now : null,
+          },
+        });
+      }
+    });
+
+    res.json({
+      ok: true,
+      serverTime: now.toISOString(),
+      watchedPhotoDir: inst.watchedPhotoDir,
+      watchedXrayDir: inst.watchedXrayDir,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+bridgeRouter.post(
+  "/sync/attachment",
+  requireBridgeAuth,
+  upload.single("file"),
+  async (req, res, next) => {
+    try {
+      const inst = req.bridgeInstallation!;
+      const operationId = String(req.body?.operationId ?? "").trim();
+      const rawType = String(req.body?.attachmentType ?? "").trim().toUpperCase();
+      const rawSource = String(req.body?.source ?? "").trim().toUpperCase();
+      const payloadSha256 = String(req.body?.payloadSha256 ?? "").trim().toLowerCase();
+      const caseIdInput = req.body?.caseId ? String(req.body.caseId).trim() : null;
+      const regNoInput = req.body?.regNo ? String(req.body.regNo).trim() : null;
+
+      if (!/^[0-9a-f-]{36}$/i.test(operationId)) {
+        throw new HttpError(400, "Valid operationId UUID is required");
+      }
+      if (!ATTACHMENT_TYPES.includes(rawType as AttachmentType)) {
+        throw new HttpError(400, "Invalid attachmentType");
+      }
+      const attachmentType = rawType as AttachmentType;
+      const source: AttachmentSource =
+        rawSource === "BRIDGE_SLK20R" ? "BRIDGE_SLK20R" : "BRIDGE_FOLDER";
+
+      // 1. Idempotency replay check BEFORE checking/writing files
+      const existingOp = await prisma.syncOperation.findUnique({
+        where: { operationId },
+      });
+      if (existingOp && existingOp.status === "COMPLETED" && existingOp.resultEntityId) {
+        res.status(200).json({
+          idempotentReplay: true,
+          operationId,
+          attachmentVersionId: existingOp.resultEntityId,
+          sha256Hex: existingOp.payloadSha256,
+        });
+        return;
+      }
+
+      if (!req.file || !req.file.buffer) {
+        throw new HttpError(400, "Attachment file is required");
+      }
+
+      // 2. Verify SHA-256 integrity & magic bytes
+      const actualSha256 = crypto
+        .createHash("sha256")
+        .update(req.file.buffer)
+        .digest("hex");
+
+      if (payloadSha256 && actualSha256 !== payloadSha256) {
+        throw new HttpError(400, "SHA-256 checksum mismatch");
+      }
+
+      const kind = detectFileKind(req.file.buffer);
+      if (kind === "UNKNOWN" || (kind === "PDF" && attachmentType !== "XRAY")) {
+        throw new HttpError(400, "Invalid or unsupported file magic bytes");
+      }
+      if (attachmentType === "FINGERPRINT" && kind !== "PNG") {
+        throw new HttpError(400, "Fingerprint sync must be lossless PNG");
+      }
+
+      // 3. Resolve target MedicalCase by caseId or normalized regNo
+      let targetCaseId = caseIdInput;
+      if (!targetCaseId && regNoInput) {
+        const norm = normalizeRegNo(regNoInput);
+        const rows = await prisma.$queryRaw<Array<{ id: string }>>`
+          SELECT id FROM medical_cases
+          WHERE UPPER(TRIM(reg_no)) = ${norm}
+          LIMIT 1
+        `;
+        targetCaseId = rows[0]?.id ?? null;
+      }
+
+      if (!targetCaseId) {
+        res.status(404).json({
+          error: "Medical case not found for provided caseId/regNo",
+          code: "CASE_NOT_FOUND",
+        });
+        return;
+      }
+
+      const mc = await prisma.medicalCase.findUnique({ where: { id: targetCaseId } });
+      if (!mc || mc.isArchived) {
+        res.status(404).json({
+          error: "Active medical case not found",
+          code: "CASE_NOT_FOUND",
+        });
+        return;
+      }
+
+      // Read image dimensions without re-encoding pre-compressed Bridge file
+      let widthPx: number | null = null;
+      let heightPx: number | null = null;
+      if (kind !== "PDF") {
+        const meta = await sharp(req.file.buffer).metadata();
+        widthPx = meta.width ?? null;
+        heightPx = meta.height ?? null;
+      }
+
+      const ext = kind === "PNG" ? "png" : kind === "PDF" ? "pdf" : "jpg";
+      const mimeType =
+        kind === "PNG"
+          ? "image/png"
+          : kind === "PDF"
+            ? "application/pdf"
+            : "image/jpeg";
+
+      const versionId = generateUuidV7();
+      const now = new Date();
+      const yyyy = String(now.getUTCFullYear());
+      const mm = String(now.getUTCMonth() + 1).padStart(2, "0");
+      const folder =
+        attachmentType === "PHOTO"
+          ? "photos"
+          : attachmentType === "FINGERPRINT"
+            ? "fingerprints"
+            : "xrays";
+      const relativeStorageKey = `${folder}/${yyyy}/${mm}/${mc.id}/${versionId}.${ext}`;
+
+      await storageProvider.putObject("vps_private", relativeStorageKey, req.file.buffer);
+
+      const opType: SyncOpType =
+        attachmentType === "FINGERPRINT"
+          ? "FINGERPRINT_UPLOAD"
+          : attachmentType === "PHOTO"
+            ? "PHOTO_UPLOAD"
+            : "XRAY_UPLOAD";
+
+      try {
+        const created = await prisma.$transaction(async (tx) => {
+          let att = await tx.attachment.findUnique({
+            where: {
+              caseId_attachmentType: { caseId: mc.id, attachmentType },
+            },
+          });
+          if (!att) {
+            att = await tx.attachment.create({
+              data: {
+                id: generateUuidV7(),
+                caseId: mc.id,
+                attachmentType,
+                computedStatus: "MISSING",
+              },
+            });
+          }
+
+          const latest = await tx.attachmentVersion.findFirst({
+            where: { attachmentId: att.id },
+            orderBy: { versionNo: "desc" },
+            select: { versionNo: true },
+          });
+          const versionNo = (latest?.versionNo ?? 0) + 1;
+
+          await tx.syncOperation.upsert({
+            where: { operationId },
+            update: {
+              caseId: mc.id,
+              payloadSha256: actualSha256,
+              status: "COMPLETED",
+              resultEntityId: versionId,
+            },
+            create: {
+              operationId,
+              installationId: inst.id,
+              opType,
+              caseId: mc.id,
+              payloadSha256: actualSha256,
+              status: "COMPLETED",
+              resultEntityId: versionId,
+            },
+          });
+
+          const ver = await tx.attachmentVersion.create({
+            data: {
+              id: versionId,
+              attachmentId: att.id,
+              versionNo,
+              storageProvider: "LOCAL_VPS",
+              relativeStorageKey,
+              mimeType,
+              byteSize: req.file!.buffer.length,
+              sha256Hex: actualSha256,
+              widthPx,
+              heightPx,
+              source,
+              originalFilenameSanitized: sanitizeFilename(req.file?.originalname),
+              syncOperationId: operationId,
+              verificationStatus: "UPLOADED",
+            },
+          });
+
+          await tx.attachment.update({
+            where: { id: att.id },
+            data: {
+              activeVersionId: ver.id,
+              computedStatus: "UPLOADED",
+            },
+          });
+
+          if (mc.caseStatus === "READY_FOR_REPORT") {
+            await tx.medicalCase.update({
+              where: { id: mc.id },
+              data: { caseStatus: "AWAITING_ATTACHMENTS" },
+            });
+          }
+
+          await recordAudit(
+            {
+              actorUserId: null,
+              actorRole: `BRIDGE:${inst.workstationName}`,
+              eventType: "ATTACHMENT_SYNCED_BRIDGE",
+              entityType: "attachment_version",
+              entityId: ver.id,
+              afterSummary: {
+                caseId: mc.id,
+                regNo: mc.regNo,
+                attachmentType,
+                versionNo,
+                source,
+                sha256Hex: actualSha256,
+              },
+              ipAddress: req.ip ?? null,
+            },
+            tx
+          );
+
+          return ver;
+        });
+
+        res.status(201).json({
+          idempotentReplay: false,
+          operationId,
+          attachmentVersionId: created.id,
+          versionNo: created.versionNo,
+          sha256Hex: created.sha256Hex,
+          caseId: mc.id,
+          regNo: mc.regNo,
+        });
+      } catch (dbErr) {
+        await storageProvider
+          .deleteObject("vps_private", relativeStorageKey)
+          .catch(() => undefined);
+        throw dbErr;
+      }
+    } catch (err) {
+      next(err);
+    }
+  }
+);

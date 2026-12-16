@@ -5,6 +5,7 @@ import { AuthProvider, useAuth } from "./lib/authContext";
 import { AppLayout } from "./components/layout/AppLayout";
 import { AttachmentManagementPage } from "./pages/AttachmentManagementPage";
 import { AuditLogsPage } from "./pages/AuditLogsPage";
+import { BridgeManagementPage } from "./pages/BridgeManagementPage";
 import { CaseFormPage } from "./pages/CaseFormPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { LoginPage } from "./pages/LoginPage";
@@ -66,6 +67,7 @@ export function App() {
                 element={<AttachmentManagementPage attachmentType="XRAY" />}
               />
               <Route path="/master-data" element={<MasterDataPage />} />
+              <Route path="/bridge" element={<BridgeManagementPage />} />
               <Route path="/users" element={<UsersPage />} />
               <Route path="/audit-logs" element={<AuditLogsPage />} />
               <Route path="/profile" element={<ProfilePage />} />

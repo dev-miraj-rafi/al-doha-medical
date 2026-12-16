@@ -1,0 +1,50 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{094ED40A-D537-4CAD-881A-3A186867BFC1}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ALDoha.Bridge.Core", "src\ALDoha.Bridge.Core\ALDoha.Bridge.Core.csproj", "{5EFFCC9A-C03F-4DE2-B835-872DC622B61D}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ALDoha.Bridge.Service", "src\ALDoha.Bridge.Service\ALDoha.Bridge.Service.csproj", "{085C31FF-360B-4223-9015-736860BAE7F7}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ALDoha.Bridge.Tray", "src\ALDoha.Bridge.Tray\ALDoha.Bridge.Tray.csproj", "{05BAAE99-ACFD-48EB-82BE-6B7FA0D7A15C}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{77D819B0-27D2-4EA0-8954-F66C9178A8DE}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ALDoha.Bridge.Tests", "tests\ALDoha.Bridge.Tests\ALDoha.Bridge.Tests.csproj", "{F0DE0B2D-517C-45A2-81F7-29A1C7483805}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{5EFFCC9A-C03F-4DE2-B835-872DC622B61D}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{5EFFCC9A-C03F-4DE2-B835-872DC622B61D}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{5EFFCC9A-C03F-4DE2-B835-872DC622B61D}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{5EFFCC9A-C03F-4DE2-B835-872DC622B61D}.Release|Any CPU.Build.0 = Release|Any CPU
+		{085C31FF-360B-4223-9015-736860BAE7F7}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{085C31FF-360B-4223-9015-736860BAE7F7}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{085C31FF-360B-4223-9015-736860BAE7F7}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{085C31FF-360B-4223-9015-736860BAE7F7}.Release|Any CPU.Build.0 = Release|Any CPU
+		{05BAAE99-ACFD-48EB-82BE-6B7FA0D7A15C}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{05BAAE99-ACFD-48EB-82BE-6B7FA0D7A15C}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{05BAAE99-ACFD-48EB-82BE-6B7FA0D7A15C}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{05BAAE99-ACFD-48EB-82BE-6B7FA0D7A15C}.Release|Any CPU.Build.0 = Release|Any CPU
+		{F0DE0B2D-517C-45A2-81F7-29A1C7483805}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{F0DE0B2D-517C-45A2-81F7-29A1C7483805}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{F0DE0B2D-517C-45A2-81F7-29A1C7483805}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{F0DE0B2D-517C-45A2-81F7-29A1C7483805}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{5EFFCC9A-C03F-4DE2-B835-872DC622B61D} = {094ED40A-D537-4CAD-881A-3A186867BFC1}
+		{085C31FF-360B-4223-9015-736860BAE7F7} = {094ED40A-D537-4CAD-881A-3A186867BFC1}
+		{05BAAE99-ACFD-48EB-82BE-6B7FA0D7A15C} = {094ED40A-D537-4CAD-881A-3A186867BFC1}
+		{F0DE0B2D-517C-45A2-81F7-29A1C7483805} = {77D819B0-27D2-4EA0-8954-F66C9178A8DE}
+	EndGlobalSection
+EndGlobal

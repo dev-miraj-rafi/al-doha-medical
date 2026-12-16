@@ -55,6 +55,14 @@ export function AttachmentManagementPage({
     null
   );
   const [rejectReason, setRejectReason] = useState("");
+  const [capturingRegNo, setCapturingRegNo] = useState<string | null>(null);
+  const [capturePreview, setCapturePreview] = useState<{
+    regNo: string;
+    patientName: string;
+    previewBase64Png: string;
+    synced: boolean;
+    sha256Hex: string;
+  } | null>(null);
 
   const title =
     attachmentType === "PHOTO"
@@ -114,6 +122,55 @@ export function AttachmentManagementPage({
       await qc.invalidateQueries({ queryKey: ["attachments", attachmentType] });
     } catch (uploadErr) {
       setErr(uploadErr instanceof Error ? uploadErr.message : "Upload failed");
+    }
+  }
+
+  async function handleSlk20rCapture(row: AttachmentRow) {
+    setErr(null);
+    setCapturingRegNo(row.regNo);
+    try {
+      const ticketRes = await apiFetch<{
+        captureTicket: string;
+        bridgeUrl: string;
+      }>("/api/bridge/capture-tickets", {
+        method: "POST",
+        body: JSON.stringify({ caseId: row.caseId }),
+      });
+
+      const localRes = await fetch(ticketRes.bridgeUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ captureTicket: ticketRes.captureTicket }),
+      });
+
+      const localData = (await localRes.json()) as {
+        ok?: boolean;
+        error?: string;
+        previewBase64Png?: string;
+        synced?: boolean;
+        sha256Hex?: string;
+      };
+
+      if (!localRes.ok || !localData.ok || !localData.previewBase64Png) {
+        throw new Error(localData.error ?? "SLK20R capture failed on local Bridge.");
+      }
+
+      setCapturePreview({
+        regNo: row.regNo,
+        patientName: row.patientName,
+        previewBase64Png: localData.previewBase64Png,
+        synced: Boolean(localData.synced),
+        sha256Hex: localData.sha256Hex ?? "",
+      });
+      await qc.invalidateQueries({ queryKey: ["attachments", attachmentType] });
+    } catch (capErr) {
+      setErr(
+        capErr instanceof Error
+          ? `${capErr.message} (Ensure AL Doha Bridge Service is running on this PC)`
+          : "SLK20R capture failed"
+      );
+    } finally {
+      setCapturingRegNo(null);
     }
   }
 
@@ -206,6 +263,16 @@ export function AttachmentManagementPage({
                     {row.activeVersion ? `v${row.activeVersion.versionNo}` : "—"}
                   </td>
                   <td className="flex flex-wrap items-center gap-1.5 py-2">
+                    {canUpload && attachmentType === "FINGERPRINT" && (
+                      <Button
+                        size="sm"
+                        disabled={capturingRegNo === row.regNo}
+                        onClick={() => void handleSlk20rCapture(row)}
+                      >
+                        {capturingRegNo === row.regNo ? "Place Finger..." : "Capture SLK20R"}
+                      </Button>
+                    )}
+
                     {canUpload && attachmentType !== "FINGERPRINT" && (
                       <label className="cursor-pointer rounded border border-subtle bg-surface-alt px-2 py-1 text-xs font-medium hover:bg-app">
                         {row.activeVersionId ? "Replace" : "Upload"}
@@ -299,6 +366,32 @@ export function AttachmentManagementPage({
               </span>
               <Badge tone={statusTone(viewTarget.computedStatus)}>
                 {viewTarget.computedStatus}
+              </Badge>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      <Modal
+        open={Boolean(capturePreview)}
+        title={`SLK20R Fingerprint Captured — ${capturePreview?.regNo ?? ""} (${capturePreview?.patientName ?? ""})`}
+        onClose={() => setCapturePreview(null)}
+      >
+        {capturePreview && (
+          <div className="space-y-3">
+            <img
+              src={`data:image/png;base64,${capturePreview.previewBase64Png}`}
+              alt="SLK20R Fingerprint"
+              className="mx-auto max-h-72 rounded border border-subtle bg-white p-2 object-contain"
+            />
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-mono text-muted">
+                SHA-256: {capturePreview.sha256Hex.slice(0, 16)}...
+              </span>
+              <Badge tone={capturePreview.synced ? "success" : "warning"}>
+                {capturePreview.synced
+                  ? "Synced to Server (UPLOADED)"
+                  : "Queued Offline in Bridge Outbox"}
               </Badge>
             </div>
           </div>

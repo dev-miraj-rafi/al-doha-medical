@@ -27,6 +27,9 @@ async function loginAs(username: string, password: string) {
 async function resetTestDb() {
   await prisma.$executeRawUnsafe(`
     TRUNCATE TABLE
+      sync_operations,
+      bridge_devices,
+      bridge_installations,
       attachment_versions,
       attachments,
       medical_case_exams,

@@ -8,6 +8,7 @@ import { requestIdMiddleware } from "./middleware/requestId.js";
 import { auditRouter } from "./modules/audit/audit.routes.js";
 import { attachmentsRouter } from "./modules/attachments/attachments.routes.js";
 import { authRouter } from "./modules/auth/auth.routes.js";
+import { bridgeRouter } from "./modules/bridge-sync/bridgeSync.routes.js";
 import { casesRouter } from "./modules/cases/cases.routes.js";
 import { dashboardRouter } from "./modules/dashboard/dashboard.routes.js";
 import { healthRouter } from "./modules/health/health.routes.js";
@@ -40,6 +41,7 @@ export function createApp() {
   app.use("/api/patients", patientsRouter);
   app.use("/api/cases", casesRouter);
   app.use("/api/attachments", attachmentsRouter);
+  app.use("/api/bridge", bridgeRouter);
   app.use("/api/audit-logs", auditRouter);
 
   app.use(errorHandler);

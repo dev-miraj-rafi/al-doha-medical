@@ -5,3 +5,4 @@ export * from "./schemas.js";
 export * from "./normalize.js";
 export * from "./caseTypes.js";
 export * from "./caseSchemas.js";
+export * from "./bridgeSchemas.js";

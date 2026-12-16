@@ -2,6 +2,7 @@ import { NavLink, Outlet } from "react-router-dom";
 import {
   Activity,
   Camera,
+  Cpu,
   Database,
   FileSpreadsheet,
   Fingerprint,
@@ -50,6 +51,7 @@ const NAV_ITEMS: NavItem[] = [
     perm: PERMISSIONS.ATTACHMENT_VIEW,
   },
   { to: "/master-data", label: "Master Data", icon: Database, perm: PERMISSIONS.MASTER_VIEW },
+  { to: "/bridge", label: "Bridge & Devices", icon: Cpu, perm: PERMISSIONS.SYSTEM_HEALTH_VIEW },
   { to: "/users", label: "Users & Resets", icon: Users, perm: PERMISSIONS.USER_MANAGE },
   {
     to: "/audit-logs",
@@ -111,7 +113,7 @@ export function AppLayout() {
         </nav>
 
         <div className="border-t border-white/10 p-3 text-xs opacity-75">
-          Step 2 · Patients &amp; Cases
+          Step 3 · Windows Bridge v1
         </div>
       </aside>
 

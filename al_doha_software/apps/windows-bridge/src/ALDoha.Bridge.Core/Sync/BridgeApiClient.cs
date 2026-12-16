@@ -1,0 +1,131 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json.Serialization;
+using ALDoha.Bridge.Core.Storage;
+
+namespace ALDoha.Bridge.Core.Sync;
+
+public sealed class HeartbeatResponse
+{
+    [JsonPropertyName("ok")]
+    public bool Ok { get; set; }
+
+    [JsonPropertyName("watchedPhotoDir")]
+    public string? WatchedPhotoDir { get; set; }
+
+    [JsonPropertyName("watchedXrayDir")]
+    public string? WatchedXrayDir { get; set; }
+}
+
+public sealed class SyncAttachmentResponse
+{
+    [JsonPropertyName("idempotentReplay")]
+    public bool IdempotentReplay { get; set; }
+
+    [JsonPropertyName("operationId")]
+    public string OperationId { get; set; } = "";
+
+    [JsonPropertyName("attachmentVersionId")]
+    public string AttachmentVersionId { get; set; } = "";
+
+    [JsonPropertyName("sha256Hex")]
+    public string Sha256Hex { get; set; } = "";
+}
+
+public sealed record UploadAttemptResult(
+    bool Success,
+    bool CaseNotFound,
+    bool PermanentFailure,
+    string? AttachmentVersionId,
+    string? ErrorMessage);
+
+public sealed class BridgeApiClient
+{
+    private readonly HttpClient _http;
+
+    public BridgeApiClient(HttpClient http)
+    {
+        _http = http;
+    }
+
+    public async Task<HeartbeatResponse?> SendHeartbeatAsync(
+        string apiBaseUrl,
+        string apiToken,
+        object payload,
+        CancellationToken ct = default)
+    {
+        using var req = new HttpRequestMessage(
+            HttpMethod.Post,
+            $"{apiBaseUrl.TrimEnd('/')}/api/bridge/heartbeat");
+        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiToken);
+        req.Content = JsonContent.Create(payload);
+
+        using var res = await _http.SendAsync(req, ct);
+        if (!res.IsSuccessStatusCode) return null;
+        return await res.Content.ReadFromJsonAsync<HeartbeatResponse>(cancellationToken: ct);
+    }
+
+    public async Task<UploadAttemptResult> UploadOutboxItemAsync(
+        string apiBaseUrl,
+        string apiToken,
+        OutboxItem item,
+        CancellationToken ct = default)
+    {
+        if (!File.Exists(item.LocalFilePath))
+        {
+            return new UploadAttemptResult(false, false, true, null, "Local outbox file missing");
+        }
+
+        byte[] bytes = await File.ReadAllBytesAsync(item.LocalFilePath, ct);
+
+        using var form = new MultipartFormDataContent();
+        form.Add(new StringContent(item.OperationId), "operationId");
+        form.Add(new StringContent(item.AttachmentType), "attachmentType");
+        form.Add(new StringContent(item.Source), "source");
+        form.Add(new StringContent(item.Sha256Hex), "payloadSha256");
+        if (!string.IsNullOrWhiteSpace(item.CaseId))
+            form.Add(new StringContent(item.CaseId), "caseId");
+        if (!string.IsNullOrWhiteSpace(item.RegNo))
+            form.Add(new StringContent(item.RegNo), "regNo");
+
+        var fileContent = new ByteArrayContent(bytes);
+        fileContent.Headers.ContentType = new MediaTypeHeaderValue(
+            item.LocalFilePath.EndsWith(".png", StringComparison.OrdinalIgnoreCase)
+                ? "image/png"
+                : item.LocalFilePath.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)
+                    ? "application/pdf"
+                    : "image/jpeg");
+        form.Add(fileContent, "file", item.OriginalFilename);
+
+        using var req = new HttpRequestMessage(
+            HttpMethod.Post,
+            $"{apiBaseUrl.TrimEnd('/')}/api/bridge/sync/attachment");
+        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiToken);
+        req.Content = form;
+
+        using var res = await _http.SendAsync(req, ct);
+        if (res.IsSuccessStatusCode)
+        {
+            var body = await res.Content.ReadFromJsonAsync<SyncAttachmentResponse>(cancellationToken: ct);
+            if (body is not null &&
+                string.Equals(body.Sha256Hex, item.Sha256Hex, StringComparison.OrdinalIgnoreCase))
+            {
+                return new UploadAttemptResult(true, false, false, body.AttachmentVersionId, null);
+            }
+            return new UploadAttemptResult(false, false, false, null, "Server checksum confirmation mismatch");
+        }
+
+        string msg = await res.Content.ReadAsStringAsync(ct);
+        if (res.StatusCode == HttpStatusCode.NotFound && msg.Contains("CASE_NOT_FOUND", StringComparison.Ordinal))
+        {
+            return new UploadAttemptResult(false, true, false, null, "Case REG. NO not yet in database");
+        }
+        if ((int)res.StatusCode >= 400 && (int)res.StatusCode < 500 && res.StatusCode != HttpStatusCode.TooManyRequests)
+        {
+            return new UploadAttemptResult(false, false, true, null, $"HTTP {(int)res.StatusCode}: {msg}");
+        }
+
+        return new UploadAttemptResult(false, false, false, null, $"HTTP {(int)res.StatusCode}: {msg}");
+    }
+}
