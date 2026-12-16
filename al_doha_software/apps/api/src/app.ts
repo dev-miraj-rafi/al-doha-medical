@@ -8,6 +8,7 @@ import { requestIdMiddleware } from "./middleware/requestId.js";
 import { auditRouter } from "./modules/audit/audit.routes.js";
 import { accountsRouter } from "./modules/accounts/accounts.routes.js";
 import { attachmentsRouter } from "./modules/attachments/attachments.routes.js";
+import { hrRouter } from "./modules/hr/hr.routes.js";
 import { authRouter } from "./modules/auth/auth.routes.js";
 import { bridgeRouter } from "./modules/bridge-sync/bridgeSync.routes.js";
 import { casesRouter } from "./modules/cases/cases.routes.js";
@@ -48,6 +49,7 @@ export function createApp() {
   app.use("/api/print", printingRouter);
   app.use("/api/public", publicVerifyRouter);
   app.use("/api/accounts", accountsRouter);
+  app.use("/api/hr", hrRouter);
   app.use("/api/audit-logs", auditRouter);
 
   app.use(errorHandler);

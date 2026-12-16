@@ -13,6 +13,7 @@ import {
   ShieldCheck,
   Sun,
   UserCircle,
+  UserCheck,
   UserPlus,
   Users,
   Wallet,
@@ -53,6 +54,7 @@ const NAV_ITEMS: NavItem[] = [
   },
   { to: "/master-data", label: "Master Data", icon: Database, perm: PERMISSIONS.MASTER_VIEW },
   { to: "/accounts", label: "Accounts", icon: Wallet, perm: PERMISSIONS.ACCOUNTS_VIEW },
+  { to: "/hr", label: "HR & Payroll", icon: UserCheck, perm: PERMISSIONS.HR_VIEW },
   { to: "/bridge", label: "Bridge & Devices", icon: Cpu, perm: PERMISSIONS.SYSTEM_HEALTH_VIEW },
   { to: "/users", label: "Users & Resets", icon: Users, perm: PERMISSIONS.USER_MANAGE },
   {
@@ -115,7 +117,7 @@ export function AppLayout() {
         </nav>
 
         <div className="border-t border-white/10 p-3 text-xs opacity-75">
-          Step 5 · Accounts Ledger
+          Step 6 · HR & Payroll
         </div>
       </aside>
 

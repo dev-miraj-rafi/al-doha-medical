@@ -8,3 +8,4 @@ export * from "./caseSchemas.js";
 export * from "./bridgeSchemas.js";
 export * from "./printSchemas.js";
 export * from "./accountsSchemas.js";
+export * from "./hrSchemas.js";

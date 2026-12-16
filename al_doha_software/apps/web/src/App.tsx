@@ -9,6 +9,7 @@ import { AuditLogsPage } from "./pages/AuditLogsPage";
 import { BridgeManagementPage } from "./pages/BridgeManagementPage";
 import { CaseFormPage } from "./pages/CaseFormPage";
 import { DashboardPage } from "./pages/DashboardPage";
+import { HrPage } from "./pages/HrPage";
 import { LoginPage } from "./pages/LoginPage";
 import { MasterDataPage } from "./pages/MasterDataPage";
 import { PrintReportPage } from "./pages/PrintReportPage";
@@ -78,6 +79,7 @@ export function App() {
               />
               <Route path="/master-data" element={<MasterDataPage />} />
               <Route path="/accounts" element={<AccountsPage />} />
+              <Route path="/hr" element={<HrPage />} />
               <Route path="/bridge" element={<BridgeManagementPage />} />
               <Route path="/users" element={<UsersPage />} />
               <Route path="/audit-logs" element={<AuditLogsPage />} />

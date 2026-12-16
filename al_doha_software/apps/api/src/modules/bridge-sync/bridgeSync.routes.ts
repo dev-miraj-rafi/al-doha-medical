@@ -4,6 +4,7 @@ import multer from "multer";
 import sharp from "sharp";
 import {
   ATTACHMENT_TYPES,
+  bridgeAttendanceBatchSchema,
   bridgeCaptureTicketRequestSchema,
   bridgeHeartbeatSchema,
   bridgeRegisterSchema,
@@ -22,6 +23,7 @@ import { requireAuth, requireCsrf } from "../../middleware/auth.js";
 import { HttpError } from "../../middleware/errorHandler.js";
 import { requirePermission } from "../../middleware/rbac.js";
 import { recordAudit } from "../audit/audit.service.js";
+import { parseYmdToUtcDate, toDhakaWorkDateYmd } from "../hr/hr.service.js";
 import { hashBridgeToken, requireBridgeAuth } from "./bridgeAuth.js";
 
 export const bridgeRouter = Router();
@@ -619,6 +621,192 @@ bridgeRouter.post(
           .catch(() => undefined);
         throw dbErr;
       }
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+bridgeRouter.post(
+  "/sync/attendance-batch",
+  requireBridgeAuth,
+  async (req, res, next) => {
+    try {
+      const inst = req.bridgeInstallation!;
+      const input = bridgeAttendanceBatchSchema.parse(req.body);
+
+      const existingOp = await prisma.syncOperation.findUnique({
+        where: { operationId: input.operationId },
+      });
+      if (existingOp && existingOp.status === "COMPLETED") {
+        res.status(200).json({
+          idempotentReplay: true,
+          operationId: input.operationId,
+          deviceId: existingOp.deviceId,
+        });
+        return;
+      }
+
+      const payloadSha256 = crypto
+        .createHash("sha256")
+        .update(JSON.stringify(input.punches))
+        .digest("hex");
+
+      const result = await prisma.$transaction(async (tx) => {
+        const now = new Date();
+        const device = await tx.bridgeDevice.upsert({
+          where: {
+            installationId_deviceType: {
+              installationId: inst.id,
+              deviceType: "ZK_ATTENDANCE",
+            },
+          },
+          create: {
+            id: generateUuidV7(),
+            installationId: inst.id,
+            deviceType: "ZK_ATTENDANCE",
+            deviceModel: input.deviceModel ?? null,
+            serialNumber: input.serialNumber ?? null,
+            status: "ONLINE",
+            lastSeenAt: now,
+          },
+          update: {
+            deviceModel: input.deviceModel ?? undefined,
+            serialNumber: input.serialNumber ?? undefined,
+            status: "ONLINE",
+            lastSeenAt: now,
+          },
+        });
+
+        await tx.syncOperation.upsert({
+          where: { operationId: input.operationId },
+          create: {
+            operationId: input.operationId,
+            installationId: inst.id,
+            deviceId: device.id,
+            opType: "ATTENDANCE_BATCH",
+            payloadSha256,
+            status: "RECEIVED",
+          },
+          update: {
+            deviceId: device.id,
+            payloadSha256,
+            status: "RECEIVED",
+          },
+        });
+
+        const zkIds = [...new Set(input.punches.map((p) => p.zkDeviceUserId))];
+        const mappedEmployees = await tx.employee.findMany({
+          where: { zkDeviceUserId: { in: zkIds } },
+          select: { id: true, zkDeviceUserId: true },
+        });
+        const empMap = new Map(
+          mappedEmployees
+            .filter((e): e is { id: string; zkDeviceUserId: string } => Boolean(e.zkDeviceUserId))
+            .map((e) => [e.zkDeviceUserId, e.id])
+        );
+
+        const logRows = input.punches.map((p) => ({
+          id: generateUuidV7(),
+          deviceId: device.id,
+          zkDeviceUserId: p.zkDeviceUserId,
+          employeeId: empMap.get(p.zkDeviceUserId) ?? null,
+          punchTime: new Date(p.punchTime),
+          deviceEventId: p.deviceEventId ?? null,
+          syncOperationId: input.operationId,
+        }));
+
+        const inserted = await tx.attendanceLog.createMany({
+          data: logRows,
+          skipDuplicates: true,
+        });
+
+        // Deduplicate (employeeId, workDateYmd) pairs across punches
+        const presentPairs = new Map<string, { employeeId: string; workDateYmd: string }>();
+        const unmappedDeviceUsers = new Set<string>();
+        for (const p of input.punches) {
+          const empId = empMap.get(p.zkDeviceUserId);
+          if (!empId) {
+            unmappedDeviceUsers.add(p.zkDeviceUserId);
+            continue;
+          }
+          const workDateYmd = toDhakaWorkDateYmd(new Date(p.punchTime));
+          presentPairs.set(`${empId}|${workDateYmd}`, { employeeId: empId, workDateYmd });
+        }
+
+        let daysMarkedPresent = 0;
+        let skippedManualCorrections = 0;
+
+        for (const pair of presentPairs.values()) {
+          const workDate = parseYmdToUtcDate(pair.workDateYmd);
+          const existingDaily = await tx.attendanceDaily.findUnique({
+            where: {
+              employeeId_workDate: { employeeId: pair.employeeId, workDate },
+            },
+          });
+          if (existingDaily?.isManuallyCorrected) {
+            skippedManualCorrections += 1;
+            continue;
+          }
+          if (!existingDaily) {
+            await tx.attendanceDaily.create({
+              data: {
+                id: generateUuidV7(),
+                employeeId: pair.employeeId,
+                workDate,
+                status: "PRESENT",
+                isManuallyCorrected: false,
+              },
+            });
+            daysMarkedPresent += 1;
+          } else if (existingDaily.status !== "PRESENT") {
+            await tx.attendanceDaily.update({
+              where: { id: existingDaily.id },
+              data: { status: "PRESENT" },
+            });
+            daysMarkedPresent += 1;
+          }
+        }
+
+        await tx.syncOperation.update({
+          where: { operationId: input.operationId },
+          data: { status: "COMPLETED", resultEntityId: device.id },
+        });
+
+        await recordAudit(
+          {
+            actorUserId: null,
+            actorRole: `BRIDGE:${inst.workstationName}`,
+            eventType: "ATTENDANCE_BATCH_SYNCED_BRIDGE",
+            entityType: "attendance_logs",
+            entityId: input.operationId,
+            afterSummary: {
+              deviceId: device.id,
+              totalPunches: input.punches.length,
+              insertedLogs: inserted.count,
+              daysMarkedPresent,
+              unmappedCount: unmappedDeviceUsers.size,
+            },
+            ipAddress: req.ip ?? null,
+          },
+          tx
+        );
+
+        return {
+          deviceId: device.id,
+          insertedLogs: inserted.count,
+          duplicateLogsSkipped: input.punches.length - inserted.count,
+          daysMarkedPresent,
+          skippedManualCorrections,
+          unmappedDeviceUsers: [...unmappedDeviceUsers],
+        };
+      });
+
+      res.status(201).json({
+        idempotentReplay: false,
+        operationId: input.operationId,
+        ...result,
+      });
     } catch (err) {
       next(err);
     }
