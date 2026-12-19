@@ -4,10 +4,11 @@ origial_format/
 # Local dev file storage (NEVER commit or push)
 al_doha_storage/
 
-# Environment files
+# Environment files & local credentials
 .env
 .env.*
 !.env.example
+users.txt
 
 # Node / Web
 node_modules/

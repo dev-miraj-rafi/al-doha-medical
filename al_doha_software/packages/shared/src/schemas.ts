@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ROLE_CODES, THEME_PREFERENCES, USER_STATUSES } from "./permissions.js";
+import { ROLE_CODES, USER_STATUSES } from "./permissions.js";
 
 const isoDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD format");
 
@@ -34,10 +34,6 @@ export const updateUserSchema = z.object({
 export const adminResetPasswordSchema = z.object({
   newPassword: z.string().min(8).max(200),
   note: z.string().trim().max(300).optional(),
-});
-
-export const updateThemeSchema = z.object({
-  themePreference: z.enum(THEME_PREFERENCES),
 });
 
 export const countryCreateSchema = z.object({

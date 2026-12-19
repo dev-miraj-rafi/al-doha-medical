@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import type { NextFunction, Request, Response } from "express";
-import type { PermissionCode, RoleCode, ThemePreference } from "@aldoha/shared";
+import type { PermissionCode, RoleCode } from "@aldoha/shared";
 import { env } from "../config/env.js";
 import { prisma } from "../lib/prisma.js";
 
@@ -10,7 +10,6 @@ export interface AuthenticatedUser {
   fullName: string;
   roleCode: RoleCode;
   roleName: string;
-  themePreference: ThemePreference;
   permissions: Set<PermissionCode>;
   sessionId: string;
   csrfToken: string;
@@ -98,7 +97,6 @@ export async function requireAuth(
     fullName: session.user.fullName,
     roleCode: session.user.role.code as RoleCode,
     roleName: session.user.role.name,
-    themePreference: session.user.themePreference as ThemePreference,
     permissions: permSet,
     sessionId: session.id,
     csrfToken: session.csrfToken,

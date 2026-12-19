@@ -6,9 +6,6 @@ export const ROLE_CODES = [
 
 export type RoleCode = (typeof ROLE_CODES)[number];
 
-export const THEME_PREFERENCES = ["THEME_TEAL", "THEME_BLUE", "THEME_SAGE"] as const;
-export type ThemePreference = (typeof THEME_PREFERENCES)[number];
-
 export const USER_STATUSES = ["ACTIVE", "DISABLED"] as const;
 export type UserStatus = (typeof USER_STATUSES)[number];
 

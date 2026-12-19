@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link, NavLink, Outlet } from "react-router-dom";
 import {
   Activity,
@@ -7,10 +8,12 @@ import {
   Database,
   HardDrive,
   LogOut,
+  Menu,
   Settings2,
   ShieldCheck,
   Terminal,
   Users,
+  X,
 } from "lucide-react";
 import { useAuth } from "../../lib/authContext";
 import { Alert, Button } from "../ui/Primitives";
@@ -28,6 +31,7 @@ const ADMIN_NAV = [
 
 export function AdminControlLayout() {
   const { user, logout } = useAuth();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   if (!user) return null;
 
@@ -47,36 +51,43 @@ export function AdminControlLayout() {
     );
   }
 
-  return (
-    <div
-      data-admin-console="true"
-      className="flex min-h-screen bg-app text-ink"
-    >
-      <aside
-        className="flex w-64 shrink-0 flex-col border-r border-subtle"
-        style={{ backgroundColor: "var(--bg-sidebar)", color: "var(--text-sidebar)" }}
-      >
-        <div className="flex items-center gap-2.5 border-b border-subtle px-4 py-4">
-          <Activity className="h-5 w-5 text-accent" />
-          <div>
-            <div className="font-mono text-xs font-bold tracking-wider text-accent">
-              ADMIN CONTROL
+  function renderSidebar(isMobileDrawer: boolean) {
+    return (
+      <div className="flex h-full flex-col">
+        <div className="flex h-16 shrink-0 items-center justify-between border-b border-subtle px-4">
+          <div className="flex items-center gap-2.5">
+            <Activity className="h-5 w-5 text-accent" />
+            <div>
+              <div className="font-mono text-sm font-bold tracking-wider text-accent">
+                ADMIN CONTROL
+              </div>
+              <div className="text-[11px] text-muted">SOC · Security &amp; Audit</div>
             </div>
-            <div className="text-[11px] text-muted">SOC · Security &amp; Audit Center</div>
           </div>
+          {isMobileDrawer && (
+            <button
+              type="button"
+              aria-label="Close admin menu"
+              onClick={() => setMobileMenuOpen(false)}
+              className="rounded-lg p-1.5 text-muted hover:bg-surface hover:text-ink"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          )}
         </div>
 
-        <div className="p-3 border-b border-subtle">
+        <div className="shrink-0 border-b border-subtle p-3">
           <Link
             to="/"
-            className="flex items-center justify-center gap-2 rounded-md border border-subtle bg-surface px-3 py-2 text-xs font-medium text-ink transition-colors hover:border-accent hover:text-accent"
+            onClick={() => setMobileMenuOpen(false)}
+            className="flex items-center justify-center gap-2 rounded-lg border border-subtle bg-surface px-3 py-2 text-sm font-medium text-ink transition-colors hover:border-accent hover:text-accent"
           >
-            <ArrowLeft className="h-3.5 w-3.5" />
+            <ArrowLeft className="h-4 w-4" />
             <span>Back to Clinic App</span>
           </Link>
         </div>
 
-        <nav className="flex-1 space-y-1 p-3">
+        <nav className="flex-1 space-y-1 overflow-y-auto p-3">
           {ADMIN_NAV.map((item) => {
             const Icon = item.icon;
             return (
@@ -84,8 +95,9 @@ export function AdminControlLayout() {
                 key={item.to}
                 to={item.to}
                 end={item.end}
+                onClick={() => setMobileMenuOpen(false)}
                 className={({ isActive }) =>
-                  `flex items-center gap-2.5 rounded-md px-3 py-2 text-xs transition-colors ${
+                  `flex items-center gap-3 rounded-lg px-3.5 py-2.5 text-sm transition-colors ${
                     isActive
                       ? "bg-accent text-accent-fg font-semibold"
                       : "text-muted hover:bg-surface hover:text-ink"
@@ -99,17 +111,69 @@ export function AdminControlLayout() {
           })}
         </nav>
 
-        <div className="border-t border-subtle p-3 font-mono text-[11px] text-muted">
-          ROOT CLEARANCE · APPEND-ONLY AUDIT
+        <div className="shrink-0 border-t border-subtle p-3">
+          <div className="rounded-lg bg-surface px-3 py-2">
+            <div className="truncate text-sm font-semibold text-ink">{user!.fullName}</div>
+            <div className="truncate font-mono text-[11px] text-muted">
+              {user!.username} · ROOT
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => void logout()}
+            className="mt-2 flex w-full items-center justify-center gap-2 rounded-lg border border-subtle bg-surface px-3 py-2 text-sm font-medium text-muted transition-colors hover:border-danger/50 hover:text-danger"
+          >
+            <LogOut className="h-4 w-4" />
+            <span>Logout</span>
+          </button>
         </div>
+      </div>
+    );
+  }
+
+  return (
+    <div data-admin-console="true" className="min-h-screen bg-app text-ink">
+      {/* Desktop Fixed Sidebar */}
+      <aside
+        className="hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:flex lg:w-64 lg:flex-col border-r border-subtle"
+        style={{ backgroundColor: "var(--bg-sidebar)", color: "var(--text-sidebar)" }}
+      >
+        {renderSidebar(false)}
       </aside>
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-14 items-center justify-between border-b border-subtle bg-header px-6">
-          <div className="flex items-center gap-2 font-mono text-xs text-muted">
-            <span className="inline-block h-2 w-2 rounded-full bg-success" />
-            <span>SECURITY CONSOLE //</span>
-            <span className="font-semibold text-ink">{user.username}</span>
+      {/* Mobile Drawer */}
+      {mobileMenuOpen && (
+        <div className="fixed inset-0 z-50 flex lg:hidden">
+          <div
+            className="fixed inset-0 bg-black/70"
+            onClick={() => setMobileMenuOpen(false)}
+            aria-hidden="true"
+          />
+          <aside
+            className="relative z-10 flex w-72 max-w-[85vw] flex-col border-r border-subtle"
+            style={{ backgroundColor: "var(--bg-sidebar)", color: "var(--text-sidebar)" }}
+          >
+            {renderSidebar(true)}
+          </aside>
+        </div>
+      )}
+
+      <div className="flex min-h-screen flex-col lg:pl-64">
+        <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-subtle bg-header px-4 sm:px-6">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              aria-label="Open admin menu"
+              onClick={() => setMobileMenuOpen(true)}
+              className="rounded-lg border border-subtle bg-surface p-2 text-ink lg:hidden"
+            >
+              <Menu className="h-4 w-4" />
+            </button>
+            <div className="flex items-center gap-2 font-mono text-xs text-muted">
+              <span className="inline-block h-2 w-2 rounded-full bg-success" />
+              <span>SECURITY CONSOLE //</span>
+              <span className="font-semibold text-ink">{user.username}</span>
+            </div>
           </div>
 
           <Button variant="ghost" size="sm" onClick={() => void logout()}>
@@ -118,7 +182,7 @@ export function AdminControlLayout() {
           </Button>
         </header>
 
-        <main className="flex-1 p-6">
+        <main className="flex-1 p-4 sm:p-6">
           <Outlet />
         </main>
       </div>

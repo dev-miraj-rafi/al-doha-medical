@@ -5,7 +5,6 @@ import {
   generateUuidV7,
   PERMISSIONS,
   selfPasswordResetRequestSchema,
-  updateThemeSchema,
   updateUserSchema,
 } from "@aldoha/shared";
 import { hashPassword, validatePasswordPolicy } from "../../lib/password.js";
@@ -19,7 +18,7 @@ export const usersRouter = Router();
 
 usersRouter.use(requireAuth, requireCsrf);
 
-// Self-service profile & theme
+// Self-service profile
 usersRouter.get("/me", async (req, res, next) => {
   try {
     const user = await prisma.user.findUniqueOrThrow({
@@ -33,23 +32,8 @@ usersRouter.get("/me", async (req, res, next) => {
       roleCode: user.role.code,
       roleName: user.role.name,
       status: user.status,
-      themePreference: user.themePreference,
       createdAt: user.createdAt.toISOString(),
     });
-  } catch (err) {
-    next(err);
-  }
-});
-
-usersRouter.patch("/me/theme", async (req, res, next) => {
-  try {
-    const body = updateThemeSchema.parse(req.body);
-    const updated = await prisma.user.update({
-      where: { id: req.auth!.id },
-      data: { themePreference: body.themePreference },
-      select: { id: true, themePreference: true },
-    });
-    res.json(updated);
   } catch (err) {
     next(err);
   }
@@ -138,7 +122,6 @@ usersRouter.get(
           roleCode: u.role.code,
           roleName: u.role.name,
           status: u.status,
-          themePreference: u.themePreference,
           failedLoginCount: u.failedLoginCount,
           lockedUntil: u.lockedUntil?.toISOString() ?? null,
           createdAt: u.createdAt.toISOString(),
@@ -209,7 +192,6 @@ usersRouter.post(
         roleCode: created.role.code,
         roleName: created.role.name,
         status: created.status,
-        themePreference: created.themePreference,
         createdAt: created.createdAt.toISOString(),
       });
     } catch (err) {
@@ -297,7 +279,6 @@ usersRouter.patch(
         roleCode: updated.role.code,
         roleName: updated.role.name,
         status: updated.status,
-        themePreference: updated.themePreference,
       });
     } catch (err) {
       next(err);

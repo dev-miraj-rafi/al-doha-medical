@@ -2,62 +2,23 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Theme 1: Clinical Teal (Default Medical Theme) */
-:root,
-[data-theme="THEME_TEAL"] {
-  --bg-app: #f4f8f8;
+/* Locked Medical Blue Design System */
+:root {
+  --bg-app: #f3f6fb;
   --bg-surface: #ffffff;
-  --bg-surface-alt: #edf5f5;
-  --bg-sidebar: #0f3d3e;
+  --bg-surface-alt: #ebf1fa;
+  --bg-sidebar: #0e2240;
   --bg-header: #ffffff;
-  --border-subtle: #dce8e8;
-  --text-primary: #102a2b;
-  --text-muted: #526a6b;
-  --text-sidebar: #e2f2f2;
-  --accent: #0d9488;
-  --accent-hover: #0f766e;
-  --accent-fg: #ffffff;
-  --danger: #dc2626;
-  --success: #15803d;
-  --warning: #b45309;
-}
-
-/* Theme 2: MedCore Blue (Clinical Navy & Frost) */
-[data-theme="THEME_BLUE"] {
-  --bg-app: #f4f7fb;
-  --bg-surface: #ffffff;
-  --bg-surface-alt: #eef3fa;
-  --bg-sidebar: #13294b;
-  --bg-header: #ffffff;
-  --border-subtle: #dce4f0;
+  --border-subtle: #d6e1f0;
   --text-primary: #0f172a;
-  --text-muted: #55657d;
-  --text-sidebar: #e2eaf6;
-  --accent: #2563eb;
-  --accent-hover: #1d4ed8;
+  --text-muted: #4b5d78;
+  --text-sidebar: #e6eefb;
+  --accent: #1d63dc;
+  --accent-hover: #154eb5;
   --accent-fg: #ffffff;
   --danger: #dc2626;
-  --success: #15803d;
-  --warning: #b45309;
-}
-
-/* Theme 3: Soft Sage Ivory (Low-Glare Warm Medical Theme) */
-[data-theme="THEME_SAGE"] {
-  --bg-app: #f7f8f5;
-  --bg-surface: #ffffff;
-  --bg-surface-alt: #eff3ec;
-  --bg-sidebar: #1e3a2f;
-  --bg-header: #ffffff;
-  --border-subtle: #e2e6de;
-  --text-primary: #1a2621;
-  --text-muted: #5c6b63;
-  --text-sidebar: #e5efe9;
-  --accent: #15803d;
-  --accent-hover: #166534;
-  --accent-fg: #ffffff;
-  --danger: #dc2626;
-  --success: #15803d;
-  --warning: #b45309;
+  --success: #059669;
+  --warning: #d97706;
 }
 
 /* Separate Admin Control Console Theme (Super Admin SOC / Cyber-Audit Center) */
@@ -79,9 +40,12 @@
   --warning: #f59e0b;
 }
 
+html,
 body {
   background-color: var(--bg-app);
   color: var(--text-primary);
   font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   margin: 0;
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
 }

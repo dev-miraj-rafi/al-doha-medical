@@ -51,17 +51,23 @@ export function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-app p-4">
-      <div className="w-full max-w-md space-y-4">
+    <div
+      className="flex min-h-screen items-center justify-center p-4"
+      style={{
+        background:
+          "radial-gradient(circle at top left, #dbeafe 0%, #f3f6fb 45%, #e8f0fe 100%)",
+      }}
+    >
+      <div className="w-full max-w-md space-y-5">
         <div className="flex flex-col items-center text-center">
-          <div className="mb-2 flex h-12 w-12 items-center justify-center rounded-xl bg-accent text-accent-fg">
-            <Activity className="h-6 w-6" />
+          <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-accent text-accent-fg shadow-lg shadow-blue-600/25">
+            <Activity className="h-7 w-7" />
           </div>
-          <h1 className="text-xl font-bold text-ink">AL Doha Medical Center</h1>
-          <p className="text-sm text-muted">Internal Management System</p>
+          <h1 className="text-2xl font-bold tracking-tight text-ink">AL Doha Medical Center</h1>
+          <p className="mt-1 text-sm text-muted">Medical Report &amp; Center Management</p>
         </div>
 
-        <Card title="Staff Sign In">
+        <Card title="Sign In" className="shadow-lg shadow-slate-900/5">
           <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
             {error && <Alert tone="danger">{error}</Alert>}
 
@@ -70,6 +76,7 @@ export function LoginPage() {
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               autoComplete="username"
+              placeholder="Enter username"
               required
             />
 
@@ -79,6 +86,7 @@ export function LoginPage() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               autoComplete="current-password"
+              placeholder="Enter password"
               required
             />
 
@@ -86,14 +94,14 @@ export function LoginPage() {
               {submitting ? "Signing in..." : "Sign In"}
             </Button>
 
-            <div className="text-center">
+            <div className="pt-1 text-center">
               <button
                 type="button"
                 onClick={() => {
                   setResetMsg(null);
                   setResetOpen(true);
                 }}
-                className="text-xs text-accent hover:underline"
+                className="text-xs font-medium text-accent hover:underline"
               >
                 Forgot password? Submit reset request
               </button>
@@ -123,7 +131,7 @@ export function LoginPage() {
             value={resetNote}
             onChange={(e) => setResetNote(e.target.value)}
           />
-          <div className="flex justify-end gap-2">
+          <div className="flex justify-end gap-2 pt-2">
             <Button type="button" variant="secondary" onClick={() => setResetOpen(false)}>
               Cancel
             </Button>

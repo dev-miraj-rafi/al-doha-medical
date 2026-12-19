@@ -81,7 +81,7 @@ async function resetTestDb() {
   await seedCoreData(prisma);
 }
 
-describe("Phase 8 Three Daylight Medical Themes, Profile Reset & Separate Admin Control Console", () => {
+describe("Phase 8 Single Medical Blue Theme, Profile Reset & Separate Admin Control Console", () => {
   beforeAll(async () => {
     await prisma.$connect();
   });
@@ -99,49 +99,41 @@ describe("Phase 8 Three Daylight Medical Themes, Profile Reset & Separate Admin 
     await prisma.$disconnect();
   });
 
-  it("supports 3 daylight medical themes (THEME_TEAL, THEME_BLUE, THEME_SAGE), rejects THEME_DARK, and handles self password reset requests", async () => {
+  it("removes legacy multi-theme switching endpoint and supports self password reset requests", async () => {
     const { agent: admin, res: adminLogin } = await loginAs(ADMIN_USER, ADMIN_PASS);
     const adminCsrf: string = adminLogin.body.csrfToken;
-    expect(adminLogin.body.user.themePreference).toBe("THEME_TEAL");
+    expect(adminLogin.body.user.themePreference).toBeUndefined();
 
     await admin
       .post("/api/users")
       .set("x-csrf-token", adminCsrf)
       .send({
         username: "it_theme",
-        fullName: "IT Executive Theme User",
+        fullName: "IT Executive User",
         roleCode: "IT_EXECUTIVE",
         password: "UserPass@2026!",
       });
 
-    const { agent: rec, res: recLogin } = await loginAs("it_theme", "UserPass@2026!");
-    const recCsrf: string = recLogin.body.csrfToken;
+    const { agent: itExec, res: itLogin } = await loginAs("it_theme", "UserPass@2026!");
+    const itCsrf: string = itLogin.body.csrfToken;
+    expect(itLogin.body.user.themePreference).toBeUndefined();
 
-    for (const theme of ["THEME_BLUE", "THEME_SAGE", "THEME_TEAL"]) {
-      const r = await rec
-        .patch("/api/users/me/theme")
-        .set("x-csrf-token", recCsrf)
-        .send({ themePreference: theme });
-      expect(r.status).toBe(200);
-      expect(r.body.themePreference).toBe(theme);
-    }
-
-    // Legacy dark theme rejected
-    const darkTry = await rec
+    // Theme switching endpoint completely removed
+    const themeRes = await itExec
       .patch("/api/users/me/theme")
-      .set("x-csrf-token", recCsrf)
-      .send({ themePreference: "THEME_DARK" });
-    expect(darkTry.status).toBe(400);
+      .set("x-csrf-token", itCsrf)
+      .send({ themePreference: "THEME_TEAL" });
+    expect(themeRes.status).toBe(404);
 
-    // Self-service password reset request in Profile & Settings
-    const reqRes = await rec
+    // Self-service password reset request in Profile
+    const reqRes = await itExec
       .post("/api/users/me/password-reset-requests")
-      .set("x-csrf-token", recCsrf)
+      .set("x-csrf-token", itCsrf)
       .send({ note: "Rotating password for shift" });
     expect(reqRes.status).toBe(201);
     expect(reqRes.body.item.status).toBe("PENDING");
 
-    const histRes = await rec.get("/api/users/me/password-reset-requests");
+    const histRes = await itExec.get("/api/users/me/password-reset-requests");
     expect(histRes.status).toBe(200);
     expect(histRes.body.items).toHaveLength(1);
     expect(histRes.body.items[0].note).toBe("Rotating password for shift");

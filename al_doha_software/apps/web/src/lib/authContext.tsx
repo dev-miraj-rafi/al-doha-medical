@@ -6,7 +6,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import type { PermissionCode, RoleCode, ThemePreference } from "@aldoha/shared";
+import type { PermissionCode, RoleCode } from "@aldoha/shared";
 import { apiFetch, setCsrfToken } from "./api";
 
 export interface AuthUser {
@@ -15,7 +15,6 @@ export interface AuthUser {
   fullName: string;
   roleCode: RoleCode;
   roleName: string;
-  themePreference: ThemePreference;
   permissions: PermissionCode[];
 }
 
@@ -25,15 +24,10 @@ interface AuthContextValue {
   hasPermission: (perm: PermissionCode) => boolean;
   login: (username: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
-  setTheme: (theme: ThemePreference) => Promise<void>;
   refreshMe: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
-
-function applyThemeToDom(theme: ThemePreference) {
-  document.documentElement.dataset.theme = theme;
-}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
@@ -44,11 +38,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const data = await apiFetch<{ user: AuthUser; csrfToken: string }>("/api/auth/me");
       setCsrfToken(data.csrfToken);
       setUser(data.user);
-      applyThemeToDom(data.user.themePreference);
     } catch {
       setCsrfToken(null);
       setUser(null);
-      applyThemeToDom("THEME_TEAL");
     } finally {
       setLoading(false);
     }
@@ -65,7 +57,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
     setCsrfToken(data.csrfToken);
     setUser(data.user);
-    applyThemeToDom(data.user.themePreference);
   }, []);
 
   const logout = useCallback(async () => {
@@ -74,21 +65,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } finally {
       setCsrfToken(null);
       setUser(null);
-      applyThemeToDom("THEME_TEAL");
     }
   }, []);
-
-  const setTheme = useCallback(
-    async (themePreference: ThemePreference) => {
-      applyThemeToDom(themePreference);
-      setUser((prev) => (prev ? { ...prev, themePreference } : null));
-      await apiFetch("/api/users/me/theme", {
-        method: "PATCH",
-        body: JSON.stringify({ themePreference }),
-      });
-    },
-    []
-  );
 
   const hasPermission = useCallback(
     (perm: PermissionCode) => Boolean(user?.permissions.includes(perm)),
@@ -96,9 +74,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   return (
-    <AuthContext.Provider
-      value={{ user, loading, hasPermission, login, logout, setTheme, refreshMe }}
-    >
+    <AuthContext.Provider value={{ user, loading, hasPermission, login, logout, refreshMe }}>
       {children}
     </AuthContext.Provider>
   );

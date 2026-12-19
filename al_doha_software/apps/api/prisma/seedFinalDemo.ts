@@ -255,21 +255,18 @@ async function seedFinalDemoDataset(): Promise<void> {
     fullName: string;
     roleCode: RoleCode;
     password: string;
-    theme: "THEME_TEAL" | "THEME_BLUE" | "THEME_SAGE";
   }> = [
     {
       username: "manager",
       fullName: "Md. Mahbubur Rahman",
       roleCode: "MANAGEMENT",
       password: "AlDoha@Mgr2026!",
-      theme: "THEME_BLUE",
     },
     {
       username: "itexec",
       fullName: "Tanvir Ahmed",
       roleCode: "IT_EXECUTIVE",
       password: "AlDoha@IT2026!",
-      theme: "THEME_TEAL",
     },
   ];
 
@@ -283,7 +280,6 @@ async function seedFinalDemoDataset(): Promise<void> {
         passwordHash: await hashPass(u.password),
         roleId: roleIdMap.get(u.roleCode)!,
         status: "ACTIVE",
-        themePreference: u.theme,
         createdById: superAdmin.id,
       },
     });
