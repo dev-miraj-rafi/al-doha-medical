@@ -15,6 +15,7 @@ const { createApp } = await import("../src/app.js");
 const { prisma } = await import("../src/lib/prisma.js");
 const { env } = await import("../src/config/env.js");
 const { seedCoreData } = await import("../prisma/seed.js");
+const { toDhakaWorkDateYmd } = await import("../src/modules/hr/hr.service.js");
 
 const app = createApp();
 const ADMIN_USER = process.env.SEED_SUPERADMIN_USERNAME ?? "superadmin";
@@ -291,7 +292,7 @@ describe("Phase 2 Patients, 56-Field Cases, Attachments & Dashboard", () => {
       .set("x-csrf-token", itCsrf)
       .send({
         regNo: "F-26-7777",
-        regDate: new Date().toISOString().slice(0, 10),
+        regDate: toDhakaWorkDateYmd(new Date()),
         countryId,
         fullName: "ATTACHMENT TEST USER",
         passportNo: "P77778888",
@@ -379,7 +380,21 @@ describe("Phase 2 Patients, 56-Field Cases, Attachments & Dashboard", () => {
     expect(dashRes.status).toBe(200);
     expect(dashRes.body.todaysReports).toBe(1);
     expect(dashRes.body.totalReports).toBe(1);
-    expect(dashRes.body.attachmentsPending).toBe(2); // FINGERPRINT + XRAY
+    expect(dashRes.body.attachmentsPending).toBeUndefined();
+    expect(dashRes.body.systemHealth.db).toBe("connected");
+    expect(dashRes.body.bridgeStatus).toBeDefined();
     expect(JSON.stringify(dashRes.body)).not.toMatch(/salary|payroll|revenue|cash|billing/i);
+
+    const lookupFound = await itUser.get("/api/cases/lookup-by-reg-no?regNo=%20f-26-7777%20");
+    expect(lookupFound.status).toBe(200);
+    expect(lookupFound.body.found).toBe(true);
+    expect(lookupFound.body.case.regNo).toBe("F-26-7777");
+    expect(lookupFound.body.case.patientName).toBe("ATTACHMENT TEST USER");
+    expect(lookupFound.body.case.photoStatus).toBe("VERIFIED");
+    expect(lookupFound.body.case.fingerprintStatus).toBe("MISSING");
+
+    const lookupMiss = await itUser.get("/api/cases/lookup-by-reg-no?regNo=NO-SUCH-ID");
+    expect(lookupMiss.status).toBe(200);
+    expect(lookupMiss.body.found).toBe(false);
   });
 });

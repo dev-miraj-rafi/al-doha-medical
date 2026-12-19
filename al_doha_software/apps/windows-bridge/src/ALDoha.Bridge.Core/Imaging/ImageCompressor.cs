@@ -58,8 +58,19 @@ public static class ImageCompressor
         return DetectedMediaKind.Unknown;
     }
 
+    public const int MaxRawFileBytes = 15 * 1024 * 1024;
+
     public static CompressedMedia CompressPhotoOrXray(string attachmentType, byte[] rawBytes)
     {
+        if (rawBytes.Length == 0)
+        {
+            throw new InvalidDataException("Empty 0-byte file.");
+        }
+        if (rawBytes.Length > MaxRawFileBytes)
+        {
+            throw new InvalidDataException($"File exceeds maximum allowed size ({MaxRawFileBytes / (1024 * 1024)} MB).");
+        }
+
         var kind = DetectKind(rawBytes);
         if (kind == DetectedMediaKind.Unknown)
         {
@@ -127,8 +138,16 @@ public static class ImageCompressor
         throw new ArgumentException($"Unsupported attachmentType for folder compression: {attachmentType}");
     }
 
-    public static CompressedMedia EncodeFingerprintGrayscalePng(byte[] rawGray, int width, int height, int dpi)
+    public static CompressedMedia EncodeFingerprintGrayscalePng(
+        byte[] rawGray,
+        int width,
+        int height,
+        int dpi,
+        int maxTargetKb = 55)
     {
+        int clampedKb = Math.Clamp(maxTargetKb, 20, 200);
+        int maxBytes = clampedKb * 1024;
+
         byte[] normalized = new byte[rawGray.Length];
         Buffer.BlockCopy(rawGray, 0, normalized, 0, rawGray.Length);
         NormalizeContrastInPlace(normalized);
@@ -138,17 +157,53 @@ public static class ImageCompressor
         img.Metadata.HorizontalResolution = dpi;
         img.Metadata.VerticalResolution = dpi;
 
+        // 1. Lossless 8-bit grayscale PNG first
+        byte[] bestBytes = EncodePng(img, PngBitDepth.Bit8);
+        int finalW = img.Width;
+        int finalH = img.Height;
+
+        if (bestBytes.Length > maxBytes)
+        {
+            // 2. High-clarity 4-bit grayscale PNG at full sensor resolution (16-level ridges)
+            bestBytes = EncodePng(img, PngBitDepth.Bit4);
+        }
+
+        if (bestBytes.Length > maxBytes)
+        {
+            // 3. Proportional downscale fallback with 4-bit grayscale PNG to strictly respect target KB
+            double[] scales = [0.85, 0.75, 0.65, 0.55, 0.45, 0.35];
+            foreach (double s in scales)
+            {
+                int newW = Math.Max(100, (int)Math.Round(width * s));
+                int newH = Math.Max(100, (int)Math.Round(height * s));
+                using var scaled = img.Clone(ctx => ctx.Resize(new ResizeOptions
+                {
+                    Size = new Size(newW, newH),
+                    Mode = ResizeMode.Max,
+                    Sampler = KnownResamplers.Lanczos3,
+                }));
+                byte[] candidate = EncodePng(scaled, PngBitDepth.Bit4);
+                bestBytes = candidate;
+                finalW = scaled.Width;
+                finalH = scaled.Height;
+                if (bestBytes.Length <= maxBytes) break;
+            }
+        }
+
+        string sha = Convert.ToHexString(SHA256.HashData(bestBytes)).ToLowerInvariant();
+        return new CompressedMedia(bestBytes, "png", "image/png", sha, finalW, finalH);
+    }
+
+    private static byte[] EncodePng(Image<L8> img, PngBitDepth bitDepth)
+    {
         using var ms = new MemoryStream();
         img.SaveAsPng(ms, new PngEncoder
         {
             ColorType = PngColorType.Grayscale,
-            BitDepth = PngBitDepth.Bit8,
+            BitDepth = bitDepth,
             CompressionLevel = PngCompressionLevel.BestCompression,
         });
-
-        byte[] outBytes = ms.ToArray();
-        string sha = Convert.ToHexString(SHA256.HashData(outBytes)).ToLowerInvariant();
-        return new CompressedMedia(outBytes, "png", "image/png", sha, width, height);
+        return ms.ToArray();
     }
 
     private static void NormalizeContrastInPlace(byte[] gray)

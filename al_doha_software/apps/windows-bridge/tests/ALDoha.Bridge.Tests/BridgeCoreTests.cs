@@ -139,4 +139,69 @@ public sealed class BridgeCoreTests : IDisposable
         Assert.True(okOverwrite);
         Assert.Equal(2, outbox.GetPendingCount());
     }
+
+    [Fact]
+    public void EncodeFingerprintGrayscalePng_RespectsFixedMaxKbBudget()
+    {
+        // High-entropy synthetic grayscale buffer that easily exceeds 55 KB as 8-bit PNG
+        byte[] raw = new byte[300 * 400];
+        new Random(42).NextBytes(raw);
+
+        var encoded = ImageCompressor.EncodeFingerprintGrayscalePng(raw, 300, 400, 500, maxTargetKb: 55);
+        Assert.Equal("png", encoded.Extension);
+        Assert.Equal(DetectedMediaKind.Png, ImageCompressor.DetectKind(encoded.Bytes));
+        Assert.True(
+            encoded.Bytes.Length <= 55 * 1024,
+            $"Expected <= 56320 bytes, got {encoded.Bytes.Length}");
+    }
+
+    [Fact]
+    public async Task WatchedFolderIntake_EnforcesStrictRegNoFilename_PdfRules_AndPauseResume()
+    {
+        var paths = new BridgePaths(Path.Combine(_tempRoot, "bridge_rules"));
+        var outbox = new OutboxStore(paths.DbPath);
+        using var intake = new WatchedFolderIntake(paths, outbox);
+
+        string photoDir = Path.Combine(_tempRoot, "PhotoRules");
+        string xrayDir = Path.Combine(_tempRoot, "XrayRules");
+        Directory.CreateDirectory(photoDir);
+        Directory.CreateDirectory(xrayDir);
+        intake.ConfigureFolders(photoDir, xrayDir);
+
+        // 1. Invalid filename with spaces/parentheses quarantined
+        string badNameFile = Path.Combine(photoDir, "my photo (1).jpg");
+        using (var img = new Image<Rgb24>(200, 200, new Rgb24(100, 120, 140)))
+        {
+            await img.SaveAsJpegAsync(badNameFile);
+        }
+        Assert.False(await intake.ProcessFileSafeAsync("PHOTO", badNameFile, skipDebounce: true));
+        Assert.False(File.Exists(badNameFile));
+        Assert.NotEmpty(outbox.GetRecentAlerts(5));
+
+        // 2. PDF blocked in PHOTO folder, allowed in XRAY folder
+        byte[] fakePdf = Encoding.ASCII.GetBytes("%PDF-1.4\n1 0 obj\n<<>>\nendobj\n");
+        string photoPdf = Path.Combine(photoDir, "F-26-3001.pdf");
+        await File.WriteAllBytesAsync(photoPdf, fakePdf);
+        Assert.False(await intake.ProcessFileSafeAsync("PHOTO", photoPdf, skipDebounce: true));
+        Assert.False(File.Exists(photoPdf));
+
+        string xrayPdf = Path.Combine(xrayDir, "F-26-3001.pdf");
+        await File.WriteAllBytesAsync(xrayPdf, fakePdf);
+        Assert.True(await intake.ProcessFileSafeAsync("XRAY", xrayPdf, skipDebounce: true));
+        Assert.Equal(1, outbox.GetPendingCount());
+
+        // 3. Pause skips new valid file; Resume allows processing
+        intake.Pause();
+        string pausedFile = Path.Combine(photoDir, "F-26-3002.jpg");
+        using (var img2 = new Image<Rgb24>(300, 300, new Rgb24(150, 160, 170)))
+        {
+            await img2.SaveAsJpegAsync(pausedFile);
+        }
+        Assert.False(await intake.ProcessFileSafeAsync("PHOTO", pausedFile, skipDebounce: true));
+        Assert.Equal(1, outbox.GetPendingCount());
+
+        intake.Resume();
+        Assert.True(await intake.ProcessFileSafeAsync("PHOTO", pausedFile, skipDebounce: true));
+        Assert.Equal(2, outbox.GetPendingCount());
+    }
 }

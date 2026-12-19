@@ -304,10 +304,12 @@ describe("Phase 9 Full System, Security, Entity-Relationship & Loaded-Data E2E A
       ).status
     ).toBe(403);
 
-    // 8. Dashboard hides backup health for IT Executive
+    // 8. Dashboard exposes only non-financial counts + Bridge/DB health (no backup, no attachmentsPending)
     const itDash = await itUser.get("/api/dashboard/summary");
     expect(itDash.status).toBe(200);
-    expect(itDash.body.systemHealth.lastBackupStatus).toBeNull();
+    expect(itDash.body.systemHealth.lastBackupStatus).toBeUndefined();
+    expect(itDash.body.attachmentsPending).toBeUndefined();
+    expect(itDash.body.systemHealth.db).toBe("connected");
 
     // 9. Path traversal & parameterized SQLi resilience
     expect((await itUser.get("/api/print/branding/..%2F..%2F.env")).status).toBe(400);

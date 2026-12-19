@@ -17,6 +17,8 @@ public sealed record OutboxItem(
     string Status,
     string? LastError);
 
+public sealed record BridgeAlertItem(long Id, string Level, string Message, string CreatedAt);
+
 public sealed class OutboxStore
 {
     private readonly string _connStr;
@@ -231,5 +233,31 @@ public sealed class OutboxStore
         cmd.Parameters.AddWithValue("$msg", message);
         cmd.Parameters.AddWithValue("$ts", DateTimeOffset.UtcNow.ToString("O"));
         cmd.ExecuteNonQuery();
+    }
+
+    public List<BridgeAlertItem> GetRecentAlerts(int limit = 10)
+    {
+        using var conn = new SqliteConnection(_connStr);
+        conn.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            SELECT id, level, message, created_at
+            FROM bridge_alerts
+            ORDER BY id DESC
+            LIMIT $lim
+            """;
+        cmd.Parameters.AddWithValue("$lim", Math.Clamp(limit, 1, 50));
+
+        var list = new List<BridgeAlertItem>();
+        using var reader = cmd.ExecuteReader();
+        while (reader.Read())
+        {
+            list.Add(new BridgeAlertItem(
+                reader.GetInt64(0),
+                reader.GetString(1),
+                reader.GetString(2),
+                reader.GetString(3)));
+        }
+        return list;
     }
 }

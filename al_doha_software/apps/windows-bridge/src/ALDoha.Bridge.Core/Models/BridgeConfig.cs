@@ -8,8 +8,9 @@ public sealed class BridgeConfig
     public string AllowedWebOrigin { get; set; } = "http://localhost:5173";
     public string? WatchedPhotoDir { get; set; }
     public string? WatchedXrayDir { get; set; }
-    public string BridgeVersion { get; set; } = "1.0.0";
+    public string BridgeVersion { get; set; } = "1.1.0";
     public string LoopbackListenUrl { get; set; } = "http://127.0.0.1:47821";
+    public int MaxFingerprintKb { get; set; } = 55;
 }
 
 public sealed class BridgePaths

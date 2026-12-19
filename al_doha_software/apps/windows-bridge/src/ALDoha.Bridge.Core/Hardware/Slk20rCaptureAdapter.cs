@@ -39,12 +39,15 @@ public sealed class Slk20rCaptureAdapter
         }
     }
 
-    public async Task<CompressedMedia> CapturePngAsync(int timeoutSeconds = 25, CancellationToken ct = default)
+    public async Task<CompressedMedia> CapturePngAsync(
+        int timeoutSeconds = 25,
+        int maxTargetKb = 55,
+        CancellationToken ct = default)
     {
         await _captureLock.WaitAsync(ct);
         try
         {
-            return await Task.Run(() => CaptureSync(timeoutSeconds, ct), ct);
+            return await Task.Run(() => CaptureSync(timeoutSeconds, maxTargetKb, ct), ct);
         }
         finally
         {
@@ -52,7 +55,7 @@ public sealed class Slk20rCaptureAdapter
         }
     }
 
-    private static CompressedMedia CaptureSync(int timeoutSeconds, CancellationToken ct)
+    private static CompressedMedia CaptureSync(int timeoutSeconds, int maxTargetKb, CancellationToken ct)
     {
         bool initialized = false;
         IntPtr handle = IntPtr.Zero;
@@ -99,7 +102,7 @@ public sealed class Slk20rCaptureAdapter
                 int cap = NativeZkfp.ZKFPM_AcquireFingerprintImage(handle, rawBuffer, (uint)rawBuffer.Length);
                 if (cap == NativeZkfp.ZkfpErrOk)
                 {
-                    return ImageCompressor.EncodeFingerprintGrayscalePng(rawBuffer, width, height, dpi);
+                    return ImageCompressor.EncodeFingerprintGrayscalePng(rawBuffer, width, height, dpi, maxTargetKb);
                 }
                 Thread.Sleep(150);
             }

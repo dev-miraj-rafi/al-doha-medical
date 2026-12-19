@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Text.RegularExpressions;
 using ALDoha.Bridge.Core.Imaging;
 using ALDoha.Bridge.Core.Models;
 using ALDoha.Bridge.Core.Storage;
@@ -7,16 +8,46 @@ namespace ALDoha.Bridge.Core.Watchers;
 
 /// <summary>
 /// Watches ONLY admin-configured Photo and X-Ray folders.
-/// Handles Photoshop save debounce, magic-byte validation, local pre-upload compression,
-/// invalid-format quarantine, and SHA-256 overwrite detection.
+/// Enforces strict allowed extensions, magic bytes, 15 MB max size,
+/// valid Medical ID (REG. NO) filenames, Photoshop save debounce,
+/// local pre-upload compression, quarantine of invalid files, and SHA-256 overwrite detection.
 /// </summary>
-public sealed class WatchedFolderIntake : IDisposable
+public sealed partial class WatchedFolderIntake : IDisposable
 {
+    private static readonly HashSet<string> PhotoAllowedExts = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".jpg", ".jpeg", ".png", ".webp", ".tif", ".tiff"
+    };
+
+    private static readonly HashSet<string> XrayAllowedExts = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".jpg", ".jpeg", ".png", ".webp", ".tif", ".tiff", ".pdf"
+    };
+
+    private static readonly HashSet<string> IgnoredTempExts = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".tmp", ".crdownload", ".part"
+    };
+
+    private static readonly HashSet<string> IgnoredSystemFiles = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "thumbs.db", "desktop.ini"
+    };
+
+    [GeneratedRegex(@"^[A-Z0-9][A-Z0-9_-]{1,59}$", RegexOptions.CultureInvariant)]
+    private static partial Regex ValidRegNoRegex();
+
     private readonly BridgePaths _paths;
     private readonly OutboxStore _outbox;
     private readonly List<FileSystemWatcher> _watchers = [];
     private string? _photoDir;
     private string? _xrayDir;
+
+    public bool IsPaused { get; private set; }
+    public string? PhotoDir => _photoDir;
+    public string? XrayDir => _xrayDir;
+    public string? LastProcessedFile { get; private set; }
+    public DateTimeOffset? LastProcessedAt { get; private set; }
 
     public bool PhotoFolderActive => !string.IsNullOrWhiteSpace(_photoDir) && Directory.Exists(_photoDir);
     public bool XrayFolderActive => !string.IsNullOrWhiteSpace(_xrayDir) && Directory.Exists(_xrayDir);
@@ -26,6 +57,9 @@ public sealed class WatchedFolderIntake : IDisposable
         _paths = paths;
         _outbox = outbox;
     }
+
+    public void Pause() => IsPaused = true;
+    public void Resume() => IsPaused = false;
 
     public void ConfigureFolders(string? photoDir, string? xrayDir)
     {
@@ -64,6 +98,8 @@ public sealed class WatchedFolderIntake : IDisposable
 
     public async Task SweepOnceAsync(CancellationToken ct = default)
     {
+        if (IsPaused) return;
+
         if (PhotoFolderActive)
         {
             foreach (string f in Directory.EnumerateFiles(_photoDir!))
@@ -84,8 +120,10 @@ public sealed class WatchedFolderIntake : IDisposable
 
     public async Task<bool> ProcessFileSafeAsync(string attachmentType, string fullPath, bool skipDebounce = false)
     {
+        if (IsPaused) return false;
+
         string fileName = Path.GetFileName(fullPath);
-        if (string.IsNullOrWhiteSpace(fileName) || fileName.StartsWith('.') || fileName.StartsWith('~'))
+        if (ShouldIgnoreFile(fileName))
         {
             return false;
         }
@@ -95,15 +133,39 @@ public sealed class WatchedFolderIntake : IDisposable
             await Task.Delay(1500);
         }
 
-        if (!File.Exists(fullPath)) return false;
+        if (IsPaused || !File.Exists(fullPath)) return false;
+
+        string ext = Path.GetExtension(fileName);
+        bool isXray = string.Equals(attachmentType, "XRAY", StringComparison.OrdinalIgnoreCase);
+        var allowedExts = isXray ? XrayAllowedExts : PhotoAllowedExts;
+        if (!allowedExts.Contains(ext))
+        {
+            MoveToInvalid(fullPath, $"Disallowed {attachmentType} file extension '{ext}' in '{fileName}'");
+            return false;
+        }
+
+        string regNo = ExtractRegNo(fileName);
+        if (!IsValidRegNoFilename(regNo))
+        {
+            MoveToInvalid(fullPath, $"Invalid Medical ID filename '{fileName}'. Name file strictly as <REG_NO>.ext");
+            return false;
+        }
+
+        var info = new FileInfo(fullPath);
+        if (info.Length == 0)
+        {
+            MoveToInvalid(fullPath, $"Empty 0-byte file '{fileName}'");
+            return false;
+        }
+        if (info.Length > ImageCompressor.MaxRawFileBytes)
+        {
+            MoveToInvalid(fullPath, $"File '{fileName}' exceeds 15 MB limit");
+            return false;
+        }
 
         byte[]? rawBytes = await TryReadExclusiveAsync(fullPath);
         if (rawBytes is null || rawBytes.Length == 0)
         {
-            if (File.Exists(fullPath) && new FileInfo(fullPath).Length == 0)
-            {
-                MoveToInvalid(fullPath, "Empty 0-byte file");
-            }
             return false;
         }
 
@@ -112,13 +174,6 @@ public sealed class WatchedFolderIntake : IDisposable
         if (string.Equals(_outbox.GetLastSyncedHash(watchedKey), rawHash, StringComparison.Ordinal))
         {
             return false; // Identical file already processed & queued
-        }
-
-        string regNo = ExtractRegNo(fileName);
-        if (string.IsNullOrWhiteSpace(regNo))
-        {
-            MoveToInvalid(fullPath, $"Missing REG. NO in filename '{fileName}'");
-            return false;
         }
 
         CompressedMedia compressed;
@@ -147,12 +202,28 @@ public sealed class WatchedFolderIntake : IDisposable
             originalFilename: fileName);
 
         _outbox.SetLastSyncedHash(watchedKey, rawHash);
+        LastProcessedFile = $"{attachmentType}: {fileName} -> {regNo}";
+        LastProcessedAt = DateTimeOffset.UtcNow;
         return true;
+    }
+
+    public static bool ShouldIgnoreFile(string fileName)
+    {
+        if (string.IsNullOrWhiteSpace(fileName)) return true;
+        if (fileName.StartsWith('.') || fileName.StartsWith('~')) return true;
+        if (IgnoredSystemFiles.Contains(fileName)) return true;
+        string ext = Path.GetExtension(fileName);
+        return IgnoredTempExts.Contains(ext);
     }
 
     public static string ExtractRegNo(string fileName)
     {
         return Path.GetFileNameWithoutExtension(fileName).Trim().ToUpperInvariant();
+    }
+
+    public static bool IsValidRegNoFilename(string regNo)
+    {
+        return !string.IsNullOrWhiteSpace(regNo) && ValidRegNoRegex().IsMatch(regNo);
     }
 
     private void MoveToInvalid(string fullPath, string reason)

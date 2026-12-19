@@ -79,6 +79,70 @@ casesRouter.get(
 );
 
 casesRouter.get(
+  "/lookup-by-reg-no",
+  requirePermission(PERMISSIONS.CASE_VIEW),
+  async (req, res, next) => {
+    try {
+      const raw = String(req.query.regNo ?? "");
+      const norm = normalizeRegNo(raw);
+      if (!norm) {
+        res.json({ found: false });
+        return;
+      }
+
+      const rows = await prisma.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM medical_cases
+        WHERE UPPER(TRIM(reg_no)) = ${norm}
+          AND is_archived = false
+        LIMIT 1
+      `;
+      const id = rows[0]?.id;
+      if (!id) {
+        res.json({ found: false });
+        return;
+      }
+
+      const mc = await prisma.medicalCase.findUnique({
+        where: { id },
+        include: {
+          patient: { select: { fullName: true } },
+          passport: { select: { passportNoRaw: true } },
+          country: { select: { name: true } },
+          attachments: true,
+        },
+      });
+      if (!mc) {
+        res.json({ found: false });
+        return;
+      }
+
+      const attMap = new Map(mc.attachments.map((a) => [a.attachmentType, a]));
+      const fp = attMap.get("FINGERPRINT");
+      const ph = attMap.get("PHOTO");
+      const xr = attMap.get("XRAY");
+
+      res.json({
+        found: true,
+        case: {
+          id: mc.id,
+          regNo: mc.regNo,
+          patientName: mc.patient.fullName,
+          passportNo: mc.passport.passportNoRaw,
+          countryName: mc.country.name,
+          regDate: toIsoDate(mc.regDate),
+          fingerprintStatus: fp?.computedStatus ?? "MISSING",
+          fingerprintVersionId: fp?.activeVersionId ?? null,
+          photoStatus: ph?.computedStatus ?? "MISSING",
+          xrayStatus: xr?.computedStatus ?? "MISSING",
+        },
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+casesRouter.get(
   "/",
   requirePermission(PERMISSIONS.CASE_VIEW),
   async (req, res, next) => {
