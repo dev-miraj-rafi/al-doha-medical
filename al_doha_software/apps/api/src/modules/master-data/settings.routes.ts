@@ -3,8 +3,11 @@ import { PERMISSIONS, systemSettingUpdateSchema } from "@aldoha/shared";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../../lib/prisma.js";
 import { requireAuth, requireCsrf } from "../../middleware/auth.js";
+import { HttpError } from "../../middleware/errorHandler.js";
 import { requirePermission } from "../../middleware/rbac.js";
 import { recordAudit } from "../audit/audit.service.js";
+
+const LOCKED_SETTING_KEYS = new Set(["clinic_letterhead", "public_verify_base_url"]);
 
 export const settingsRouter = Router();
 
@@ -35,6 +38,12 @@ settingsRouter.patch(
   async (req, res, next) => {
     try {
       const key = String(req.params.key);
+      if (LOCKED_SETTING_KEYS.has(key)) {
+        throw new HttpError(
+          403,
+          "Clinic information, branding, and QR URL are developer-managed and cannot be modified in the application."
+        );
+      }
       const body = systemSettingUpdateSchema.parse(req.body);
       const existing = await prisma.systemSetting.findUnique({ where: { key } });
 

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { KeyRound } from "lucide-react";
+import { FileText, KeyRound } from "lucide-react";
 import { apiFetch } from "../lib/api";
 import { useAuth } from "../lib/authContext";
 import { Alert, Badge, Button, Card, Input } from "../components/ui/Primitives";
@@ -14,6 +14,14 @@ interface ResetRequestItem {
   handledByName: string | null;
 }
 
+interface ProfileStatsResponse {
+  todayDhaka: string;
+  currentMonth: string;
+  daily: number;
+  monthly: number;
+  total: number;
+}
+
 export function ProfilePage() {
   const { user } = useAuth();
   const qc = useQueryClient();
@@ -21,6 +29,12 @@ export function ProfilePage() {
   const [feedback, setFeedback] = useState<{ tone: "success" | "danger"; message: string } | null>(
     null
   );
+
+  const statsQuery = useQuery({
+    queryKey: ["profile", "stats"],
+    queryFn: () => apiFetch<ProfileStatsResponse>("/api/users/me/stats"),
+    enabled: Boolean(user),
+  });
 
   const resetHistoryQuery = useQuery({
     queryKey: ["profile", "reset-requests"],
@@ -92,6 +106,46 @@ export function ProfilePage() {
             </dd>
           </div>
         </dl>
+      </Card>
+
+      <Card title="My Reports Created">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="rounded-xl border border-sky-200 bg-sky-50/70 p-4 text-center">
+            <div className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-sky-700">
+              <FileText className="h-3.5 w-3.5" /> Today
+            </div>
+            <div className="mt-1 text-3xl font-bold text-sky-950">
+              {statsQuery.data?.daily ?? 0}
+            </div>
+            <div className="mt-0.5 text-xs text-sky-700">
+              {statsQuery.data?.todayDhaka ?? "..."}
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-subtle bg-surface-alt p-4 text-center">
+            <div className="text-xs font-semibold uppercase tracking-wide text-muted">
+              This Month
+            </div>
+            <div className="mt-1 text-3xl font-bold text-accent">
+              {statsQuery.data?.monthly ?? 0}
+            </div>
+            <div className="mt-0.5 text-xs text-muted">
+              {statsQuery.data?.currentMonth ?? "..."}
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 text-center">
+            <div className="text-xs font-semibold uppercase tracking-wide text-emerald-700">
+              Total
+            </div>
+            <div className="mt-1 text-3xl font-bold text-emerald-950">
+              {statsQuery.data?.total ?? 0}
+            </div>
+            <div className="mt-0.5 text-xs text-emerald-700">
+              All reports by you
+            </div>
+          </div>
+        </div>
       </Card>
 
       <Card title="Password Reset Request (Requires Super Admin Approval)">

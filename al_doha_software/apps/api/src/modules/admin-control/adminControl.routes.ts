@@ -1,16 +1,12 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { Router } from "express";
-import multer from "multer";
-import sharp from "sharp";
 import {
-  adminClinicConfigSchema,
   generateUuidV7,
   PERMISSIONS,
 } from "@aldoha/shared";
 import { Prisma } from "@prisma/client";
 import { env } from "../../config/env.js";
-import { detectFileKind } from "../../lib/imageProcessor.js";
 import { prisma } from "../../lib/prisma.js";
 import { LocalDiskStorageProvider } from "../../lib/storage.js";
 import { requireAuth, requireCsrf } from "../../middleware/auth.js";
@@ -24,17 +20,6 @@ const storageProvider = new LocalDiskStorageProvider(
   env.storageVpsLocalDir,
   env.storageR2LocalDir
 );
-
-const upload = multer({
-  storage: multer.memoryStorage(),
-  limits: { fileSize: 5 * 1024 * 1024 },
-});
-
-const BRANDING_FILES: Record<string, string> = {
-  clinic_logo: "house82_letterhead_v1.jpg",
-  doctor_sign: "doctorsign_v1.png",
-  office_seal: "officeseal_v1.png",
-};
 
 async function measureDirStats(rootDir: string): Promise<{ fileCount: number; totalBytes: number }> {
   let fileCount = 0;
@@ -383,180 +368,6 @@ adminControlRouter.get("/errors", async (req, res, next) => {
     next(err);
   }
 });
-
-// ============================================================
-// BRANDING, LETTERHEAD, QR & RETENTION CONFIGURATION
-// ============================================================
-
-adminControlRouter.get("/config", async (_req, res, next) => {
-  try {
-    const settings = await prisma.systemSetting.findMany({
-      where: {
-        key: {
-          in: [
-            "clinic_letterhead",
-            "public_verify_base_url",
-            "saudi_final_retention",
-          ],
-        },
-      },
-    });
-    const map = new Map(settings.map((s) => [s.key, s.valueJson as Record<string, unknown>]));
-    const letterhead = map.get("clinic_letterhead") ?? {};
-    const verify = map.get("public_verify_base_url") ?? {};
-    const retention = map.get("saudi_final_retention") ?? {};
-
-    const [hasLogo, hasSign, hasSeal] = await Promise.all([
-      storageProvider.exists("vps_private", `branding/${BRANDING_FILES.clinic_logo!}`),
-      storageProvider.exists("vps_private", `branding/${BRANDING_FILES.doctor_sign!}`),
-      storageProvider.exists("vps_private", `branding/${BRANDING_FILES.office_seal!}`),
-    ]);
-
-    res.json({
-      config: {
-        clinicName:
-          typeof letterhead.clinicName === "string"
-            ? letterhead.clinicName
-            : "AL DOHA MEDICAL CENTER",
-        clinicAddress:
-          typeof letterhead.clinicAddress === "string"
-            ? letterhead.clinicAddress
-            : typeof letterhead.address === "string"
-              ? letterhead.address
-              : "House-82, Dengue Miah Mension, South (1st Floor), Sainik Club, Banani, Dhaka-1213",
-        clinicPhone:
-          typeof letterhead.clinicPhone === "string" ? letterhead.clinicPhone : "",
-        clinicEmail:
-          typeof letterhead.clinicEmail === "string" ? letterhead.clinicEmail : "",
-        publicVerifyBaseUrl:
-          typeof verify.url === "string" ? verify.url : `${env.webOrigin}/verify`,
-        saudiFinalRetentionDays:
-          typeof retention.days === "number" ? retention.days : 60,
-      },
-      brandingAssets: {
-        clinic_logo: { filename: BRANDING_FILES.clinic_logo!, uploaded: hasLogo },
-        doctor_sign: { filename: BRANDING_FILES.doctor_sign!, uploaded: hasSign },
-        office_seal: { filename: BRANDING_FILES.office_seal!, uploaded: hasSeal },
-      },
-    });
-  } catch (err) {
-    next(err);
-  }
-});
-
-adminControlRouter.patch("/config", async (req, res, next) => {
-  try {
-    const input = adminClinicConfigSchema.parse(req.body);
-
-    await prisma.$transaction(async (tx) => {
-      const updates: Array<[string, Prisma.InputJsonValue]> = [
-        [
-          "clinic_letterhead",
-          {
-            clinicName: input.clinicName,
-            address: input.clinicAddress,
-            clinicAddress: input.clinicAddress,
-            clinicPhone: input.clinicPhone ?? "",
-            clinicEmail: input.clinicEmail ?? "",
-          },
-        ],
-        ["public_verify_base_url", { url: input.publicVerifyBaseUrl }],
-        ["saudi_final_retention", { days: input.saudiFinalRetentionDays }],
-      ];
-
-      for (const [key, valueJson] of updates) {
-        await tx.systemSetting.upsert({
-          where: { key },
-          update: { valueJson, updatedById: req.auth!.id },
-          create: { key, valueJson, updatedById: req.auth!.id },
-        });
-      }
-
-      await recordAudit(
-        {
-          actorUserId: req.auth!.id,
-          actorRole: req.auth!.roleCode,
-          eventType: "ADMIN_CONFIG_UPDATED",
-          entityType: "system_settings",
-          entityId: "clinic_config",
-          afterSummary: {
-            clinicName: input.clinicName,
-            publicVerifyBaseUrl: input.publicVerifyBaseUrl,
-            saudiFinalRetentionDays: input.saudiFinalRetentionDays,
-          },
-          ipAddress: req.ip ?? null,
-        },
-        tx
-      );
-    });
-
-    res.json({ ok: true, config: input });
-  } catch (err) {
-    next(err);
-  }
-});
-
-adminControlRouter.post(
-  "/branding/:assetKey",
-  upload.single("file"),
-  async (req, res, next) => {
-    try {
-      const assetKey = String(req.params.assetKey);
-      const targetFilename = BRANDING_FILES[assetKey];
-      if (!targetFilename) {
-        throw new HttpError(
-          400,
-          "Invalid branding assetKey (use clinic_logo, doctor_sign, or office_seal)"
-        );
-      }
-      if (!req.file || !req.file.buffer) {
-        throw new HttpError(400, "Branding image file is required");
-      }
-
-      const kind = detectFileKind(req.file.buffer);
-      if (kind !== "PNG" && kind !== "JPEG" && kind !== "WEBP") {
-        throw new HttpError(400, "Branding asset must be PNG, JPEG, or WEBP");
-      }
-
-      const outBuffer = targetFilename.toLowerCase().endsWith(".jpg")
-        ? await sharp(req.file.buffer)
-            .rotate()
-            .resize({ width: 1400, height: 450, fit: "inside", withoutEnlargement: true })
-            .jpeg({ quality: 92 })
-            .toBuffer()
-        : await sharp(req.file.buffer)
-            .rotate()
-            .resize({ width: 800, height: 400, fit: "inside", withoutEnlargement: true })
-            .png({ compressionLevel: 9 })
-            .toBuffer();
-
-      const relKey = `branding/${targetFilename}`;
-      await storageProvider.putObject("vps_private", relKey, outBuffer);
-
-      await recordAudit({
-        actorUserId: req.auth!.id,
-        actorRole: req.auth!.roleCode,
-        eventType: "ADMIN_BRANDING_UPDATED",
-        entityType: "branding_assets",
-        entityId: assetKey,
-        afterSummary: {
-          filename: targetFilename,
-          byteSize: outBuffer.length,
-        },
-        ipAddress: req.ip ?? null,
-      });
-
-      res.status(201).json({
-        ok: true,
-        assetKey,
-        filename: targetFilename,
-        byteSize: outBuffer.length,
-      });
-    } catch (err) {
-      next(err);
-    }
-  }
-);
 
 // ============================================================
 // STORAGE TELEMETRY & BACKUP SNAPSHOTS

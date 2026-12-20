@@ -13,6 +13,7 @@ import { requireAuth, requireCsrf } from "../../middleware/auth.js";
 import { HttpError } from "../../middleware/errorHandler.js";
 import { requirePermission } from "../../middleware/rbac.js";
 import { recordAudit } from "../audit/audit.service.js";
+import { computeMonthDateBounds, toDhakaWorkDateYmd } from "../hr/hr.service.js";
 
 export const usersRouter = Router();
 
@@ -33,6 +34,42 @@ usersRouter.get("/me", async (req, res, next) => {
       roleName: user.role.name,
       status: user.status,
       createdAt: user.createdAt.toISOString(),
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+usersRouter.get("/me/stats", async (req, res, next) => {
+  try {
+    const todayDhaka = toDhakaWorkDateYmd(new Date());
+    const todayDate = new Date(`${todayDhaka}T00:00:00.000Z`);
+    const year = Number(todayDhaka.slice(0, 4));
+    const month = Number(todayDhaka.slice(5, 7));
+    const { startDate, endDate } = computeMonthDateBounds(year, month);
+
+    const [daily, monthly, total] = await Promise.all([
+      prisma.medicalCase.count({
+        where: { createdById: req.auth!.id, isArchived: false, regDate: todayDate },
+      }),
+      prisma.medicalCase.count({
+        where: {
+          createdById: req.auth!.id,
+          isArchived: false,
+          regDate: { gte: startDate, lte: endDate },
+        },
+      }),
+      prisma.medicalCase.count({
+        where: { createdById: req.auth!.id, isArchived: false },
+      }),
+    ]);
+
+    res.json({
+      todayDhaka,
+      currentMonth: todayDhaka.slice(0, 7),
+      daily,
+      monthly,
+      total,
     });
   } catch (err) {
     next(err);

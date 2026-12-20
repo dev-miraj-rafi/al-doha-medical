@@ -5,7 +5,7 @@ import { apiFetch } from "../lib/api";
 import { useAuth } from "../lib/authContext";
 import { Alert, Badge, Button, Card, Input, Modal } from "../components/ui/Primitives";
 
-type Tab = "countries" | "agencies" | "references" | "medicalTypes" | "settings";
+type Tab = "countries" | "agencies" | "references" | "medicalTypes";
 
 export function MasterDataPage() {
   const { hasPermission } = useAuth();
@@ -17,7 +17,6 @@ export function MasterDataPage() {
   const canManageRef = hasPermission(PERMISSIONS.REFERENCE_MANAGE);
   const canSeePrices = hasPermission(PERMISSIONS.MEDICAL_PRICE_VIEW);
   const canManagePrices = hasPermission(PERMISSIONS.MEDICAL_PRICE_MANAGE);
-  const canManageSettings = hasPermission(PERMISSIONS.SETTINGS_MANAGE);
 
   const [countryName, setCountryName] = useState("");
   const [countryIso, setCountryIso] = useState("");
@@ -34,8 +33,6 @@ export function MasterDataPage() {
   const [newEffectiveFrom, setNewEffectiveFrom] = useState(
     new Date().toISOString().slice(0, 10)
   );
-
-  const [verifyUrl, setVerifyUrl] = useState("");
 
   const countriesQ = useQuery({
     queryKey: ["master", "countries"],
@@ -94,15 +91,6 @@ export function MasterDataPage() {
           effectiveTo: string | null;
         }>;
       }>(`/api/master/medical-types/${priceTarget!.id}/prices`),
-  });
-
-  const settingsQ = useQuery({
-    queryKey: ["settings"],
-    enabled: canManageSettings,
-    queryFn: () =>
-      apiFetch<{ items: Array<{ key: string; valueJson: Record<string, string> }> }>(
-        "/api/settings"
-      ),
   });
 
   const addCountry = useMutation({
@@ -188,26 +176,11 @@ export function MasterDataPage() {
     onError: (e: Error) => setErr(e.message),
   });
 
-  const saveVerifyUrl = useMutation({
-    mutationFn: () =>
-      apiFetch("/api/settings/public_verify_base_url", {
-        method: "PATCH",
-        body: JSON.stringify({ valueJson: { url: verifyUrl } }),
-      }),
-    onSuccess: () => {
-      setErr(null);
-      setVerifyUrl("");
-      void qc.invalidateQueries({ queryKey: ["settings"] });
-    },
-    onError: (e: Error) => setErr(e.message),
-  });
-
   const tabs: Array<{ id: Tab; label: string; show: boolean }> = [
     { id: "countries", label: "Countries", show: true },
     { id: "agencies", label: "Agencies", show: true },
     { id: "references", label: "References", show: true },
     { id: "medicalTypes", label: "Medical Types", show: true },
-    { id: "settings", label: "System Settings", show: canManageSettings },
   ];
 
   function handleForm(cb: () => void) {
@@ -413,34 +386,6 @@ export function MasterDataPage() {
                 </div>
               </div>
             ))}
-          </div>
-        </Card>
-      )}
-
-      {tab === "settings" && canManageSettings && (
-        <Card title="System Settings">
-          <div className="space-y-4 text-sm">
-            {(settingsQ.data?.items ?? []).map((s) => (
-              <div key={s.key} className="rounded-md border border-subtle bg-surface-alt p-3">
-                <div className="font-semibold text-ink">{s.key}</div>
-                <pre className="mt-1 overflow-x-auto text-xs text-muted">
-                  {JSON.stringify(s.valueJson, null, 2)}
-                </pre>
-              </div>
-            ))}
-            <form
-              onSubmit={handleForm(() => saveVerifyUrl.mutate())}
-              className="flex flex-wrap items-end gap-2"
-            >
-              <Input
-                label="Update Public Verify Base URL"
-                placeholder="https://verify.aldohamedical.com"
-                value={verifyUrl}
-                onChange={(e) => setVerifyUrl(e.target.value)}
-                required
-              />
-              <Button type="submit">Save Setting</Button>
-            </form>
           </div>
         </Card>
       )}

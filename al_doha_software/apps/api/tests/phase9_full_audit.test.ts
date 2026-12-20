@@ -340,43 +340,10 @@ describe("Phase 9 Full System, Security, Entity-Relationship & Loaded-Data E2E A
       }
     }
 
-    // 1. Admin Control: update clinic letterhead address + 45-day retention + upload branding PNG/JPG
-    const newAddress = "House-82, Dengue Miah Mension, South (1st Floor), Sainik Club, Banani, Dhaka-1213 (Verified)";
-    const cfgPatch = await admin
-      .patch("/api/admin/config")
-      .set("x-csrf-token", adminCsrf)
-      .send({
-        clinicName: "AL DOHA MEDICAL CENTER",
-        clinicAddress: newAddress,
-        clinicPhone: "+880-2-2222999",
-        clinicEmail: "report@aldohamedical.example",
-        publicVerifyBaseUrl: "https://verify.aldohamedical.example",
-        saudiFinalRetentionDays: 45,
-      });
-    expect(cfgPatch.status).toBe(200);
-
-    const logoUp = await admin
-      .post("/api/admin/branding/clinic_logo")
-      .set("x-csrf-token", adminCsrf)
-      .attach("file", await makeTestImage(1000, 300), "letterhead.jpg");
-    expect(logoUp.status).toBe(201);
-    expect(logoUp.body.filename).toBe("house82_letterhead_v1.jpg");
-
-    const sealUp = await admin
-      .post("/api/admin/branding/office_seal")
-      .set("x-csrf-token", adminCsrf)
-      .attach("file", await makeTestPng(200, 200), "seal.png");
-    expect(sealUp.status).toBe(201);
-    expect(sealUp.body.filename).toBe("officeseal_v1.png");
-
-    // Verify Admin Overview Recent Security Events includes ADMIN_CONFIG_UPDATED & ADMIN_BRANDING_UPDATED
+    // 1. Admin Control Overview check (Clinic/Branding/QR editing removed — developer locked)
     const admOver = await admin.get("/api/admin/overview");
     expect(admOver.status).toBe(200);
-    const evTypes = (admOver.body.recentSecurityEvents as Array<{ eventType: string }>).map(
-      (e) => e.eventType
-    );
-    expect(evTypes).toContain("ADMIN_CONFIG_UPDATED");
-    expect(evTypes).toContain("ADMIN_BRANDING_UPDATED");
+    expect((await admin.get("/api/admin/config")).status).toBe(404);
 
     // 2. Load 5 Patients & Cases (including repeat patient, full 56 fields, Agency/Ref filter, & duplicate messages)
     const countries = (await admin.get("/api/master/countries")).body.items;
@@ -516,7 +483,7 @@ describe("Phase 9 Full System, Security, Entity-Relationship & Loaded-Data E2E A
         .set("x-csrf-token", adminCsrf)
         .send({ formatCode });
       expect(snap.status).toBe(201);
-      expect(snap.body.payload.branding.clinic_address).toBe(newAddress);
+      expect(snap.body.payload.branding.clinic_address).toContain("House-82");
       if (formatCode === "ONLINE_QR") qrToken = snap.body.verificationToken;
       const pEv = await admin
         .post(`/api/print/snapshots/${snap.body.id}/print-events`)

@@ -254,11 +254,19 @@ describe("Phase 1 API, RBAC, Security & Master Data", () => {
     expect(mgrMt.status).toBe(200);
     expect(mgrMt.body.items[0].currentPrice).toBeDefined();
 
+    // Management is blocked (403) from creating References (Super Admin only)
     const mgrRef = await mgr
       .post("/api/master/references")
       .set("x-csrf-token", mgrRes.body.csrfToken)
       .send({ name: "Mgr Created Ref", openingBalance: 100 });
-    expect(mgrRef.status).toBe(201);
+    expect(mgrRef.status).toBe(403);
+
+    // Super Admin creates Reference cleanly
+    const adminRef = await admin
+      .post("/api/master/references")
+      .set("x-csrf-token", adminCsrf)
+      .send({ name: "Admin Created Ref", openingBalance: 100 });
+    expect(adminRef.status).toBe(201);
 
     const mgrAudit = await mgr.get("/api/audit-logs");
     expect(mgrAudit.status).toBe(200);

@@ -165,7 +165,6 @@ describe("Phase 8 Single Medical Blue Theme, Profile Reset & Separate Admin Cont
       expect((await agent.get("/api/admin/overview")).status).toBe(403);
       expect((await agent.get("/api/admin/sessions")).status).toBe(403);
       expect((await agent.get("/api/admin/errors")).status).toBe(403);
-      expect((await agent.get("/api/admin/config")).status).toBe(403);
       expect((await agent.get("/api/admin/backups")).status).toBe(403);
       expect(
         (await agent.post("/api/admin/backups/run").set("x-csrf-token", csrf)).status
@@ -228,22 +227,65 @@ describe("Phase 8 Single Medical Blue Theme, Profile Reset & Separate Admin Cont
     expect(errList.status).toBe(200);
     expect(errList.body.items[0].errorCode).toBe("TEST_WARN");
 
-    // Clinic Config update
-    const cfgPatch = await admin
-      .patch("/api/admin/config")
-      .set("x-csrf-token", adminCsrf)
-      .send({
-        clinicName: "AL DOHA MEDICAL CENTER",
-        clinicAddress: "House-82, Dengue Miah Mension, South (1st Floor), Sainik Club, Banani, Dhaka-1213",
-        clinicPhone: "+880-2-555555",
-        publicVerifyBaseUrl: "https://verify.aldohamedical.example",
-        saudiFinalRetentionDays: 60,
-      });
-    expect(cfgPatch.status).toBe(200);
+    // Removed clinic/branding/QR editing endpoints return 404; locked settings return 403 even for Super Admin
+    expect((await admin.get("/api/admin/config")).status).toBe(404);
+    expect(
+      (await admin.patch("/api/admin/config").set("x-csrf-token", adminCsrf).send({})).status
+    ).toBe(404);
+    expect(
+      (await admin.post("/api/admin/branding/clinic_logo").set("x-csrf-token", adminCsrf)).status
+    ).toBe(404);
+    expect(
+      (
+        await admin
+          .patch("/api/settings/clinic_letterhead")
+          .set("x-csrf-token", adminCsrf)
+          .send({ valueJson: { clinicName: "HACK" } })
+      ).status
+    ).toBe(403);
+    expect(
+      (
+        await admin
+          .patch("/api/settings/public_verify_base_url")
+          .set("x-csrf-token", adminCsrf)
+          .send({ valueJson: { url: "https://bad.example" } })
+      ).status
+    ).toBe(403);
 
-    const cfgGet = await admin.get("/api/admin/config");
-    expect(cfgGet.status).toBe(200);
-    expect(cfgGet.body.config.publicVerifyBaseUrl).toBe("https://verify.aldohamedical.example");
+    // Profile personal report stats (Daily / Monthly / Total isolated per user)
+    const { agent: itUser2, res: itLogin2 } = await loginAs("it_adm", "UserPass@2026!");
+    const itCsrf2: string = itLogin2.body.csrfToken;
+    const countryId = (await itUser2.get("/api/master/countries")).body.items[0].id;
+    const dhakaToday = new Date(Date.now() + 6 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
+    for (const [regNo, regDate, passportNo] of [
+      ["F-26-P1", dhakaToday, "PP10001"],
+      ["F-26-P2", dhakaToday, "PP10002"],
+      ["F-26-P3", "2026-01-10", "PP10003"],
+    ] as const) {
+      const cr = await itUser2
+        .post("/api/cases")
+        .set("x-csrf-token", itCsrf2)
+        .send({
+          regNo,
+          regDate,
+          countryId,
+          fullName: `PROFILE STAT ${regNo}`,
+          passportNo,
+          nationality: "BANGLADESHI",
+        });
+      expect(cr.status).toBe(201);
+    }
+
+    const itStats = await itUser2.get("/api/users/me/stats");
+    expect(itStats.status).toBe(200);
+    expect(itStats.body.daily).toBe(2);
+    expect(itStats.body.monthly).toBe(2);
+    expect(itStats.body.total).toBe(3);
+
+    const adminStats = await admin.get("/api/users/me/stats");
+    expect(adminStats.status).toBe(200);
+    expect(adminStats.body.total).toBe(0);
 
     // Backup snapshot trigger & history
     const backupRun = await admin

@@ -7,7 +7,6 @@ import { AppLayout } from "./components/layout/AppLayout";
 import { AccountsPage } from "./pages/AccountsPage";
 import {
   AdminBackupsPage,
-  AdminConfigPage,
   AdminErrorsPage,
   AdminOverviewPage,
 } from "./pages/AdminControlPages";
@@ -97,7 +96,6 @@ export function App() {
               <Route path="master-data" element={<MasterDataPage />} />
               <Route path="hr" element={<AdminHrStaffPage />} />
               <Route path="bridge" element={<BridgeManagementPage />} />
-              <Route path="config" element={<AdminConfigPage />} />
               <Route path="backups" element={<AdminBackupsPage />} />
               <Route path="errors" element={<AdminErrorsPage />} />
               <Route path="audit-logs" element={<AuditLogsPage />} />
