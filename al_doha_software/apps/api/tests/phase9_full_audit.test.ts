@@ -76,12 +76,9 @@ async function resetTestDb() {
       salary_advances,
       salary_structures,
       employees,
-      daily_closings,
       expenses,
-      payment_allocations,
       financial_payments,
       financial_charges,
-      daily_count_batches,
       print_events,
       issued_report_snapshots,
       report_templates,
@@ -111,9 +108,6 @@ async function resetTestDb() {
     RESTART IDENTITY CASCADE
   `);
   await prisma.$executeRawUnsafe(`ALTER TABLE audit_logs ENABLE TRIGGER trg_audit_logs_append_only`);
-  await prisma.$executeRawUnsafe(`ALTER SEQUENCE charge_no_seq RESTART WITH 1`);
-  await prisma.$executeRawUnsafe(`ALTER SEQUENCE payment_no_seq RESTART WITH 1`);
-  await prisma.$executeRawUnsafe(`ALTER SEQUENCE expense_no_seq RESTART WITH 1`);
   await prisma.$executeRawUnsafe(`ALTER SEQUENCE employee_code_seq RESTART WITH 1`);
   await seedCoreData(prisma);
 }
@@ -534,38 +528,42 @@ describe("Phase 9 Full System, Security, Entity-Relationship & Loaded-Data E2E A
     expect((await request(app).get(`/api/public/verify/${qrToken}`)).body.status).toBe("VALID");
     expect((await admin.get(`/api/cases/${c1Id}`)).body.caseStatus).toBe("DELIVERED");
 
-    // 4. Accounts Workflow + Independent Closing
-    const batchRes = await admin
-      .post("/api/accounts/daily-counts")
+    // 4. Simple Accounts Workflow (Entries + Cash Collection + Live Overview)
+    const entryA = await admin
+      .post("/api/accounts/entries")
       .set("x-csrf-token", adminCsrf)
       .send({
         businessDate: "2026-12-16",
+        referenceId: refAId,
         medicalTypeId: testMed.id,
-        totalPassengers: 10,
-        allocations: [
-          { referenceId: refAId, passengerCount: 6 },
-          { referenceId: refBId, passengerCount: 4 },
-        ],
+        passengerCount: 6,
       });
-    expect(batchRes.status).toBe(201);
+    expect(entryA.status).toBe(201);
+    const entryB = await admin
+      .post("/api/accounts/entries")
+      .set("x-csrf-token", adminCsrf)
+      .send({
+        businessDate: "2026-12-16",
+        referenceId: refBId,
+        medicalTypeId: testMed.id,
+        passengerCount: 4,
+      });
+    expect(entryB.status).toBe(201);
+
     const payAcc = await admin
-      .post("/api/accounts/payments")
+      .post("/api/accounts/collections")
       .set("x-csrf-token", adminCsrf)
       .send({
         paymentDate: "2026-12-16",
-        collectionSource: "RECEPTION",
         referenceId: refAId,
-        payerName: "Counter",
         amount: 1000,
       });
     expect(payAcc.status).toBe(201);
 
-    const closeDay = await admin
-      .post("/api/accounts/daily-closings/2026-12-16")
-      .set("x-csrf-token", adminCsrf)
-      .send({ openingCash: 0, otherCashMovement: 0, actualCashInHand: 1000, targetStatus: "CLOSED" });
-    expect(closeDay.status).toBe(200);
-    expect(closeDay.body.closing.status).toBe("CLOSED");
+    const ovAcc = await admin.get("/api/accounts/overview?date=2026-12-16");
+    expect(ovAcc.status).toBe(200);
+    expect(ovAcc.body.totalCashInHand).toBe(1000);
+    expect(ovAcc.body.daily.totalPassengers).toBe(10);
 
     // 5. HR Workflow (Employees, Salary, Attendance Batch, Advance, Payroll Snapshot)
     const empRes = await admin

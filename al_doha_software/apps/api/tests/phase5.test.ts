@@ -36,12 +36,9 @@ async function resetTestDb() {
       salary_advances,
       salary_structures,
       employees,
-      daily_closings,
       expenses,
-      payment_allocations,
       financial_payments,
       financial_charges,
-      daily_count_batches,
       print_events,
       issued_report_snapshots,
       report_templates,
@@ -70,13 +67,10 @@ async function resetTestDb() {
       backup_runs
     CASCADE
   `);
-  await prisma.$executeRawUnsafe(`ALTER SEQUENCE charge_no_seq RESTART WITH 1`);
-  await prisma.$executeRawUnsafe(`ALTER SEQUENCE payment_no_seq RESTART WITH 1`);
-  await prisma.$executeRawUnsafe(`ALTER SEQUENCE expense_no_seq RESTART WITH 1`);
   await seedCoreData(prisma);
 }
 
-describe("Phase 5 Independent Accounts Department & Cash Reconciliation", () => {
+describe("Phase 5 Simple Accounts Rebuild (Dhaka TZ, Cash-Only via Reference, Full Edit/Delete Recalculation)", () => {
   beforeAll(async () => {
     await prisma.$connect();
   });
@@ -89,387 +83,232 @@ describe("Phase 5 Independent Accounts Department & Cash Reconciliation", () => 
     await prisma.$disconnect();
   });
 
-  it("enforces strict RBAC: Reception and IT receive 403 while Management and Super Admin succeed", async () => {
+  it("enforces strict RBAC: IT Executive gets 403 while Management and Super Admin succeed", async () => {
     const { agent: admin, res: adminLogin } = await loginAs(ADMIN_USER, ADMIN_PASS);
-    expect(adminLogin.status).toBe(200);
-    const adminCsrf = adminLogin.body.csrfToken;
+    const adminCsrf: string = adminLogin.body.csrfToken;
 
-    const createUser = async (username: string, roleCode: string) => {
-      const res = await admin
+    for (const u of [
+      { username: "it_acc", fullName: "IT Exec", roleCode: "IT_EXECUTIVE" },
+      { username: "mgr_acc", fullName: "Mgr", roleCode: "MANAGEMENT" },
+    ]) {
+      await admin
         .post("/api/users")
         .set("x-csrf-token", adminCsrf)
-        .send({
-          username,
-          fullName: `${roleCode} Test User`,
-          password: "UserPass@2026!",
-          roleCode,
-        });
-      expect(res.status).toBe(201);
-    };
+        .send({ ...u, password: "Password123!" });
+    }
 
-    await createUser("it_acc_test", "IT_EXECUTIVE");
-    await createUser("mgr_acc_test", "MANAGEMENT");
+    const { agent: itExec, res: itRes } = await loginAs("it_acc", "Password123!");
+    const itCsrf: string = itRes.body.csrfToken;
 
-    const { agent: itAgent, res: itLogin } = await loginAs("it_acc_test", "UserPass@2026!");
-    const itCsrf = itLogin.body.csrfToken;
-    expect((await itAgent.get("/api/accounts/overview")).status).toBe(403);
-    expect((await itAgent.get("/api/accounts/charges")).status).toBe(403);
-    expect((await itAgent.get("/api/accounts/references/ledger")).status).toBe(403);
+    expect((await itExec.get("/api/accounts/overview")).status).toBe(403);
+    expect((await itExec.get("/api/accounts/options")).status).toBe(403);
+    expect((await itExec.get("/api/accounts/entries")).status).toBe(403);
+    expect((await itExec.get("/api/accounts/collections")).status).toBe(403);
+    expect((await itExec.get("/api/accounts/expenses")).status).toBe(403);
     expect(
       (
-        await itAgent
+        await itExec
           .post("/api/accounts/expenses")
           .set("x-csrf-token", itCsrf)
-          .send({
-            effectiveBusinessDate: "2026-12-17",
-            category: "Snacks",
-            amount: 100,
-            description: "Tea",
-          })
+          .send({ description: "Tea", amount: 50 })
       ).status
     ).toBe(403);
 
-    const { agent: mgrAgent } = await loginAs("mgr_acc_test", "UserPass@2026!");
-    const mgrOverview = await mgrAgent.get("/api/accounts/overview");
-    expect(mgrOverview.status).toBe(200);
+    const { agent: mgr } = await loginAs("mgr_acc", "Password123!");
+    expect((await mgr.get("/api/accounts/overview")).status).toBe(200);
+    expect((await mgr.get("/api/accounts/options")).status).toBe(200);
   });
 
-  it("posts evening daily counts with price snapshot immutability, separates billings vs cash, and tracks reference dues", async () => {
-    const { agent: admin, res: loginRes } = await loginAs(ADMIN_USER, ADMIN_PASS);
-    const csrf = loginRes.body.csrfToken;
+  it("rejects negative, zero, and non-numeric inputs everywhere", async () => {
+    const { agent: admin, res: adminLogin } = await loginAs(ADMIN_USER, ADMIN_PASS);
+    const csrf: string = adminLogin.body.csrfToken;
+    const opts = await admin.get("/api/accounts/options");
+    const refId = opts.body.references[0].id;
+    const medTypeId = opts.body.medicalTypes[0].id;
 
-    const refsRes = await admin.get("/api/master/references");
-    const refA = refsRes.body.items.find((r: { name: string }) => r.name === "Sample Reference A");
-    const refB = refsRes.body.items.find((r: { name: string }) => r.name === "Sample Reference B");
-    expect(refA).toBeTruthy();
-    expect(refB).toBeTruthy();
+    // Invalid entry passenger counts
+    for (const badCount of [0, -5, 2.5, "abc", ""]) {
+      const r = await admin
+        .post("/api/accounts/entries")
+        .set("x-csrf-token", csrf)
+        .send({ referenceId: refId, medicalTypeId: medTypeId, passengerCount: badCount });
+      expect(r.status).toBe(400);
+    }
 
-    const mtRes = await admin.get("/api/master/medical-types");
-    const testMedical = mtRes.body.items.find(
-      (m: { code: string }) => m.code === "TEST_MEDICAL"
+    // Invalid collection amounts
+    for (const badAmt of [0, -100, "not-a-number", ""]) {
+      const r = await admin
+        .post("/api/accounts/collections")
+        .set("x-csrf-token", csrf)
+        .send({ referenceId: refId, amount: badAmt });
+      expect(r.status).toBe(400);
+    }
+
+    // Invalid expense amounts
+    for (const badAmt of [0, -50, "xyz", ""]) {
+      const r = await admin
+        .post("/api/accounts/expenses")
+        .set("x-csrf-token", csrf)
+        .send({ description: "Test", amount: badAmt });
+      expect(r.status).toBe(400);
+    }
+  });
+
+  it("calculates Cash in Hand, Reference Dues, Daily/Monthly/Yearly totals & recalculates fully on Edit & Delete", async () => {
+    const { agent: admin, res: adminLogin } = await loginAs(ADMIN_USER, ADMIN_PASS);
+    const csrf: string = adminLogin.body.csrfToken;
+
+    const opts = await admin.get("/api/accounts/options");
+    const refA = opts.body.references[0];
+    const refB = opts.body.references[1];
+    const testMed = opts.body.medicalTypes.find(
+      (m: { name: string }) => m.name === "Test Medical"
     );
-    expect(testMedical).toBeTruthy();
+    const onlineMed = opts.body.medicalTypes.find(
+      (m: { name: string }) => m.name === "Online Medical"
+    );
 
-    // Allocation sum mismatch must be rejected
-    const badBatch = await admin
-      .post("/api/accounts/daily-counts")
-      .set("x-csrf-token", csrf)
-      .send({
-        businessDate: "2026-12-17",
-        medicalTypeId: testMedical.id,
-        totalPassengers: 30,
-        allocations: [
-          { referenceId: refA.id, passengerCount: 10 },
-          { referenceId: refB.id, passengerCount: 15 },
-        ],
-      });
-    expect(badBatch.status).toBe(400);
-
-    // Valid daily count batch on 2026-12-17 at 400.00/passenger
-    const goodBatch = await admin
-      .post("/api/accounts/daily-counts")
-      .set("x-csrf-token", csrf)
-      .send({
-        businessDate: "2026-12-17",
-        medicalTypeId: testMedical.id,
-        totalPassengers: 30,
-        allocations: [
-          { referenceId: refA.id, passengerCount: 10 },
-          { referenceId: refB.id, passengerCount: 20 },
-        ],
-      });
-    expect(goodBatch.status).toBe(201);
-    expect(goodBatch.body.batch.unitPriceSnapshot).toBe(400);
-    expect(goodBatch.body.charges).toHaveLength(2);
-    expect(goodBatch.body.charges[0].lineTotal).toBe(4000);
-    expect(goodBatch.body.charges[1].lineTotal).toBe(8000);
-
-    // Change TEST_MEDICAL price effective 2026-12-20 -> historical 2026-12-17 must stay 400
-    const priceRes = await admin
-      .post(`/api/master/medical-types/${testMedical.id}/prices`)
-      .set("x-csrf-token", csrf)
-      .send({ unitPrice: 550, effectiveFrom: "2026-12-20" });
-    expect(priceRes.status).toBe(201);
-
-    const newDateBatch = await admin
-      .post("/api/accounts/daily-counts")
+    // 1. Add Accounts entries (Test Medical 400 x 10 = 4000 for refA; Online 800 x 5 = 4000 for refB)
+    const e1 = await admin
+      .post("/api/accounts/entries")
       .set("x-csrf-token", csrf)
       .send({
         businessDate: "2026-12-20",
-        medicalTypeId: testMedical.id,
-        totalPassengers: 2,
-        allocations: [{ referenceId: refA.id, passengerCount: 2 }],
-      });
-    expect(newDateBatch.status).toBe(201);
-    expect(newDateBatch.body.batch.unitPriceSnapshot).toBe(550);
-    expect(newDateBatch.body.charges[0].lineTotal).toBe(1100);
-
-    // Verify historical charges are untouched
-    const chargesOn17 = await admin.get("/api/accounts/charges?fromDate=2026-12-17&toDate=2026-12-17");
-    expect(chargesOn17.status).toBe(200);
-    expect(chargesOn17.body.charges[0].unitPrice).toBe(400);
-
-    // Add Other / Self-Test charge for Ref A (500.00)
-    const selfTestRes = await admin
-      .post("/api/accounts/other-charges")
-      .set("x-csrf-token", csrf)
-      .send({
-        businessDate: "2026-12-17",
         referenceId: refA.id,
-        serviceLabel: "Self-Test ECG",
-        quantity: 1,
-        unitPrice: 500,
-        description: "Walk-in ECG billed to Ref A",
-      });
-    expect(selfTestRes.status).toBe(201);
-
-    // Record partial payments for Ref A: Reception (1500) + Direct Reference (1000)
-    const pay1 = await admin
-      .post("/api/accounts/payments")
-      .set("x-csrf-token", csrf)
-      .send({
-        paymentDate: "2026-12-17",
-        collectionSource: "RECEPTION",
-        referenceId: refA.id,
-        payerName: "Passenger via Reception",
-        amount: 1500,
-      });
-    expect(pay1.status).toBe(201);
-
-    const pay2 = await admin
-      .post("/api/accounts/payments")
-      .set("x-csrf-token", csrf)
-      .send({
-        paymentDate: "2026-12-17",
-        collectionSource: "DIRECT_REFERENCE",
-        referenceId: refA.id,
-        payerName: refA.name,
-        amount: 1000,
-      });
-    expect(pay2.status).toBe(201);
-
-    // Check Reference A History: Billings = 4000 + 1100 + 500 = 5600, Payments = 2500, Due = 3100
-    const refHistory = await admin.get(`/api/accounts/references/${refA.id}/history`);
-    expect(refHistory.status).toBe(200);
-    expect(refHistory.body.summary.totalBillings).toBe(5600);
-    expect(refHistory.body.summary.totalPayments).toBe(2500);
-    expect(refHistory.body.summary.currentDue).toBe(3100);
-    expect(refHistory.body.medicalTypeSummary.length).toBeGreaterThanOrEqual(2);
-  });
-
-  it("supports contra reversals with 409 double-reversal lock, expense date edit, and daily closing lock + audited reopen", async () => {
-    const { agent: admin, res: loginRes } = await loginAs(ADMIN_USER, ADMIN_PASS);
-    const csrf = loginRes.body.csrfToken;
-
-    const refsRes = await admin.get("/api/master/references");
-    const refA = refsRes.body.items[0];
-    const mtRes = await admin.get("/api/master/medical-types");
-    const testMed = mtRes.body.items.find(
-      (m: { code: string }) => m.code === "TEST_MEDICAL"
-    );
-
-    // 1. Create Charge, Payment, Expense on 2026-12-17
-    const dcRes = await admin
-      .post("/api/accounts/daily-counts")
-      .set("x-csrf-token", csrf)
-      .send({
-        businessDate: "2026-12-17",
         medicalTypeId: testMed.id,
-        totalPassengers: 5,
-        allocations: [{ referenceId: refA.id, passengerCount: 5 }],
+        passengerCount: 10,
       });
-    const chargeId = dcRes.body.charges[0].id;
+    expect(e1.status).toBe(201);
+    expect(e1.body.entry.totalAmount).toBe(4000);
 
-    const payRes = await admin
-      .post("/api/accounts/payments")
+    const e2 = await admin
+      .post("/api/accounts/entries")
       .set("x-csrf-token", csrf)
       .send({
-        paymentDate: "2026-12-17",
-        collectionSource: "RECEPTION",
-        referenceId: refA.id,
-        payerName: "Reception Cash",
-        amount: 1200,
+        businessDate: "2026-12-10",
+        referenceId: refB.id,
+        medicalTypeId: onlineMed.id,
+        passengerCount: 5,
       });
-    const paymentId = payRes.body.payment.id;
+    expect(e2.status).toBe(201);
+    expect(e2.body.entry.totalAmount).toBe(4000);
 
-    const expRes = await admin
+    // Price change later does NOT rewrite existing historical snapshot
+    await admin
+      .post(`/api/master/medical-types/${testMed.id}/prices`)
+      .set("x-csrf-token", csrf)
+      .send({ unitPrice: 600, effectiveFrom: "2026-12-25" });
+
+    // 2. Cash Collection (refA pays 2500 on 2026-12-20, refB pays 1000 on 2026-12-15)
+    const c1 = await admin
+      .post("/api/accounts/collections")
+      .set("x-csrf-token", csrf)
+      .send({ paymentDate: "2026-12-20", referenceId: refA.id, amount: 2500 });
+    expect(c1.status).toBe(201);
+
+    const c2 = await admin
+      .post("/api/accounts/collections")
+      .set("x-csrf-token", csrf)
+      .send({ paymentDate: "2026-12-15", referenceId: refB.id, amount: 1000 });
+    expect(c2.status).toBe(201);
+
+    // 3. Expenses (500 on 2026-12-20, 300 on 2026-11-05)
+    const x1 = await admin
       .post("/api/accounts/expenses")
       .set("x-csrf-token", csrf)
-      .send({
-        effectiveBusinessDate: "2026-12-17",
-        category: "Utilities",
-        amount: 300,
-        paymentStatus: "PAID",
-        description: "Generator fuel",
-      });
-    const expenseId = expRes.body.expense.id;
+      .send({ expenseDate: "2026-12-20", description: "Electricity", amount: 500 });
+    expect(x1.status).toBe(201);
 
-    // 2. Correct expense effective date and confirm audit trail
-    const patchDate = await admin
-      .patch(`/api/accounts/expenses/${expenseId}/effective-date`)
+    const x2 = await admin
+      .post("/api/accounts/expenses")
       .set("x-csrf-token", csrf)
-      .send({
-        effectiveBusinessDate: "2026-12-18",
-        reason: "Fuel receipt belonged to next morning shift",
-      });
-    expect(patchDate.status).toBe(200);
-    expect(patchDate.body.expense.effectiveBusinessDate).toBe("2026-12-18");
+      .send({ expenseDate: "2026-11-05", description: "Tea & Snacks", amount: 300 });
+    expect(x2.status).toBe(201);
 
-    // Move it back to 2026-12-17 for closing math
+    // Check Overview for 2026-12-20
+    const ov1 = await admin.get("/api/accounts/overview?date=2026-12-20");
+    expect(ov1.status).toBe(200);
+    // Total Cash = (2500 + 1000) - (500 + 300) = 2700
+    expect(ov1.body.totalCashInHand).toBe(2700);
+    // Total Due = (4000 - 2500) + (4000 - 1000) = 1500 + 3000 = 4500
+    expect(ov1.body.totalReferenceDue).toBe(4500);
+    expect(ov1.body.daily.totalCollection).toBe(2500);
+    expect(ov1.body.daily.totalExpense).toBe(500);
+    expect(ov1.body.daily.totalPassengers).toBe(10);
+    expect(ov1.body.daily.passengersByType).toHaveLength(1);
+    expect(ov1.body.daily.passengersByType[0].passengers).toBe(10);
+
+    expect(ov1.body.monthly.totalCollection).toBe(3500);
+    expect(ov1.body.monthly.totalExpense).toBe(500);
+    expect(ov1.body.monthly.totalPassengers).toBe(15);
+
+    expect(ov1.body.yearly.totalExpense).toBe(800);
+    expect(ov1.body.yearly.totalPassengers).toBe(15);
+
+    // 4. Edit Entry (e1: 10 -> 12 passengers = 4800), Edit Collection (c1: 2500 -> 3000), Edit Expense (x1: 500 -> 200)
+    expect(
+      (
+        await admin
+          .patch(`/api/accounts/entries/${e1.body.entry.id}`)
+          .set("x-csrf-token", csrf)
+          .send({ passengerCount: 12 })
+      ).body.entry.totalAmount
+    ).toBe(4800);
+
     await admin
-      .patch(`/api/accounts/expenses/${expenseId}/effective-date`)
+      .patch(`/api/accounts/collections/${c1.body.collection.id}`)
       .set("x-csrf-token", csrf)
-      .send({
-        effectiveBusinessDate: "2026-12-17",
-        reason: "Restoring to 17 Dec ledger",
-      });
+      .send({ amount: 3000 });
 
-    // 3. Reverse charge once -> 201; second reverse -> 409
-    const revCharge = await admin
-      .post(`/api/accounts/charges/${chargeId}/reverse`)
+    await admin
+      .patch(`/api/accounts/expenses/${x1.body.expense.id}`)
       .set("x-csrf-token", csrf)
-      .send({ reason: "Wrong count posted" });
-    expect(revCharge.status).toBe(201);
-    expect(revCharge.body.reversal.lineTotal).toBe(-2000);
+      .send({ amount: 200, description: "Electricity Adjusted" });
 
-    const revChargeAgain = await admin
-      .post(`/api/accounts/charges/${chargeId}/reverse`)
-      .set("x-csrf-token", csrf)
-      .send({ reason: "Duplicate attempt" });
-    expect(revChargeAgain.status).toBe(409);
+    const ov2 = await admin.get("/api/accounts/overview?date=2026-12-20");
+    // Cash = (3000 + 1000) - (200 + 300) = 3500
+    expect(ov2.body.totalCashInHand).toBe(3500);
+    // Due = (4800 - 3000) + (4000 - 1000) = 1800 + 3000 = 4800
+    expect(ov2.body.totalReferenceDue).toBe(4800);
+    expect(ov2.body.daily.totalPassengers).toBe(12);
 
-    // Reverse payment & expense + verify double-reversal lock on both
-    const revPay = await admin
-      .post(`/api/accounts/payments/${paymentId}/reverse`)
-      .set("x-csrf-token", csrf)
-      .send({ reason: "Wrong receipt amount" });
-    expect(revPay.status).toBe(201);
+    // 5. Delete e2, c2, and x2 -> full live recalculation
+    expect(
+      (await admin.delete(`/api/accounts/entries/${e2.body.entry.id}`).set("x-csrf-token", csrf))
+        .status
+    ).toBe(200);
     expect(
       (
         await admin
-          .post(`/api/accounts/payments/${paymentId}/reverse`)
+          .delete(`/api/accounts/collections/${c2.body.collection.id}`)
           .set("x-csrf-token", csrf)
-          .send({ reason: "Retry" })
       ).status
-    ).toBe(409);
-
-    const revExp = await admin
-      .post(`/api/accounts/expenses/${expenseId}/reverse`)
-      .set("x-csrf-token", csrf)
-      .send({ reason: "Cancelled purchase" });
-    expect(revExp.status).toBe(201);
+    ).toBe(200);
     expect(
-      (
-        await admin
-          .post(`/api/accounts/expenses/${expenseId}/reverse`)
-          .set("x-csrf-token", csrf)
-          .send({ reason: "Retry" })
-      ).status
-    ).toBe(409);
+      (await admin.delete(`/api/accounts/expenses/${x2.body.expense.id}`).set("x-csrf-token", csrf))
+        .status
+    ).toBe(200);
 
-    // 4. Daily Closing DRAFT -> REVIEWED -> CLOSED
-    const dcDraft = await admin
-      .post("/api/accounts/daily-closings/2026-12-17")
-      .set("x-csrf-token", csrf)
-      .send({
-        openingCash: 500,
-        otherCashMovement: 0,
-        actualCashInHand: 490,
-        targetStatus: "DRAFT",
-      });
-    expect(dcDraft.status).toBe(200);
-    expect(dcDraft.body.closing.expectedCashInHand).toBe(500);
-    expect(dcDraft.body.closing.cashDifference).toBe(-10);
+    const ov3 = await admin.get("/api/accounts/overview?date=2026-12-20");
+    // Remaining: e1=4800 (12 pax), c1=3000, x1=200
+    expect(ov3.body.totalCashInHand).toBe(2800);
+    expect(ov3.body.totalReferenceDue).toBe(1800);
+    expect(ov3.body.monthly.totalPassengers).toBe(12);
+    expect(ov3.body.yearly.totalExpense).toBe(200);
 
-    const dcClosed = await admin
-      .post("/api/accounts/daily-closings/2026-12-17")
-      .set("x-csrf-token", csrf)
-      .send({
-        openingCash: 500,
-        otherCashMovement: 0,
-        actualCashInHand: 500,
-        targetStatus: "CLOSED",
-      });
-    expect(dcClosed.status).toBe(200);
-    expect(dcClosed.body.closing.status).toBe("CLOSED");
+    // Reference history matches live
+    const refAHist = await admin.get(`/api/accounts/references/${refA.id}/history`);
+    expect(refAHist.status).toBe(200);
+    expect(refAHist.body.summary.totalBill).toBe(4800);
+    expect(refAHist.body.summary.totalPaid).toBe(3000);
+    expect(refAHist.body.summary.due).toBe(1800);
+    expect(refAHist.body.collections).toHaveLength(1);
+    expect(refAHist.body.entries).toHaveLength(1);
 
-    // Closed day blocks mutations with 409
-    const blockedCharge = await admin
-      .post("/api/accounts/other-charges")
-      .set("x-csrf-token", csrf)
-      .send({
-        businessDate: "2026-12-17",
-        serviceLabel: "Late Entry",
-        quantity: 1,
-        unitPrice: 200,
-        description: "Should fail because day is closed",
-      });
-    expect(blockedCharge.status).toBe(409);
-
-    // Audited reopen unlocks day
-    const reopen = await admin
-      .post("/api/accounts/daily-closings/2026-12-17/reopen")
-      .set("x-csrf-token", csrf)
-      .send({ reason: "Forgot evening cash bill" });
-    expect(reopen.status).toBe(200);
-    expect(reopen.body.closing.status).toBe("DRAFT");
-
-    const allowedNow = await admin
-      .post("/api/accounts/other-charges")
-      .set("x-csrf-token", csrf)
-      .send({
-        businessDate: "2026-12-17",
-        serviceLabel: "Late Entry",
-        quantity: 1,
-        unitPrice: 200,
-        description: "Now allowed after audited reopen",
-      });
-    expect(allowedNow.status).toBe(201);
-  });
-
-  it("keeps Money Receipt printing completely independent from the Accounts ledger (D-07)", async () => {
-    const { agent: admin, res: loginRes } = await loginAs(ADMIN_USER, ADMIN_PASS);
-    const csrf = loginRes.body.csrfToken;
-
-    const countriesRes = await admin.get("/api/master/countries");
-    const agenciesRes = await admin.get("/api/master/agencies");
-    const refsRes = await admin.get("/api/master/references");
-    const mtRes = await admin.get("/api/master/medical-types");
-
-    // Register a clinical case & issue a Money Receipt snapshot
-    const caseRes = await admin
-      .post("/api/cases")
-      .set("x-csrf-token", csrf)
-      .send({
-        regNo: "F-26-9955",
-        regDate: "2026-12-17",
-        expiryDate: "2027-03-17",
-        fullName: "ARIF HOSSAIN",
-        passportNo: "EP0998877",
-        dateOfBirth: "1995-05-10",
-        nationality: "BANGLADESHI",
-        gender: "MALE",
-        maritalStatus: "UNMARRIED",
-        countryId: countriesRes.body.items[0].id,
-        agencyId: agenciesRes.body.items[0].id,
-        referenceId: refsRes.body.items[0].id,
-        medicalTypeId: mtRes.body.items[0].id,
-        receiptAmountText: "800",
-        receiptPaidText: "800",
-        receiptInWord: "Eight Hundred Taka Only",
-      });
-    expect(caseRes.status).toBe(201);
-
-    const receiptRes = await admin
-      .post(`/api/print/cases/${caseRes.body.id}/snapshots`)
-      .set("x-csrf-token", csrf)
-      .send({ formatCode: "MONEY_RECEIPT" });
-    expect(receiptRes.status).toBe(201);
-
-    // Accounts overview must still be 0 billings & 0 cash received
-    const overview = await admin.get("/api/accounts/overview?range=all");
-    expect(overview.status).toBe(200);
-    expect(overview.body.totals.billings).toBe(0);
-    expect(overview.body.totals.cashReceived).toBe(0);
+    // Audit logs recorded for create/edit/delete
+    const delAudit = await prisma.auditLog.findFirst({
+      where: { eventType: "ACCOUNT_ENTRY_DELETED", entityId: e2.body.entry.id },
+    });
+    expect(delAudit).not.toBeNull();
   });
 });

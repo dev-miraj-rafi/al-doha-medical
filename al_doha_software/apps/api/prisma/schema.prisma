@@ -88,14 +88,10 @@ model User {
   registeredBridges     BridgeInstallation[]   @relation("BridgeRegistrar")
   issuedSnapshots       IssuedReportSnapshot[] @relation("SnapshotIssuer")
   printEvents           PrintEvent[]           @relation("SnapshotPrinter")
-  dailyCountBatches     DailyCountBatch[]      @relation("DailyCountCreator")
-  financialCharges      FinancialCharge[]      @relation("ChargeCreator")
-  financialPayments     FinancialPayment[]     @relation("PaymentReceiver")
-  recordedExpenses      Expense[]              @relation("ExpenseRecorder")
-  reviewedClosings      DailyClosing[]         @relation("ClosingReviewer")
-  closedClosings        DailyClosing[]         @relation("ClosingCloser")
-  reopenedClosings      DailyClosing[]         @relation("ClosingReopener")
-  salaryStructuresCreated   SalaryStructure[]   @relation("SalaryStructureCreator")
+  financialCharges          FinancialCharge[]      @relation("ChargeCreator")
+  financialPayments         FinancialPayment[]     @relation("PaymentReceiver")
+  recordedExpenses          Expense[]              @relation("ExpenseRecorder")
+  salaryStructuresCreated   SalaryStructure[]      @relation("SalaryStructureCreator")
   salaryAdvancesApproved    SalaryAdvance[]     @relation("SalaryAdvanceApprover")
   advanceRepaymentsRecorded AdvanceRepayment[]  @relation("AdvanceRepaymentRecorder")
   payrollCyclesApproved     PayrollCycle[]      @relation("PayrollCycleApprover")
@@ -213,10 +209,9 @@ model MedicalType {
   defaultCountryId String?               @map("default_country_id") @db.Uuid
   isActive         Boolean               @default(true) @map("is_active")
   createdAt        DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
-  defaultCountry    Country?              @relation(fields: [defaultCountryId], references: [id])
-  priceHistory      MedicalPriceHistory[]
-  dailyCountBatches DailyCountBatch[]
-  financialCharges  FinancialCharge[]
+  defaultCountry   Country?              @relation(fields: [defaultCountryId], references: [id])
+  priceHistory     MedicalPriceHistory[]
+  financialCharges FinancialCharge[]
 
   @@index([isActive])
   @@map("medical_types")
@@ -687,179 +682,65 @@ model PrintEvent {
 }
 
 // ============================================================
-// GROUP E — ACCOUNTS & RECONCILIATION LEDGER (STEP 5)
+// GROUP E — SIMPLE ACCOUNTS (PHASE 5: 3 CLEAN TABLES)
 // ============================================================
 
-enum ChargeSource {
-  DAILY_COUNT
-  OTHER_SELF_TEST
-  REVERSAL
-}
-
-enum CollectionSource {
-  RECEPTION
-  DIRECT_REFERENCE
-}
-
-enum ExpensePaymentStatus {
-  PAID
-  UNPAID
-}
-
-enum DailyClosingStatus {
-  DRAFT
-  REVIEWED
-  CLOSED
-}
-
-model DailyCountBatch {
-  id                String   @id @db.Uuid
-  businessDate      DateTime @map("business_date") @db.Date
-  medicalTypeId     String   @map("medical_type_id") @db.Uuid
-  totalPassengers   Int      @map("total_passengers")
-  unitPriceSnapshot Decimal  @map("unit_price_snapshot") @db.Decimal(12, 2)
-  notes             String?  @db.VarChar(500)
-  enteredById       String   @map("entered_by_id") @db.Uuid
-  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-
-  medicalType MedicalType       @relation(fields: [medicalTypeId], references: [id])
-  enteredBy   User              @relation("DailyCountCreator", fields: [enteredById], references: [id])
-  charges     FinancialCharge[]
-
-  @@index([businessDate, medicalTypeId])
-  @@map("daily_count_batches")
-}
-
 model FinancialCharge {
-  id                String       @id @db.Uuid
-  chargeNo          String       @unique @map("charge_no") @db.VarChar(40)
-  chargeSource      ChargeSource @map("charge_source")
-  dailyCountBatchId String?      @map("daily_count_batch_id") @db.Uuid
-  businessDate      DateTime     @map("business_date") @db.Date
-  referenceId       String?      @map("reference_id") @db.Uuid
-  medicalTypeId     String?      @map("medical_type_id") @db.Uuid
-  serviceLabel      String       @map("service_label") @db.VarChar(160)
-  quantity          Int          @default(1)
-  unitPrice         Decimal      @map("unit_price") @db.Decimal(12, 2)
-  lineTotal         Decimal      @map("line_total") @db.Decimal(12, 2)
-  description       String?      @db.VarChar(500)
-  reasonNotes       String?      @map("reason_notes") @db.VarChar(500)
-  isReversal        Boolean      @default(false) @map("is_reversal")
-  reversesChargeId  String?      @unique @map("reverses_charge_id") @db.Uuid
-  reversalReason    String?      @map("reversal_reason") @db.VarChar(500)
-  createdById       String       @map("created_by_id") @db.Uuid
-  createdAt         DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  id             String   @id @db.Uuid
+  businessDate   DateTime @map("business_date") @db.Date
+  referenceId    String   @map("reference_id") @db.Uuid
+  medicalTypeId  String   @map("medical_type_id") @db.Uuid
+  passengerCount Int      @map("passenger_count")
+  unitPrice      Decimal  @map("unit_price") @db.Decimal(12, 2)
+  totalAmount    Decimal  @map("total_amount") @db.Decimal(12, 2)
+  createdById    String   @map("created_by_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  dailyCountBatch DailyCountBatch?    @relation(fields: [dailyCountBatchId], references: [id])
-  reference       Reference?          @relation(fields: [referenceId], references: [id])
-  medicalType     MedicalType?        @relation(fields: [medicalTypeId], references: [id])
-  reversesCharge  FinancialCharge?    @relation("ChargeReversal", fields: [reversesChargeId], references: [id])
-  reversedBy      FinancialCharge?    @relation("ChargeReversal")
-  createdBy       User                @relation("ChargeCreator", fields: [createdById], references: [id])
-  allocations     PaymentAllocation[]
+  reference   Reference   @relation(fields: [referenceId], references: [id])
+  medicalType MedicalType @relation(fields: [medicalTypeId], references: [id])
+  createdBy   User        @relation("ChargeCreator", fields: [createdById], references: [id])
 
   @@index([businessDate])
   @@index([referenceId, businessDate])
-  @@index([dailyCountBatchId])
+  @@index([medicalTypeId])
   @@map("financial_charges")
 }
 
 model FinancialPayment {
-  id                String           @id @db.Uuid
-  paymentNo         String           @unique @map("payment_no") @db.VarChar(40)
-  paymentDate       DateTime         @map("payment_date") @db.Date
-  referenceId       String?          @map("reference_id") @db.Uuid
-  payerName         String           @map("payer_name") @db.VarChar(160)
-  collectionSource  CollectionSource @map("collection_source")
-  amount            Decimal          @db.Decimal(12, 2)
-  description       String?          @db.VarChar(500)
-  isReversal        Boolean          @default(false) @map("is_reversal")
-  reversesPaymentId String?          @unique @map("reverses_payment_id") @db.Uuid
-  reversalReason    String?          @map("reversal_reason") @db.VarChar(500)
-  receivedById      String           @map("received_by_id") @db.Uuid
-  createdAt         DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  id           String   @id @db.Uuid
+  paymentDate  DateTime @map("payment_date") @db.Date
+  referenceId  String   @map("reference_id") @db.Uuid
+  amount       Decimal  @db.Decimal(12, 2)
+  note         String?  @db.VarChar(300)
+  receivedById String   @map("received_by_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  reference       Reference?          @relation(fields: [referenceId], references: [id])
-  reversesPayment FinancialPayment?   @relation("PaymentReversal", fields: [reversesPaymentId], references: [id])
-  reversedBy      FinancialPayment?   @relation("PaymentReversal")
-  receivedBy      User                @relation("PaymentReceiver", fields: [receivedById], references: [id])
-  allocations     PaymentAllocation[]
+  reference  Reference @relation(fields: [referenceId], references: [id])
+  receivedBy User      @relation("PaymentReceiver", fields: [receivedById], references: [id])
 
   @@index([paymentDate])
   @@index([referenceId, paymentDate])
   @@map("financial_payments")
 }
 
-model PaymentAllocation {
-  id              String   @id @db.Uuid
-  paymentId       String   @map("payment_id") @db.Uuid
-  chargeId        String   @map("charge_id") @db.Uuid
-  allocatedAmount Decimal  @map("allocated_amount") @db.Decimal(12, 2)
-  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-
-  payment FinancialPayment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
-  charge  FinancialCharge  @relation(fields: [chargeId], references: [id], onDelete: Cascade)
-
-  @@index([paymentId])
-  @@index([chargeId])
-  @@map("payment_allocations")
-}
-
 model Expense {
-  id                    String               @id @db.Uuid
-  expenseNo             String               @unique @map("expense_no") @db.VarChar(40)
-  effectiveBusinessDate DateTime             @map("effective_business_date") @db.Date
-  category              String               @db.VarChar(120)
-  amount                Decimal              @db.Decimal(12, 2)
-  description           String               @db.VarChar(500)
-  paymentStatus         ExpensePaymentStatus @default(PAID) @map("payment_status")
-  notes                 String?              @db.VarChar(500)
-  isReversal            Boolean              @default(false) @map("is_reversal")
-  reversesExpenseId     String?              @unique @map("reverses_expense_id") @db.Uuid
-  reversalReason        String?              @map("reversal_reason") @db.VarChar(500)
-  recordedById          String               @map("recorded_by_id") @db.Uuid
-  createdAt             DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt             DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id           String   @id @db.Uuid
+  expenseDate  DateTime @map("expense_date") @db.Date
+  description  String   @db.VarChar(300)
+  amount       Decimal  @db.Decimal(12, 2)
+  sourceType   String   @default("MANUAL") @map("source_type") @db.VarChar(24)
+  sourceRefId  String?  @map("source_ref_id") @db.Uuid
+  recordedById String   @map("recorded_by_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  reversesExpense Expense? @relation("ExpenseReversal", fields: [reversesExpenseId], references: [id])
-  reversedBy      Expense? @relation("ExpenseReversal")
-  recordedBy      User     @relation("ExpenseRecorder", fields: [recordedById], references: [id])
+  recordedBy User @relation("ExpenseRecorder", fields: [recordedById], references: [id])
 
-  @@index([effectiveBusinessDate])
-  @@index([category])
+  @@index([expenseDate])
+  @@index([sourceType, sourceRefId])
   @@map("expenses")
-}
-
-model DailyClosing {
-  id                 String             @id @db.Uuid
-  businessDate       DateTime           @unique @map("business_date") @db.Date
-  openingCash        Decimal            @default(0) @map("opening_cash") @db.Decimal(12, 2)
-  dailyBillings      Decimal            @default(0) @map("daily_billings") @db.Decimal(12, 2)
-  cashFromReception  Decimal            @default(0) @map("cash_from_reception") @db.Decimal(12, 2)
-  cashFromReferences Decimal            @default(0) @map("cash_from_references") @db.Decimal(12, 2)
-  totalCashReceived  Decimal            @default(0) @map("total_cash_received") @db.Decimal(12, 2)
-  totalExpenses      Decimal            @default(0) @map("total_expenses") @db.Decimal(12, 2)
-  otherCashMovement  Decimal            @default(0) @map("other_cash_movement") @db.Decimal(12, 2)
-  expectedCashInHand Decimal            @default(0) @map("expected_cash_in_hand") @db.Decimal(12, 2)
-  actualCashInHand   Decimal            @default(0) @map("actual_cash_in_hand") @db.Decimal(12, 2)
-  cashDifference     Decimal            @default(0) @map("cash_difference") @db.Decimal(12, 2)
-  totalReferenceDue  Decimal            @default(0) @map("total_reference_due") @db.Decimal(12, 2)
-  status             DailyClosingStatus @default(DRAFT)
-  notes              String?            @db.VarChar(1000)
-  reviewedById       String?            @map("reviewed_by_id") @db.Uuid
-  closedById         String?            @map("closed_by_id") @db.Uuid
-  closedAt           DateTime?          @map("closed_at") @db.Timestamptz(6)
-  reopenedById       String?            @map("reopened_by_id") @db.Uuid
-  reopenedAt         DateTime?          @map("reopened_at") @db.Timestamptz(6)
-  reopenReason       String?            @map("reopen_reason") @db.VarChar(500)
-  createdAt          DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt          DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
-
-  reviewedBy User? @relation("ClosingReviewer", fields: [reviewedById], references: [id])
-  closedBy   User? @relation("ClosingCloser", fields: [closedById], references: [id])
-  reopenedBy User? @relation("ClosingReopener", fields: [reopenedById], references: [id])
-
-  @@map("daily_closings")
 }
 
 // ============================================================

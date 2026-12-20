@@ -37,12 +37,9 @@ async function resetTestDb() {
       salary_advances,
       salary_structures,
       employees,
-      daily_closings,
       expenses,
-      payment_allocations,
       financial_payments,
       financial_charges,
-      daily_count_batches,
       print_events,
       issued_report_snapshots,
       report_templates,
@@ -71,9 +68,6 @@ async function resetTestDb() {
       backup_runs
     CASCADE
   `);
-  await prisma.$executeRawUnsafe(`ALTER SEQUENCE charge_no_seq RESTART WITH 1`);
-  await prisma.$executeRawUnsafe(`ALTER SEQUENCE payment_no_seq RESTART WITH 1`);
-  await prisma.$executeRawUnsafe(`ALTER SEQUENCE expense_no_seq RESTART WITH 1`);
   await prisma.$executeRawUnsafe(`ALTER SEQUENCE employee_code_seq RESTART WITH 1`);
   await seedCoreData(prisma);
 }

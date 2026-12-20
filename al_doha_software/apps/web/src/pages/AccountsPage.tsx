@@ -1,1303 +1,644 @@
-import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useNavigate } from "react-router-dom";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { PERMISSIONS } from "@aldoha/shared";
 import {
-  COLLECTION_SOURCES,
-  EXPENSE_PAYMENT_STATUSES,
-  PERMISSIONS,
-} from "@aldoha/shared";
-import { CalendarClock, Eye, Lock, Plus, RotateCcw, Trash2, Unlock } from "lucide-react";
-import { Alert, Badge, Button, Card, Input, Modal, Select } from "../components/ui/Primitives";
+  Banknote,
+  History,
+  LayoutDashboard,
+  Pencil,
+  PlusCircle,
+  Receipt,
+  Trash2,
+  Wallet,
+} from "lucide-react";
 import { apiFetch } from "../lib/api";
 import { useAuth } from "../lib/authContext";
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  Input,
+  Modal,
+  Select,
+} from "../components/ui/Primitives";
 
-type AccountsTab =
-  | "overview"
-  | "daily-counts"
-  | "payments"
-  | "references"
-  | "expenses"
-  | "daily-closing";
+type AccountsTab = "OVERVIEW" | "ADD" | "COLLECTION" | "EXPENSE";
 
-interface MasterRefItem {
-  id: string;
-  name: string;
-  officeName: string | null;
-  isActive: boolean;
-}
-
-interface MasterMedicalTypeItem {
-  id: string;
-  code: string;
-  name: string;
-  isActive: boolean;
-}
-
-interface ChargeItem {
-  id: string;
-  chargeNo: string;
-  chargeSource: "DAILY_COUNT" | "OTHER_SELF_TEST" | "REVERSAL";
-  businessDate: string;
-  referenceId: string | null;
-  referenceName: string | null;
-  serviceLabel: string;
-  quantity: number;
-  unitPrice: number;
-  lineTotal: number;
-  description: string | null;
-  isReversal: boolean;
-  reversesChargeNo: string | null;
-  reversedByChargeNo: string | null;
-  reversalReason: string | null;
-  createdByName: string | null;
-}
-
-interface PaymentItem {
-  id: string;
-  paymentNo: string;
-  paymentDate: string;
-  referenceId: string | null;
-  referenceName: string | null;
-  payerName: string;
-  collectionSource: "RECEPTION" | "DIRECT_REFERENCE";
+interface TypeBreakdown {
+  medicalTypeId: string;
+  medicalTypeName: string;
+  passengers: number;
   amount: number;
-  description: string | null;
-  isReversal: boolean;
-  reversesPaymentNo: string | null;
-  reversedByPaymentNo: string | null;
-  reversalReason: string | null;
-  receivedByName: string | null;
 }
 
-interface ExpenseItem {
-  id: string;
-  expenseNo: string;
-  effectiveBusinessDate: string;
-  category: string;
-  amount: number;
-  description: string;
-  paymentStatus: "PAID" | "UNPAID";
-  notes: string | null;
-  isReversal: boolean;
-  reversesExpenseNo: string | null;
-  reversedByExpenseNo: string | null;
-  reversalReason: string | null;
-  recordedByName: string | null;
+interface PeriodSummary {
+  totalCollection: number;
+  totalExpense: number;
+  totalBilling: number;
+  totalPassengers: number;
+  passengersByType: TypeBreakdown[];
 }
 
-interface RefLedgerRow {
+interface ReferenceDueRow {
   referenceId: string;
   name: string;
   officeName: string | null;
   phone: string | null;
   isActive: boolean;
   openingBalance: number;
-  totalBillings: number;
-  totalPayments: number;
-  currentDue: number;
-  periodBillings: number;
-  periodPayments: number;
-}
-
-interface RefHistoryResponse {
-  reference: {
-    id: string;
-    name: string;
-    officeName: string | null;
-    phone: string | null;
-    agencyName: string | null;
-  };
-  summary: {
-    openingBalance: number;
-    totalBillings: number;
-    totalPayments: number;
-    currentDue: number;
-  };
-  medicalTypeSummary: Array<{ label: string; passengerCount: number; amount: number }>;
-  ledger: Array<{
-    kind: "CHARGE" | "PAYMENT";
-    id: string;
-    docNo: string;
-    date: string;
-    label: string;
-    quantity: number | null;
-    unitPrice: number | null;
-    debit: number;
-    credit: number;
-    runningDue: number;
-    isReversal: boolean;
-    reversalReason: string | null;
-  }>;
+  totalBill: number;
+  totalPaid: number;
+  due: number;
 }
 
 interface OverviewResponse {
-  range: string;
-  period: { fromDate: string | null; toDate: string | null };
-  totals: {
-    billings: number;
-    cashReceived: number;
-    cashFromReception: number;
-    cashFromReferences: number;
-    expensesPaid: number;
-    expensesUnpaid: number;
-    netCashFlow: number;
-    totalReferenceOutstanding: number;
-  };
-  medicalTypeSummary: Array<{ label: string; passengerCount: number; amount: number }>;
-  referenceSummary: RefLedgerRow[];
-  expenseCategorySummary: Array<{
-    category: string;
-    paidAmount: number;
-    unpaidAmount: number;
-    totalAmount: number;
-  }>;
-  dailyBreakdown: Array<{
-    date: string;
-    billings: number;
-    cashReceived: number;
-    expensesPaid: number;
-  }>;
+  selectedDate: string;
+  todayDhaka: string;
+  totalCashInHand: number;
+  totalReferenceDue: number;
+  daily: PeriodSummary;
+  monthly: PeriodSummary;
+  yearly: PeriodSummary;
+  references: ReferenceDueRow[];
 }
 
-interface DailyClosingResponse {
+interface OptionsResponse {
+  todayDhaka: string;
+  references: Array<{ id: string; name: string; currentDue: number }>;
+  medicalTypes: Array<{ id: string; name: string; currentPrice: number | null }>;
+}
+
+interface AccountEntryItem {
+  id: string;
   businessDate: string;
-  status: "DRAFT" | "REVIEWED" | "CLOSED";
-  isClosed: boolean;
-  liveMetrics: {
-    openingCash: number;
-    dailyBillings: number;
-    cashFromReception: number;
-    cashFromReferences: number;
-    totalCashReceived: number;
-    totalExpenses: number;
-    unpaidExpenses: number;
-    otherCashMovement: number;
-    expectedCashInHand: number;
-    actualCashInHand: number;
-    cashDifference: number;
-    totalReferenceDue: number;
-  };
-  closing: {
-    status: "DRAFT" | "REVIEWED" | "CLOSED";
-    notes: string | null;
-    reviewedByName: string | null;
-    closedByName: string | null;
-    closedAt: string | null;
-    reopenedByName: string | null;
-    reopenedAt: string | null;
-    reopenReason: string | null;
-  } | null;
+  referenceId: string;
+  referenceName: string;
+  medicalTypeId: string;
+  medicalTypeName: string;
+  passengerCount: number;
+  unitPrice: number;
+  totalAmount: number;
 }
 
-function todayYmd(): string {
-  return new Date().toISOString().slice(0, 10);
+interface CashCollectionItem {
+  id: string;
+  paymentDate: string;
+  referenceId: string;
+  referenceName: string;
+  amount: number;
+  note: string | null;
 }
 
-function fmtMoney(n: number | undefined | null): string {
-  return Number(n ?? 0).toLocaleString("en-US", {
-    minimumFractionDigits: 2,
+interface ExpenseItem {
+  id: string;
+  expenseDate: string;
+  description: string;
+  amount: number;
+  sourceType: "MANUAL" | "HR_ADVANCE" | "HR_SALARY" | string;
+  sourceRefId: string | null;
+}
+
+interface RefHistoryResponse {
+  reference: { id: string; name: string; phone: string | null };
+  summary: { openingBalance: number; totalBill: number; totalPaid: number; due: number };
+  entries: AccountEntryItem[];
+  collections: CashCollectionItem[];
+}
+
+function fmtMoney(n: number): string {
+  return `৳ ${Number(n || 0).toLocaleString("en-BD", {
+    minimumFractionDigits: 0,
     maximumFractionDigits: 2,
-  });
+  })}`;
 }
 
 export function AccountsPage() {
-  const { hasPermission } = useAuth();
+  const navigate = useNavigate();
   const qc = useQueryClient();
-
-  const canView = hasPermission(PERMISSIONS.ACCOUNTS_VIEW);
+  const { hasPermission } = useAuth();
   const canManage = hasPermission(PERMISSIONS.ACCOUNTS_MANAGE);
-  const canClose = hasPermission(PERMISSIONS.ACCOUNTS_CLOSE);
-  const canReverse = hasPermission(PERMISSIONS.ACCOUNTS_REVERSE);
 
-  const [tab, setTab] = useState<AccountsTab>("overview");
-  const [feedback, setFeedback] = useState<{ tone: "success" | "danger"; message: string } | null>(
-    null
-  );
+  const [tab, setTab] = useState<AccountsTab>("OVERVIEW");
+  const [selectedDate, setSelectedDate] = useState<string>("");
+  const [notice, setNotice] = useState<{ tone: "success" | "danger"; text: string } | null>(null);
 
-  // Overview state
-  const [overviewRange, setOverviewRange] = useState<"daily" | "monthly" | "6m" | "all" | "custom">(
-    "6m"
-  );
-  const [overviewDate, setOverviewDate] = useState(todayYmd());
-  const [overviewMonth, setOverviewMonth] = useState(todayYmd().slice(0, 7));
-  const [overviewFrom, setOverviewFrom] = useState("");
-  const [overviewTo, setOverviewTo] = useState("");
+  // Add Accounts form
+  const [entryDate, setEntryDate] = useState("");
+  const [entryRefId, setEntryRefId] = useState("");
+  const [entryTypeId, setEntryTypeId] = useState("");
+  const [entryCount, setEntryCount] = useState("1");
+  const [entrySaving, setEntrySaving] = useState(false);
 
-  // Daily Count state
-  const [dcDate, setDcDate] = useState(todayYmd());
-  const [dcMedicalTypeId, setDcMedicalTypeId] = useState("");
-  const [dcTotalPassengers, setDcTotalPassengers] = useState("1");
-  const [dcNotes, setDcNotes] = useState("");
-  const [dcAllocations, setDcAllocations] = useState<
-    Array<{ referenceId: string; passengerCount: string; notes: string }>
-  >([{ referenceId: "", passengerCount: "1", notes: "" }]);
+  // Cash Collection form
+  const [colDate, setColDate] = useState("");
+  const [colRefId, setColRefId] = useState("");
+  const [colAmount, setColAmount] = useState("");
+  const [colSaving, setColSaving] = useState(false);
 
-  // Self-Test / Other charge state
-  const [ocDate, setOcDate] = useState(todayYmd());
-  const [ocRefId, setOcRefId] = useState("");
-  const [ocServiceLabel, setOcServiceLabel] = useState("");
-  const [ocQty, setOcQty] = useState("1");
-  const [ocUnitPrice, setOcUnitPrice] = useState("");
-  const [ocDescription, setOcDescription] = useState("");
-  const [ocReasonNotes, setOcReasonNotes] = useState("");
-
-  // Charges filter
-  const [chargesFrom, setChargesFrom] = useState("");
-  const [chargesTo, setChargesTo] = useState("");
-
-  // Cash Collection state
-  const [payDate, setPayDate] = useState(todayYmd());
-  const [paySource, setPaySource] = useState<(typeof COLLECTION_SOURCES)[number]>("RECEPTION");
-  const [payRefId, setPayRefId] = useState("");
-  const [payPayerName, setPayPayerName] = useState("");
-  const [payAmount, setPayAmount] = useState("");
-  const [payDesc, setPayDesc] = useState("");
-
-  // Reference Ledger state
-  const [refSearch, setRefSearch] = useState("");
-  const [selectedRefHistoryId, setSelectedRefHistoryId] = useState<string | null>(null);
-
-  // Expenses state
-  const [expDate, setExpDate] = useState(todayYmd());
-  const [expCategory, setExpCategory] = useState("");
-  const [expAmount, setExpAmount] = useState("");
-  const [expStatus, setExpStatus] = useState<(typeof EXPENSE_PAYMENT_STATUSES)[number]>("PAID");
+  // Expense form
+  const [expDate, setExpDate] = useState("");
   const [expDesc, setExpDesc] = useState("");
-  const [expNotes, setExpNotes] = useState("");
-  const [editDateExpense, setEditDateExpense] = useState<ExpenseItem | null>(null);
-  const [editExpenseNewDate, setEditExpenseNewDate] = useState("");
-  const [editExpenseReason, setEditExpenseReason] = useState("");
+  const [expAmount, setExpAmount] = useState("");
+  const [expSaving, setExpSaving] = useState(false);
 
-  // Daily Closing state
-  const [closingDate, setClosingDate] = useState(todayYmd());
-  const [closingOpeningCash, setClosingOpeningCash] = useState("");
-  const [closingOtherMove, setClosingOtherMove] = useState("0");
-  const [closingActualCash, setClosingActualCash] = useState("");
-  const [closingNotes, setClosingNotes] = useState("");
-  const [reopenModalOpen, setReopenModalOpen] = useState(false);
-  const [reopenReason, setReopenReason] = useState("");
+  // Edit / History Modals
+  const [historyRefId, setHistoryRefId] = useState<string | null>(null);
+  const [editingEntry, setEditingEntry] = useState<AccountEntryItem | null>(null);
+  const [editingCol, setEditingCol] = useState<CashCollectionItem | null>(null);
+  const [editingExp, setEditingExp] = useState<ExpenseItem | null>(null);
 
-  // Shared Reversal Modal state
-  const [reversalTarget, setReversalTarget] = useState<{
-    kind: "charge" | "payment" | "expense";
-    id: string;
-    label: string;
-  } | null>(null);
-  const [reversalReason, setReversalReason] = useState("");
-
-  // Master queries
-  const refsQuery = useQuery({
-    queryKey: ["master", "references"],
-    queryFn: () => apiFetch<{ items: MasterRefItem[] }>("/api/master/references"),
-    enabled: canView,
+  const optionsQ = useQuery({
+    queryKey: ["accounts", "options"],
+    queryFn: () => apiFetch<OptionsResponse>("/api/accounts/options"),
   });
 
-  const medTypesQuery = useQuery({
-    queryKey: ["master", "medical-types"],
-    queryFn: () => apiFetch<{ items: MasterMedicalTypeItem[] }>("/api/master/medical-types"),
-    enabled: canView,
-  });
-
-  // Accounts queries
-  const overviewQuery = useQuery({
-    queryKey: [
-      "accounts",
-      "overview",
-      overviewRange,
-      overviewDate,
-      overviewMonth,
-      overviewFrom,
-      overviewTo,
-    ],
+  const overviewQ = useQuery({
+    queryKey: ["accounts", "overview", selectedDate],
     queryFn: () => {
-      const sp = new URLSearchParams({ range: overviewRange });
-      if (overviewRange === "daily") sp.set("date", overviewDate);
-      if (overviewRange === "monthly") sp.set("month", overviewMonth);
-      if (overviewRange === "custom") {
-        if (overviewFrom) sp.set("fromDate", overviewFrom);
-        if (overviewTo) sp.set("toDate", overviewTo);
-      }
-      return apiFetch<OverviewResponse>(`/api/accounts/overview?${sp.toString()}`);
+      const qs = selectedDate ? `?date=${encodeURIComponent(selectedDate)}` : "";
+      return apiFetch<OverviewResponse>(`/api/accounts/overview${qs}`);
     },
-    enabled: canView && tab === "overview",
   });
 
-  const chargesQuery = useQuery({
-    queryKey: ["accounts", "charges", chargesFrom, chargesTo],
-    queryFn: () => {
-      const sp = new URLSearchParams();
-      if (chargesFrom) sp.set("fromDate", chargesFrom);
-      if (chargesTo) sp.set("toDate", chargesTo);
-      return apiFetch<{ charges: ChargeItem[] }>(`/api/accounts/charges?${sp.toString()}`);
-    },
-    enabled: canView && tab === "daily-counts",
+  const entriesQ = useQuery({
+    queryKey: ["accounts", "entries"],
+    enabled: tab === "ADD",
+    queryFn: () => apiFetch<{ entries: AccountEntryItem[] }>("/api/accounts/entries"),
   });
 
-  const paymentsQuery = useQuery({
-    queryKey: ["accounts", "payments"],
-    queryFn: () => apiFetch<{ payments: PaymentItem[] }>("/api/accounts/payments"),
-    enabled: canView && tab === "payments",
+  const collectionsQ = useQuery({
+    queryKey: ["accounts", "collections"],
+    enabled: tab === "COLLECTION",
+    queryFn: () => apiFetch<{ collections: CashCollectionItem[] }>("/api/accounts/collections"),
   });
 
-  const refLedgerQuery = useQuery({
-    queryKey: ["accounts", "ref-ledger", refSearch],
-    queryFn: () => {
-      const sp = new URLSearchParams();
-      if (refSearch.trim()) sp.set("search", refSearch.trim());
-      return apiFetch<{
-        references: RefLedgerRow[];
-        totals: {
-          openingBalance: number;
-          totalBillings: number;
-          totalPayments: number;
-          currentDue: number;
-        };
-      }>(`/api/accounts/references/ledger?${sp.toString()}`);
-    },
-    enabled: canView && tab === "references",
-  });
-
-  const refHistoryQuery = useQuery({
-    queryKey: ["accounts", "ref-history", selectedRefHistoryId],
-    queryFn: () => apiFetch<RefHistoryResponse>(`/api/accounts/references/${selectedRefHistoryId}/history`),
-    enabled: canView && Boolean(selectedRefHistoryId),
-  });
-
-  const expensesQuery = useQuery({
+  const expensesQ = useQuery({
     queryKey: ["accounts", "expenses"],
+    enabled: tab === "EXPENSE",
     queryFn: () => apiFetch<{ expenses: ExpenseItem[] }>("/api/accounts/expenses"),
-    enabled: canView && tab === "expenses",
   });
 
-  const closingQuery = useQuery({
-    queryKey: ["accounts", "daily-closing", closingDate],
-    queryFn: async () => {
-      const data = await apiFetch<DailyClosingResponse>(
-        `/api/accounts/daily-closings/${closingDate}`
-      );
-      setClosingOpeningCash(String(data.liveMetrics.openingCash));
-      setClosingOtherMove(String(data.liveMetrics.otherCashMovement));
-      setClosingActualCash(String(data.liveMetrics.actualCashInHand));
-      setClosingNotes(data.closing?.notes ?? "");
-      return data;
-    },
-    enabled: canView && tab === "daily-closing",
+  const historyQ = useQuery({
+    queryKey: ["accounts", "ref-history", historyRefId],
+    enabled: Boolean(historyRefId),
+    queryFn: () =>
+      apiFetch<RefHistoryResponse>(`/api/accounts/references/${historyRefId}/history`),
   });
 
-  const invalidateAccounts = () => {
-    void qc.invalidateQueries({ queryKey: ["accounts"] });
-  };
+  // Sync default Asia/Dhaka date once loaded
+  useEffect(() => {
+    const today = optionsQ.data?.todayDhaka ?? overviewQ.data?.todayDhaka;
+    if (!today) return;
+    if (!selectedDate) setSelectedDate(today);
+    if (!entryDate) setEntryDate(today);
+    if (!colDate) setColDate(today);
+    if (!expDate) setExpDate(today);
+  }, [optionsQ.data?.todayDhaka, overviewQ.data?.todayDhaka, selectedDate, entryDate, colDate, expDate]);
 
-  // Mutations
-  const postDailyCountMut = useMutation({
-    mutationFn: () =>
-      apiFetch("/api/accounts/daily-counts", {
-        method: "POST",
-        body: JSON.stringify({
-          businessDate: dcDate,
-          medicalTypeId: dcMedicalTypeId,
-          totalPassengers: Number(dcTotalPassengers),
-          notes: dcNotes || null,
-          allocations: dcAllocations.map((a) => ({
-            referenceId: a.referenceId || null,
-            passengerCount: Number(a.passengerCount),
-            notes: a.notes || null,
-          })),
-        }),
-      }),
-    onSuccess: () => {
-      setFeedback({ tone: "success", message: "Daily count batch posted to financial ledger." });
-      setDcNotes("");
-      invalidateAccounts();
-    },
-    onError: (err: Error) => setFeedback({ tone: "danger", message: err.message }),
-  });
-
-  const postOtherChargeMut = useMutation({
-    mutationFn: () =>
-      apiFetch("/api/accounts/other-charges", {
-        method: "POST",
-        body: JSON.stringify({
-          businessDate: ocDate,
-          referenceId: ocRefId || null,
-          serviceLabel: ocServiceLabel,
-          quantity: Number(ocQty),
-          unitPrice: Number(ocUnitPrice),
-          description: ocDescription,
-          reasonNotes: ocReasonNotes || null,
-        }),
-      }),
-    onSuccess: () => {
-      setFeedback({ tone: "success", message: "Other / Self-Test charge recorded." });
-      setOcServiceLabel("");
-      setOcUnitPrice("");
-      setOcDescription("");
-      setOcReasonNotes("");
-      invalidateAccounts();
-    },
-    onError: (err: Error) => setFeedback({ tone: "danger", message: err.message }),
-  });
-
-  const postPaymentMut = useMutation({
-    mutationFn: () =>
-      apiFetch("/api/accounts/payments", {
-        method: "POST",
-        body: JSON.stringify({
-          paymentDate: payDate,
-          collectionSource: paySource,
-          referenceId: payRefId || null,
-          payerName: payPayerName,
-          amount: Number(payAmount),
-          description: payDesc || null,
-        }),
-      }),
-    onSuccess: () => {
-      setFeedback({ tone: "success", message: "Cash payment recorded in ledger." });
-      setPayPayerName("");
-      setPayAmount("");
-      setPayDesc("");
-      invalidateAccounts();
-    },
-    onError: (err: Error) => setFeedback({ tone: "danger", message: err.message }),
-  });
-
-  const postExpenseMut = useMutation({
-    mutationFn: () =>
-      apiFetch("/api/accounts/expenses", {
-        method: "POST",
-        body: JSON.stringify({
-          effectiveBusinessDate: expDate,
-          category: expCategory,
-          amount: Number(expAmount),
-          paymentStatus: expStatus,
-          description: expDesc,
-          notes: expNotes || null,
-        }),
-      }),
-    onSuccess: () => {
-      setFeedback({ tone: "success", message: "Expense recorded." });
-      setExpCategory("");
-      setExpAmount("");
-      setExpDesc("");
-      setExpNotes("");
-      invalidateAccounts();
-    },
-    onError: (err: Error) => setFeedback({ tone: "danger", message: err.message }),
-  });
-
-  const correctExpenseDateMut = useMutation({
-    mutationFn: () =>
-      apiFetch(`/api/accounts/expenses/${editDateExpense!.id}/effective-date`, {
-        method: "PATCH",
-        body: JSON.stringify({
-          effectiveBusinessDate: editExpenseNewDate,
-          reason: editExpenseReason,
-        }),
-      }),
-    onSuccess: () => {
-      setFeedback({ tone: "success", message: "Expense effective business date updated." });
-      setEditDateExpense(null);
-      setEditExpenseReason("");
-      invalidateAccounts();
-    },
-    onError: (err: Error) => setFeedback({ tone: "danger", message: err.message }),
-  });
-
-  const reverseEntryMut = useMutation({
-    mutationFn: () => {
-      const t = reversalTarget!;
-      const path =
-        t.kind === "charge"
-          ? `/api/accounts/charges/${t.id}/reverse`
-          : t.kind === "payment"
-            ? `/api/accounts/payments/${t.id}/reverse`
-            : `/api/accounts/expenses/${t.id}/reverse`;
-      return apiFetch(path, {
-        method: "POST",
-        body: JSON.stringify({ reason: reversalReason }),
-      });
-    },
-    onSuccess: () => {
-      setFeedback({ tone: "success", message: "Contra reversal entry posted and audited." });
-      setReversalTarget(null);
-      setReversalReason("");
-      invalidateAccounts();
-    },
-    onError: (err: Error) => setFeedback({ tone: "danger", message: err.message }),
-  });
-
-  const saveClosingMut = useMutation({
-    mutationFn: (targetStatus: "DRAFT" | "REVIEWED" | "CLOSED") =>
-      apiFetch(`/api/accounts/daily-closings/${closingDate}`, {
-        method: "POST",
-        body: JSON.stringify({
-          openingCash: Number(closingOpeningCash || 0),
-          otherCashMovement: Number(closingOtherMove || 0),
-          actualCashInHand: Number(closingActualCash || 0),
-          notes: closingNotes || null,
-          targetStatus,
-        }),
-      }),
-    onSuccess: (_data, targetStatus) => {
-      setFeedback({
-        tone: "success",
-        message: `Daily closing (${closingDate}) saved as ${targetStatus}.`,
-      });
-      invalidateAccounts();
-    },
-    onError: (err: Error) => setFeedback({ tone: "danger", message: err.message }),
-  });
-
-  const reopenClosingMut = useMutation({
-    mutationFn: () =>
-      apiFetch(`/api/accounts/daily-closings/${closingDate}/reopen`, {
-        method: "POST",
-        body: JSON.stringify({ reason: reopenReason }),
-      }),
-    onSuccess: () => {
-      setFeedback({ tone: "success", message: `Daily closing (${closingDate}) reopened.` });
-      setReopenModalOpen(false);
-      setReopenReason("");
-      invalidateAccounts();
-    },
-    onError: (err: Error) => setFeedback({ tone: "danger", message: err.message }),
-  });
-
-  if (!canView) {
-    return (
-      <Alert tone="danger">
-        Access denied. Accounts & Reconciliation is restricted to Management and Super Admin.
-      </Alert>
-    );
+  async function refreshAll() {
+    await qc.invalidateQueries({ queryKey: ["accounts"] });
   }
 
-  const references = refsQuery.data?.items ?? [];
-  const medicalTypes = medTypesQuery.data?.items ?? [];
-  const allocSum = dcAllocations.reduce((s, r) => s + (Number(r.passengerCount) || 0), 0);
+  const selectedMedType = useMemo(
+    () => (optionsQ.data?.medicalTypes ?? []).find((m) => m.id === entryTypeId),
+    [optionsQ.data?.medicalTypes, entryTypeId]
+  );
+  const previewEntryTotal = useMemo(() => {
+    const count = Number(entryCount);
+    if (!selectedMedType?.currentPrice || !Number.isFinite(count) || count <= 0) return null;
+    return selectedMedType.currentPrice * count;
+  }, [selectedMedType, entryCount]);
+
+  function flash(tone: "success" | "danger", text: string) {
+    setNotice({ tone, text });
+  }
+
+  // ---- Create Handlers ----
+  async function handleAddEntry(e: FormEvent) {
+    e.preventDefault();
+    setNotice(null);
+    const count = Number(entryCount);
+    if (!entryRefId || !entryTypeId) {
+      flash("danger", "Select Reference and Medical Type.");
+      return;
+    }
+    if (!Number.isInteger(count) || count <= 0) {
+      flash("danger", "Total Passengers must be a positive whole number.");
+      return;
+    }
+    setEntrySaving(true);
+    try {
+      await apiFetch("/api/accounts/entries", {
+        method: "POST",
+        body: JSON.stringify({
+          businessDate: entryDate || undefined,
+          referenceId: entryRefId,
+          medicalTypeId: entryTypeId,
+          passengerCount: count,
+        }),
+      });
+      setEntryCount("1");
+      await refreshAll();
+      flash("success", "Saved! Totals updated.");
+    } catch (err) {
+      flash("danger", err instanceof Error ? err.message : "Could not save entry");
+    } finally {
+      setEntrySaving(false);
+    }
+  }
+
+  async function handleAddCollection(e: FormEvent) {
+    e.preventDefault();
+    setNotice(null);
+    const amt = Number(colAmount);
+    if (!colRefId) {
+      flash("danger", "Select a Reference.");
+      return;
+    }
+    if (!Number.isFinite(amt) || amt <= 0) {
+      flash("danger", "Amount must be a positive number.");
+      return;
+    }
+    setColSaving(true);
+    try {
+      await apiFetch("/api/accounts/collections", {
+        method: "POST",
+        body: JSON.stringify({
+          paymentDate: colDate || undefined,
+          referenceId: colRefId,
+          amount: amt,
+        }),
+      });
+      setColAmount("");
+      await refreshAll();
+      flash("success", "Cash collection saved! Cash & due updated.");
+    } catch (err) {
+      flash("danger", err instanceof Error ? err.message : "Could not save cash collection");
+    } finally {
+      setColSaving(false);
+    }
+  }
+
+  async function handleAddExpense(e: FormEvent) {
+    e.preventDefault();
+    setNotice(null);
+    const amt = Number(expAmount);
+    if (!expDesc.trim()) {
+      flash("danger", "Enter a description.");
+      return;
+    }
+    if (!Number.isFinite(amt) || amt <= 0) {
+      flash("danger", "Amount must be a positive number.");
+      return;
+    }
+    setExpSaving(true);
+    try {
+      await apiFetch("/api/accounts/expenses", {
+        method: "POST",
+        body: JSON.stringify({
+          expenseDate: expDate || undefined,
+          description: expDesc.trim(),
+          amount: amt,
+        }),
+      });
+      setExpDesc("");
+      setExpAmount("");
+      await refreshAll();
+      flash("success", "Expense saved! Cash updated.");
+    } catch (err) {
+      flash("danger", err instanceof Error ? err.message : "Could not save expense");
+    } finally {
+      setExpSaving(false);
+    }
+  }
+
+  // ---- Delete Handlers ----
+  async function handleDeleteEntry(id: string) {
+    if (!window.confirm("Delete this entry? Accounts will recalculate automatically.")) return;
+    try {
+      await apiFetch(`/api/accounts/entries/${id}`, { method: "DELETE" });
+      await refreshAll();
+      flash("success", "Entry deleted and totals recalculated.");
+    } catch (err) {
+      flash("danger", err instanceof Error ? err.message : "Delete failed");
+    }
+  }
+
+  async function handleDeleteCol(id: string) {
+    if (!window.confirm("Delete this cash collection? Cash & due will recalculate.")) return;
+    try {
+      await apiFetch(`/api/accounts/collections/${id}`, { method: "DELETE" });
+      await refreshAll();
+      flash("success", "Cash collection deleted and totals recalculated.");
+    } catch (err) {
+      flash("danger", err instanceof Error ? err.message : "Delete failed");
+    }
+  }
+
+  async function handleDeleteExp(id: string) {
+    if (!window.confirm("Delete this expense? Cash will recalculate automatically.")) return;
+    try {
+      await apiFetch(`/api/accounts/expenses/${id}`, { method: "DELETE" });
+      await refreshAll();
+      flash("success", "Expense deleted and totals recalculated.");
+    } catch (err) {
+      flash("danger", err instanceof Error ? err.message : "Delete failed");
+    }
+  }
+
+  // ---- Update Handlers ----
+  async function handleSaveEntryEdit(e: FormEvent) {
+    e.preventDefault();
+    if (!editingEntry) return;
+    const count = Number(editingEntry.passengerCount);
+    if (!Number.isInteger(count) || count <= 0) {
+      flash("danger", "Passenger count must be a positive whole number.");
+      return;
+    }
+    try {
+      await apiFetch(`/api/accounts/entries/${editingEntry.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          businessDate: editingEntry.businessDate,
+          referenceId: editingEntry.referenceId,
+          medicalTypeId: editingEntry.medicalTypeId,
+          passengerCount: count,
+        }),
+      });
+      setEditingEntry(null);
+      await refreshAll();
+      flash("success", "Entry updated and totals recalculated.");
+    } catch (err) {
+      flash("danger", err instanceof Error ? err.message : "Update failed");
+    }
+  }
+
+  async function handleSaveColEdit(e: FormEvent) {
+    e.preventDefault();
+    if (!editingCol) return;
+    const amt = Number(editingCol.amount);
+    if (!Number.isFinite(amt) || amt <= 0) {
+      flash("danger", "Amount must be a positive number.");
+      return;
+    }
+    try {
+      await apiFetch(`/api/accounts/collections/${editingCol.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          paymentDate: editingCol.paymentDate,
+          referenceId: editingCol.referenceId,
+          amount: amt,
+        }),
+      });
+      setEditingCol(null);
+      await refreshAll();
+      flash("success", "Cash collection updated and totals recalculated.");
+    } catch (err) {
+      flash("danger", err instanceof Error ? err.message : "Update failed");
+    }
+  }
+
+  async function handleSaveExpEdit(e: FormEvent) {
+    e.preventDefault();
+    if (!editingExp) return;
+    const amt = Number(editingExp.amount);
+    if (!editingExp.description.trim() || !Number.isFinite(amt) || amt <= 0) {
+      flash("danger", "Enter a description and positive amount.");
+      return;
+    }
+    try {
+      await apiFetch(`/api/accounts/expenses/${editingExp.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          expenseDate: editingExp.expenseDate,
+          description: editingExp.description.trim(),
+          amount: amt,
+        }),
+      });
+      setEditingExp(null);
+      await refreshAll();
+      flash("success", "Expense updated and cash recalculated.");
+    } catch (err) {
+      flash("danger", err instanceof Error ? err.message : "Update failed");
+    }
+  }
+
+  const ov = overviewQ.data;
+  const refs = optionsQ.data?.references ?? [];
+  const medTypes = optionsQ.data?.medicalTypes ?? [];
+
+  const tabs: Array<{ id: AccountsTab; label: string; icon: typeof LayoutDashboard }> = [
+    { id: "OVERVIEW", label: "Overview", icon: LayoutDashboard },
+    { id: "ADD", label: "Add Accounts", icon: PlusCircle },
+    { id: "COLLECTION", label: "Cash Collection", icon: Banknote },
+    { id: "EXPENSE", label: "Expenses", icon: Receipt },
+  ];
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold text-ink">Accounts & Reconciliation</h1>
-          <p className="text-xs text-muted">
-            Independent financial ledger · Billings, cash collections, expenses, and daily cash
-            closing (no hard deletes).
-          </p>
+        <h1 className="text-xl font-bold text-ink">Accounts</h1>
+        <div className="text-xs font-medium text-muted">
+          Dhaka Date: <strong className="text-ink">{ov?.todayDhaka ?? "..."}</strong>
         </div>
       </div>
 
-      {feedback && (
-        <Alert tone={feedback.tone}>
-          <div className="flex items-center justify-between gap-4">
-            <span>{feedback.message}</span>
+      {/* 4 Sub-Menu Tabs */}
+      <div className="flex flex-wrap gap-2 border-b border-subtle pb-3">
+        {tabs.map((t) => {
+          const Icon = t.icon;
+          const active = tab === t.id;
+          return (
             <button
+              key={t.id}
               type="button"
-              className="text-xs underline"
-              onClick={() => setFeedback(null)}
+              onClick={() => {
+                setTab(t.id);
+                setNotice(null);
+              }}
+              className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition ${
+                active
+                  ? "bg-accent text-accent-fg shadow-sm"
+                  : "border border-subtle bg-surface text-ink hover:border-accent/50 hover:bg-surface-alt"
+              }`}
             >
-              Dismiss
+              <Icon className="h-4 w-4" />
+              {t.label}
             </button>
-          </div>
-        </Alert>
-      )}
-
-      {/* Navigation Tabs */}
-      <div className="flex flex-wrap gap-2 border-b border-subtle pb-2">
-        {(
-          [
-            ["overview", "Overview"],
-            ["daily-counts", "Daily Counts & Self-Test"],
-            ["payments", "Cash Collection"],
-            ["references", "Reference Ledger"],
-            ["expenses", "Expenses"],
-            ["daily-closing", "Daily Closing"],
-          ] as Array<[AccountsTab, string]>
-        ).map(([id, label]) => (
-          <Button
-            key={id}
-            size="sm"
-            variant={tab === id ? "primary" : "secondary"}
-            onClick={() => setTab(id)}
-          >
-            {label}
-          </Button>
-        ))}
+          );
+        })}
       </div>
 
-      {/* TAB 1: OVERVIEW */}
-      {tab === "overview" && (
+      {notice && <Alert tone={notice.tone}>{notice.text}</Alert>}
+
+      {/* ===================== 1. OVERVIEW ===================== */}
+      {tab === "OVERVIEW" && (
         <div className="space-y-4">
-          <Card title="Financial Overview Filter">
-            <div className="flex flex-wrap items-end gap-3">
-              <Select
-                label="Range"
-                value={overviewRange}
-                onChange={(e) => setOverviewRange(e.target.value as typeof overviewRange)}
-              >
-                <option value="daily">Daily</option>
-                <option value="monthly">Monthly</option>
-                <option value="6m">Last 6 Months</option>
-                <option value="all">All Time</option>
-                <option value="custom">Custom Dates</option>
-              </Select>
-              {overviewRange === "daily" && (
-                <Input
-                  label="Date"
-                  type="date"
-                  value={overviewDate}
-                  onChange={(e) => setOverviewDate(e.target.value)}
-                />
-              )}
-              {overviewRange === "monthly" && (
-                <Input
-                  label="Month"
-                  type="month"
-                  value={overviewMonth}
-                  onChange={(e) => setOverviewMonth(e.target.value)}
-                />
-              )}
-              {overviewRange === "custom" && (
-                <>
-                  <Input
-                    label="From"
-                    type="date"
-                    value={overviewFrom}
-                    onChange={(e) => setOverviewFrom(e.target.value)}
-                  />
-                  <Input
-                    label="To"
-                    type="date"
-                    value={overviewTo}
-                    onChange={(e) => setOverviewTo(e.target.value)}
-                  />
-                </>
-              )}
-            </div>
-          </Card>
-
-          {overviewQuery.data && (
-            <>
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
-                <Card>
-                  <div className="text-xs text-muted">Medical Billings (Earned)</div>
-                  <div className="mt-1 text-xl font-bold text-ink">
-                    {fmtMoney(overviewQuery.data.totals.billings)}
-                  </div>
-                </Card>
-                <Card>
-                  <div className="text-xs text-muted">Cash Received (Actual)</div>
-                  <div className="mt-1 text-xl font-bold text-success">
-                    {fmtMoney(overviewQuery.data.totals.cashReceived)}
-                  </div>
-                  <div className="mt-1 text-[11px] text-muted">
-                    Reception: {fmtMoney(overviewQuery.data.totals.cashFromReception)} · Ref:{" "}
-                    {fmtMoney(overviewQuery.data.totals.cashFromReferences)}
-                  </div>
-                </Card>
-                <Card>
-                  <div className="text-xs text-muted">Paid Expenses</div>
-                  <div className="mt-1 text-xl font-bold text-danger">
-                    {fmtMoney(overviewQuery.data.totals.expensesPaid)}
-                  </div>
-                  <div className="mt-1 text-[11px] text-muted">
-                    Unpaid: {fmtMoney(overviewQuery.data.totals.expensesUnpaid)}
-                  </div>
-                </Card>
-                <Card>
-                  <div className="text-xs text-muted">Net Cash Flow</div>
-                  <div className="mt-1 text-xl font-bold text-ink">
-                    {fmtMoney(overviewQuery.data.totals.netCashFlow)}
-                  </div>
-                </Card>
-                <Card>
-                  <div className="text-xs text-muted">Total Reference Due (Live)</div>
-                  <div className="mt-1 text-xl font-bold text-warning">
-                    {fmtMoney(overviewQuery.data.totals.totalReferenceOutstanding)}
-                  </div>
-                </Card>
+          <Card>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="text-sm font-semibold text-ink">
+                Showing figures for Date / Month / Year:
               </div>
-
-              <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-                <Card title="Medical Type Summary">
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left text-xs">
-                      <thead className="border-b border-subtle text-muted">
-                        <tr>
-                          <th className="py-2">Service / Medical Type</th>
-                          <th className="py-2 text-right">Passengers</th>
-                          <th className="py-2 text-right">Billings</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {overviewQuery.data.medicalTypeSummary.map((row) => (
-                          <tr key={row.label} className="border-b border-subtle/50">
-                            <td className="py-2 font-medium text-ink">{row.label}</td>
-                            <td className="py-2 text-right">{row.passengerCount}</td>
-                            <td className="py-2 text-right font-medium">{fmtMoney(row.amount)}</td>
-                          </tr>
-                        ))}
-                        {overviewQuery.data.medicalTypeSummary.length === 0 && (
-                          <tr>
-                            <td colSpan={3} className="py-4 text-center text-muted">
-                              No billings in selected period.
-                            </td>
-                          </tr>
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
-                </Card>
-
-                <Card title="Expense Category Summary">
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left text-xs">
-                      <thead className="border-b border-subtle text-muted">
-                        <tr>
-                          <th className="py-2">Category</th>
-                          <th className="py-2 text-right">Paid</th>
-                          <th className="py-2 text-right">Unpaid</th>
-                          <th className="py-2 text-right">Total</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {overviewQuery.data.expenseCategorySummary.map((row) => (
-                          <tr key={row.category} className="border-b border-subtle/50">
-                            <td className="py-2 font-medium text-ink">{row.category}</td>
-                            <td className="py-2 text-right">{fmtMoney(row.paidAmount)}</td>
-                            <td className="py-2 text-right">{fmtMoney(row.unpaidAmount)}</td>
-                            <td className="py-2 text-right font-medium">
-                              {fmtMoney(row.totalAmount)}
-                            </td>
-                          </tr>
-                        ))}
-                        {overviewQuery.data.expenseCategorySummary.length === 0 && (
-                          <tr>
-                            <td colSpan={4} className="py-4 text-center text-muted">
-                              No expenses in selected period.
-                            </td>
-                          </tr>
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
-                </Card>
-              </div>
-            </>
-          )}
-        </div>
-      )}
-
-      {/* TAB 2: DAILY COUNTS & SELF-TEST */}
-      {tab === "daily-counts" && (
-        <div className="space-y-4">
-          {canManage && (
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-              <Card title="Evening Manual Daily Medical Count">
-                <form
-                  className="space-y-3"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    postDailyCountMut.mutate();
-                  }}
-                >
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                    <Input
-                      label="Business Date"
-                      type="date"
-                      value={dcDate}
-                      onChange={(e) => setDcDate(e.target.value)}
-                      required
-                    />
-                    <Select
-                      label="Medical Type"
-                      value={dcMedicalTypeId}
-                      onChange={(e) => setDcMedicalTypeId(e.target.value)}
-                      required
-                    >
-                      <option value="">Select type...</option>
-                      {medicalTypes
-                        .filter((m) => m.isActive)
-                        .map((m) => (
-                          <option key={m.id} value={m.id}>
-                            {m.name} ({m.code})
-                          </option>
-                        ))}
-                    </Select>
-                    <Input
-                      label="Total Passengers"
-                      type="number"
-                      min={1}
-                      value={dcTotalPassengers}
-                      onChange={(e) => setDcTotalPassengers(e.target.value)}
-                      required
-                    />
-                  </div>
-
-                  <div className="space-y-2 rounded-md border border-subtle p-3">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-semibold text-ink">
-                        Reference Distribution (Allocated: {allocSum} / {dcTotalPassengers || 0})
-                      </span>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="secondary"
-                        onClick={() =>
-                          setDcAllocations((prev) => [
-                            ...prev,
-                            { referenceId: "", passengerCount: "1", notes: "" },
-                          ])
-                        }
-                      >
-                        <Plus className="h-3.5 w-3.5" /> Add Line
-                      </Button>
-                    </div>
-                    {dcAllocations.map((row, idx) => (
-                      <div key={idx} className="grid grid-cols-12 items-end gap-2">
-                        <div className="col-span-6">
-                          <Select
-                            label={idx === 0 ? "Reference / Walk-In" : undefined}
-                            value={row.referenceId}
-                            onChange={(e) =>
-                              setDcAllocations((prev) =>
-                                prev.map((it, i) =>
-                                  i === idx ? { ...it, referenceId: e.target.value } : it
-                                )
-                              )
-                            }
-                          >
-                            <option value="">Walk-In / Unassigned</option>
-                            {references.map((r) => (
-                              <option key={r.id} value={r.id}>
-                                {r.name}
-                              </option>
-                            ))}
-                          </Select>
-                        </div>
-                        <div className="col-span-3">
-                          <Input
-                            label={idx === 0 ? "Count" : undefined}
-                            type="number"
-                            min={1}
-                            value={row.passengerCount}
-                            onChange={(e) =>
-                              setDcAllocations((prev) =>
-                                prev.map((it, i) =>
-                                  i === idx ? { ...it, passengerCount: e.target.value } : it
-                                )
-                              )
-                            }
-                            required
-                          />
-                        </div>
-                        <div className="col-span-3 flex justify-end">
-                          {dcAllocations.length > 1 && (
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="ghost"
-                              onClick={() =>
-                                setDcAllocations((prev) => prev.filter((_, i) => i !== idx))
-                              }
-                            >
-                              <Trash2 className="h-3.5 w-3.5 text-danger" />
-                            </Button>
-                          )}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-
-                  <Input
-                    label="Notes (Optional)"
-                    value={dcNotes}
-                    onChange={(e) => setDcNotes(e.target.value)}
-                  />
-                  <Button
-                    type="submit"
-                    disabled={
-                      postDailyCountMut.isPending ||
-                      !dcMedicalTypeId ||
-                      allocSum !== Number(dcTotalPassengers)
-                    }
-                  >
-                    Post Daily Count Batch
-                  </Button>
-                </form>
-              </Card>
-
-              <Card title="Other / Self-Test Variable Charge">
-                <form
-                  className="space-y-3"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    postOtherChargeMut.mutate();
-                  }}
-                >
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <Input
-                      label="Business Date"
-                      type="date"
-                      value={ocDate}
-                      onChange={(e) => setOcDate(e.target.value)}
-                      required
-                    />
-                    <Select
-                      label="Reference (Optional)"
-                      value={ocRefId}
-                      onChange={(e) => setOcRefId(e.target.value)}
-                    >
-                      <option value="">General / Walk-In</option>
-                      {references.map((r) => (
-                        <option key={r.id} value={r.id}>
-                          {r.name}
-                        </option>
-                      ))}
-                    </Select>
-                  </div>
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                    <Input
-                      label="Service Type / Label"
-                      value={ocServiceLabel}
-                      onChange={(e) => setOcServiceLabel(e.target.value)}
-                      placeholder="e.g. Self-Test ECG"
-                      required
-                    />
-                    <Input
-                      label="Quantity"
-                      type="number"
-                      min={1}
-                      value={ocQty}
-                      onChange={(e) => setOcQty(e.target.value)}
-                      required
-                    />
-                    <Input
-                      label="Unit Price"
-                      type="number"
-                      step="0.01"
-                      min="0.01"
-                      value={ocUnitPrice}
-                      onChange={(e) => setOcUnitPrice(e.target.value)}
-                      required
-                    />
-                  </div>
-                  <Input
-                    label="Description"
-                    value={ocDescription}
-                    onChange={(e) => setOcDescription(e.target.value)}
-                    required
-                  />
-                  <Input
-                    label="Reason / Notes (Optional)"
-                    value={ocReasonNotes}
-                    onChange={(e) => setOcReasonNotes(e.target.value)}
-                  />
-                  <Button type="submit" disabled={postOtherChargeMut.isPending}>
-                    Record Variable Charge
-                  </Button>
-                </form>
-              </Card>
-            </div>
-          )}
-
-          <Card
-            title="Financial Charges Ledger"
-            actions={
               <div className="flex items-center gap-2">
                 <input
                   type="date"
-                  value={chargesFrom}
-                  onChange={(e) => setChargesFrom(e.target.value)}
-                  className="rounded border border-subtle bg-surface px-2 py-1 text-xs"
+                  value={selectedDate}
+                  onChange={(e) => setSelectedDate(e.target.value)}
+                  className="rounded-lg border border-subtle bg-surface px-3 py-1.5 text-sm text-ink outline-none focus:border-accent"
                 />
-                <span className="text-xs text-muted">to</span>
-                <input
-                  type="date"
-                  value={chargesTo}
-                  onChange={(e) => setChargesTo(e.target.value)}
-                  className="rounded border border-subtle bg-surface px-2 py-1 text-xs"
-                />
-              </div>
-            }
-          >
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="border-b border-subtle text-muted">
-                  <tr>
-                    <th className="py-2">Charge No</th>
-                    <th className="py-2">Date</th>
-                    <th className="py-2">Source</th>
-                    <th className="py-2">Reference</th>
-                    <th className="py-2">Service</th>
-                    <th className="py-2 text-right">Qty</th>
-                    <th className="py-2 text-right">Unit Price</th>
-                    <th className="py-2 text-right">Total</th>
-                    <th className="py-2">Status</th>
-                    <th className="py-2 text-right">Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(chargesQuery.data?.charges ?? []).map((ch) => (
-                    <tr key={ch.id} className="border-b border-subtle/50">
-                      <td className="py-2 font-mono">{ch.chargeNo}</td>
-                      <td className="py-2">{ch.businessDate}</td>
-                      <td className="py-2">
-                        <Badge tone={ch.isReversal ? "danger" : "neutral"}>{ch.chargeSource}</Badge>
-                      </td>
-                      <td className="py-2">{ch.referenceName ?? "Walk-In"}</td>
-                      <td className="py-2 font-medium text-ink">{ch.serviceLabel}</td>
-                      <td className="py-2 text-right">{ch.quantity}</td>
-                      <td className="py-2 text-right">{fmtMoney(ch.unitPrice)}</td>
-                      <td className="py-2 text-right font-semibold">{fmtMoney(ch.lineTotal)}</td>
-                      <td className="py-2">
-                        {ch.isReversal ? (
-                          <Badge tone="danger">Reverses {ch.reversesChargeNo}</Badge>
-                        ) : ch.reversedByChargeNo ? (
-                          <Badge tone="warning">Reversed ({ch.reversedByChargeNo})</Badge>
-                        ) : (
-                          <Badge tone="success">Active</Badge>
-                        )}
-                      </td>
-                      <td className="py-2 text-right">
-                        {canReverse && !ch.isReversal && !ch.reversedByChargeNo && (
-                          <Button
-                            size="sm"
-                            variant="danger"
-                            onClick={() => {
-                              setReversalTarget({
-                                kind: "charge",
-                                id: ch.id,
-                                label: `${ch.chargeNo} (${fmtMoney(ch.lineTotal)})`,
-                              });
-                              setReversalReason("");
-                            }}
-                          >
-                            <RotateCcw className="h-3 w-3" /> Reverse
-                          </Button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </Card>
-        </div>
-      )}
-
-      {/* TAB 3: CASH COLLECTION */}
-      {tab === "payments" && (
-        <div className="space-y-4">
-          {canManage && (
-            <Card title="Record Cash Payment">
-              <form
-                className="grid grid-cols-1 gap-3 md:grid-cols-3"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  postPaymentMut.mutate();
-                }}
-              >
-                <Input
-                  label="Payment Date"
-                  type="date"
-                  value={payDate}
-                  onChange={(e) => setPayDate(e.target.value)}
-                  required
-                />
-                <Select
-                  label="Collection Source"
-                  value={paySource}
-                  onChange={(e) =>
-                    setPaySource(e.target.value as (typeof COLLECTION_SOURCES)[number])
-                  }
-                >
-                  <option value="RECEPTION">Reception Cash</option>
-                  <option value="DIRECT_REFERENCE">Direct Reference Payment</option>
-                </Select>
-                <Select
-                  label={
-                    paySource === "DIRECT_REFERENCE"
-                      ? "Reference (Required)"
-                      : "Reference (Optional)"
-                  }
-                  value={payRefId}
-                  onChange={(e) => {
-                    const id = e.target.value;
-                    setPayRefId(id);
-                    const found = references.find((r) => r.id === id);
-                    if (found && !payPayerName) setPayPayerName(found.name);
-                  }}
-                  required={paySource === "DIRECT_REFERENCE"}
-                >
-                  <option value="">Walk-In / Unassigned</option>
-                  {references.map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {r.name}
-                    </option>
-                  ))}
-                </Select>
-                <Input
-                  label="Payer Name"
-                  value={payPayerName}
-                  onChange={(e) => setPayPayerName(e.target.value)}
-                  required
-                />
-                <Input
-                  label="Cash Amount"
-                  type="number"
-                  step="0.01"
-                  min="0.01"
-                  value={payAmount}
-                  onChange={(e) => setPayAmount(e.target.value)}
-                  required
-                />
-                <Input
-                  label="Description / Notes"
-                  value={payDesc}
-                  onChange={(e) => setPayDesc(e.target.value)}
-                />
-                <div className="md:col-span-3">
-                  <Button type="submit" disabled={postPaymentMut.isPending}>
-                    Record Cash Payment
+                {ov && selectedDate !== ov.todayDhaka && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => setSelectedDate(ov.todayDhaka)}
+                  >
+                    Today
                   </Button>
-                </div>
-              </form>
-            </Card>
-          )}
-
-          <Card title="Cash Collection Ledger">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="border-b border-subtle text-muted">
-                  <tr>
-                    <th className="py-2">Payment No</th>
-                    <th className="py-2">Date</th>
-                    <th className="py-2">Source</th>
-                    <th className="py-2">Reference</th>
-                    <th className="py-2">Payer</th>
-                    <th className="py-2 text-right">Amount</th>
-                    <th className="py-2">Status</th>
-                    <th className="py-2 text-right">Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(paymentsQuery.data?.payments ?? []).map((p) => (
-                    <tr key={p.id} className="border-b border-subtle/50">
-                      <td className="py-2 font-mono">{p.paymentNo}</td>
-                      <td className="py-2">{p.paymentDate}</td>
-                      <td className="py-2">
-                        <Badge>{p.collectionSource}</Badge>
-                      </td>
-                      <td className="py-2">{p.referenceName ?? "Walk-In"}</td>
-                      <td className="py-2 font-medium text-ink">{p.payerName}</td>
-                      <td className="py-2 text-right font-semibold">{fmtMoney(p.amount)}</td>
-                      <td className="py-2">
-                        {p.isReversal ? (
-                          <Badge tone="danger">Reverses {p.reversesPaymentNo}</Badge>
-                        ) : p.reversedByPaymentNo ? (
-                          <Badge tone="warning">Reversed ({p.reversedByPaymentNo})</Badge>
-                        ) : (
-                          <Badge tone="success">Active</Badge>
-                        )}
-                      </td>
-                      <td className="py-2 text-right">
-                        {canReverse && !p.isReversal && !p.reversedByPaymentNo && (
-                          <Button
-                            size="sm"
-                            variant="danger"
-                            onClick={() => {
-                              setReversalTarget({
-                                kind: "payment",
-                                id: p.id,
-                                label: `${p.paymentNo} (${fmtMoney(p.amount)})`,
-                              });
-                              setReversalReason("");
-                            }}
-                          >
-                            <RotateCcw className="h-3 w-3" /> Reverse
-                          </Button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                )}
+              </div>
             </div>
           </Card>
-        </div>
-      )}
 
-      {/* TAB 4: REFERENCE LEDGER */}
-      {tab === "references" && (
-        <div className="space-y-4">
-          <Card
-            title="Reference Receivable Ledger"
-            actions={
-              <input
-                type="text"
-                placeholder="Search reference..."
-                value={refSearch}
-                onChange={(e) => setRefSearch(e.target.value)}
-                className="rounded border border-subtle bg-surface px-3 py-1.5 text-xs"
-              />
-            }
-          >
-            {refLedgerQuery.data && (
-              <div className="mb-4 grid grid-cols-2 gap-3 rounded-md bg-surface-alt p-3 text-xs sm:grid-cols-4">
+          {/* Highlight Totals: Cash in Hand & Total Reference Due */}
+          <div className="grid gap-4 md:grid-cols-2">
+            <Card className="border-emerald-200 bg-emerald-50/70">
+              <div className="flex items-center justify-between">
                 <div>
-                  <span className="text-muted">Opening Balances:</span>{" "}
-                  <strong>{fmtMoney(refLedgerQuery.data.totals.openingBalance)}</strong>
+                  <div className="text-xs font-semibold uppercase tracking-wide text-emerald-700">
+                    Total Cash in Hand
+                  </div>
+                  <div className="mt-1 text-3xl font-bold text-emerald-900">
+                    {fmtMoney(ov?.totalCashInHand ?? 0)}
+                  </div>
+                  <div className="mt-1 text-xs text-emerald-700">
+                    All Cash Received minus All Expenses (Cash Only)
+                  </div>
                 </div>
-                <div>
-                  <span className="text-muted">Total Billings:</span>{" "}
-                  <strong>{fmtMoney(refLedgerQuery.data.totals.totalBillings)}</strong>
-                </div>
-                <div>
-                  <span className="text-muted">Total Payments:</span>{" "}
-                  <strong className="text-success">
-                    {fmtMoney(refLedgerQuery.data.totals.totalPayments)}
-                  </strong>
-                </div>
-                <div>
-                  <span className="text-muted">Current Outstanding Due:</span>{" "}
-                  <strong className="text-warning">
-                    {fmtMoney(refLedgerQuery.data.totals.currentDue)}
-                  </strong>
+                <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-emerald-600 text-white">
+                  <Wallet className="h-6 w-6" />
                 </div>
               </div>
-            )}
+            </Card>
 
+            <Card className="border-amber-200 bg-amber-50/70">
+              <div className="flex items-center justify-between">
+                <div>
+                  <div className="text-xs font-semibold uppercase tracking-wide text-amber-800">
+                    Total Reference Due
+                  </div>
+                  <div className="mt-1 text-3xl font-bold text-amber-950">
+                    {fmtMoney(ov?.totalReferenceDue ?? 0)}
+                  </div>
+                  <div className="mt-1 text-xs text-amber-800">
+                    Total pending balance from all References
+                  </div>
+                </div>
+                <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-amber-500 text-white">
+                  <Banknote className="h-6 w-6" />
+                </div>
+              </div>
+            </Card>
+          </div>
+
+          {/* Daily / Monthly / Yearly Cards */}
+          <div className="grid gap-4 lg:grid-cols-3">
+            {[
+              { title: `Daily (${ov?.selectedDate ?? "..."})`, data: ov?.daily },
+              {
+                title: `This Month (${(ov?.selectedDate ?? "").slice(0, 7) || "..."})`,
+                data: ov?.monthly,
+              },
+              {
+                title: `This Year (${(ov?.selectedDate ?? "").slice(0, 4) || "..."})`,
+                data: ov?.yearly,
+              },
+            ].map((period) => (
+              <Card key={period.title} className="space-y-3">
+                <div className="text-sm font-bold text-ink">{period.title}</div>
+                <div className="grid grid-cols-3 gap-2 text-center">
+                  <div className="rounded-lg bg-surface-alt p-2">
+                    <div className="text-[11px] font-medium text-muted">Collection</div>
+                    <div className="mt-0.5 text-sm font-bold text-emerald-700">
+                      {fmtMoney(period.data?.totalCollection ?? 0)}
+                    </div>
+                  </div>
+                  <div className="rounded-lg bg-surface-alt p-2">
+                    <div className="text-[11px] font-medium text-muted">Expense</div>
+                    <div className="mt-0.5 text-sm font-bold text-rose-700">
+                      {fmtMoney(period.data?.totalExpense ?? 0)}
+                    </div>
+                  </div>
+                  <div className="rounded-lg bg-surface-alt p-2">
+                    <div className="text-[11px] font-medium text-muted">Passengers</div>
+                    <div className="mt-0.5 text-sm font-bold text-accent">
+                      {period.data?.totalPassengers ?? 0}
+                    </div>
+                  </div>
+                </div>
+                <div className="space-y-1 border-t border-subtle pt-2 text-xs">
+                  {(period.data?.passengersByType ?? []).length === 0 ? (
+                    <div className="text-muted">No passenger entries.</div>
+                  ) : (
+                    (period.data?.passengersByType ?? []).map((t) => (
+                      <div key={t.medicalTypeId} className="flex items-center justify-between">
+                        <span className="text-muted">{t.medicalTypeName}</span>
+                        <span className="font-semibold text-ink">{t.passengers} pax</span>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </Card>
+            ))}
+          </div>
+
+          {/* Reference Due List */}
+          <Card className="overflow-hidden p-0">
+            <div className="border-b border-subtle bg-surface-alt px-4 py-3 text-sm font-bold text-ink">
+              Reference Due List
+            </div>
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="border-b border-subtle text-muted">
+              <table className="w-full border-collapse text-left text-sm">
+                <thead className="border-b border-subtle text-xs font-semibold uppercase tracking-wide text-muted">
                   <tr>
-                    <th className="py-2">Reference</th>
-                    <th className="py-2">Office</th>
-                    <th className="py-2 text-right">Opening</th>
-                    <th className="py-2 text-right">Total Billings</th>
-                    <th className="py-2 text-right">Total Payments</th>
-                    <th className="py-2 text-right">Current Due</th>
-                    <th className="py-2 text-right">Action</th>
+                    <th className="px-4 py-3">Reference</th>
+                    <th className="px-4 py-3 text-right">Total Bill</th>
+                    <th className="px-4 py-3 text-right">Total Paid</th>
+                    <th className="px-4 py-3 text-right">Due</th>
+                    <th className="px-4 py-3 text-right">History</th>
                   </tr>
                 </thead>
-                <tbody>
-                  {(refLedgerQuery.data?.references ?? []).map((r) => (
-                    <tr key={r.referenceId} className="border-b border-subtle/50">
-                      <td className="py-2 font-medium text-ink">{r.name}</td>
-                      <td className="py-2 text-muted">{r.officeName ?? "-"}</td>
-                      <td className="py-2 text-right">{fmtMoney(r.openingBalance)}</td>
-                      <td className="py-2 text-right">{fmtMoney(r.totalBillings)}</td>
-                      <td className="py-2 text-right text-success">{fmtMoney(r.totalPayments)}</td>
-                      <td className="py-2 text-right font-bold text-warning">
-                        {fmtMoney(r.currentDue)}
+                <tbody className="divide-y divide-subtle">
+                  {(ov?.references ?? []).length === 0 && (
+                    <tr>
+                      <td colSpan={5} className="px-4 py-6 text-center text-muted">
+                        No references added yet (add in Admin Control).
                       </td>
-                      <td className="py-2 text-right">
+                    </tr>
+                  )}
+                  {(ov?.references ?? []).map((r) => (
+                    <tr key={r.referenceId} className="hover:bg-surface-alt/50">
+                      <td className="px-4 py-3 font-medium text-ink">{r.name}</td>
+                      <td className="px-4 py-3 text-right text-muted">{fmtMoney(r.totalBill)}</td>
+                      <td className="px-4 py-3 text-right text-emerald-700">
+                        {fmtMoney(r.totalPaid)}
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <Badge tone={r.due > 0 ? "warning" : "success"}>
+                          {fmtMoney(r.due)}
+                        </Badge>
+                      </td>
+                      <td className="px-4 py-3 text-right">
                         <Button
+                          type="button"
                           size="sm"
                           variant="secondary"
-                          onClick={() => setSelectedRefHistoryId(r.referenceId)}
+                          onClick={() => setHistoryRefId(r.referenceId)}
                         >
-                          <Eye className="h-3.5 w-3.5" /> History
+                          <History className="h-3.5 w-3.5" />
+                          History
                         </Button>
                       </td>
                     </tr>
@@ -1309,141 +650,343 @@ export function AccountsPage() {
         </div>
       )}
 
-      {/* TAB 5: EXPENSES */}
-      {tab === "expenses" && (
+      {/* ===================== 2. ADD ACCOUNTS ===================== */}
+      {tab === "ADD" && (
         <div className="space-y-4">
           {canManage && (
-            <Card title="Record Expense">
+            <Card>
+              <form onSubmit={handleAddEntry} className="grid gap-3 md:grid-cols-5 md:items-end">
+                <Input
+                  label="Date"
+                  type="date"
+                  value={entryDate}
+                  onChange={(e) => setEntryDate(e.target.value)}
+                  required
+                />
+                <Select
+                  label="Reference"
+                  value={entryRefId}
+                  onChange={(e) => setEntryRefId(e.target.value)}
+                  required
+                >
+                  <option value="">-- Select --</option>
+                  {refs.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.name}
+                    </option>
+                  ))}
+                </Select>
+                <Select
+                  label="Medical Type"
+                  value={entryTypeId}
+                  onChange={(e) => setEntryTypeId(e.target.value)}
+                  required
+                >
+                  <option value="">-- Select --</option>
+                  {medTypes.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name} ({m.currentPrice !== null ? fmtMoney(m.currentPrice) : "No price"})
+                    </option>
+                  ))}
+                </Select>
+                <Input
+                  label="Total Passengers"
+                  type="number"
+                  min="1"
+                  step="1"
+                  value={entryCount}
+                  onChange={(e) => setEntryCount(e.target.value)}
+                  required
+                />
+                <Button type="submit" disabled={entrySaving}>
+                  {entrySaving
+                    ? "Saving..."
+                    : previewEntryTotal !== null
+                      ? `Save (${fmtMoney(previewEntryTotal)})`
+                      : "Save"}
+                </Button>
+              </form>
+            </Card>
+          )}
+
+          <Card className="overflow-hidden p-0">
+            <div className="border-b border-subtle bg-surface-alt px-4 py-3 text-sm font-bold text-ink">
+              Account Entries History
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse text-left text-sm">
+                <thead className="border-b border-subtle text-xs font-semibold uppercase tracking-wide text-muted">
+                  <tr>
+                    <th className="px-4 py-3">Date</th>
+                    <th className="px-4 py-3">Reference</th>
+                    <th className="px-4 py-3">Medical Type</th>
+                    <th className="px-4 py-3 text-right">Passengers</th>
+                    <th className="px-4 py-3 text-right">Amount</th>
+                    {canManage && <th className="px-4 py-3 text-right">Action</th>}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-subtle">
+                  {(entriesQ.data?.entries ?? []).length === 0 && (
+                    <tr>
+                      <td colSpan={6} className="px-4 py-6 text-center text-muted">
+                        No entries yet.
+                      </td>
+                    </tr>
+                  )}
+                  {(entriesQ.data?.entries ?? []).map((row) => (
+                    <tr key={row.id} className="hover:bg-surface-alt/50">
+                      <td className="whitespace-nowrap px-4 py-3 text-muted">
+                        {row.businessDate}
+                      </td>
+                      <td className="px-4 py-3 font-medium text-ink">{row.referenceName}</td>
+                      <td className="px-4 py-3 text-ink">{row.medicalTypeName}</td>
+                      <td className="px-4 py-3 text-right font-semibold">{row.passengerCount}</td>
+                      <td className="px-4 py-3 text-right font-semibold text-accent">
+                        {fmtMoney(row.totalAmount)}
+                      </td>
+                      {canManage && (
+                        <td className="whitespace-nowrap px-4 py-3 text-right">
+                          <div className="inline-flex gap-1.5">
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              onClick={() => setEditingEntry({ ...row })}
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="danger"
+                              onClick={() => void handleDeleteEntry(row.id)}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                          </div>
+                        </td>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+        </div>
+      )}
+
+      {/* ===================== 3. CASH COLLECTION ===================== */}
+      {tab === "COLLECTION" && (
+        <div className="space-y-4">
+          {canManage && (
+            <Card>
               <form
-                className="grid grid-cols-1 gap-3 md:grid-cols-3"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  postExpenseMut.mutate();
-                }}
+                onSubmit={handleAddCollection}
+                className="grid gap-3 md:grid-cols-4 md:items-end"
               >
                 <Input
-                  label="Effective Business Date"
+                  label="Date"
+                  type="date"
+                  value={colDate}
+                  onChange={(e) => setColDate(e.target.value)}
+                  required
+                />
+                <Select
+                  label="Reference"
+                  value={colRefId}
+                  onChange={(e) => setColRefId(e.target.value)}
+                  required
+                >
+                  <option value="">-- Select --</option>
+                  {refs.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.name} (Due: {fmtMoney(r.currentDue)})
+                    </option>
+                  ))}
+                </Select>
+                <Input
+                  label="Cash Amount"
+                  type="number"
+                  min="1"
+                  step="any"
+                  placeholder="e.g. 5000"
+                  value={colAmount}
+                  onChange={(e) => setColAmount(e.target.value)}
+                  required
+                />
+                <Button type="submit" disabled={colSaving}>
+                  {colSaving ? "Saving..." : "Save Cash"}
+                </Button>
+              </form>
+            </Card>
+          )}
+
+          <Card className="overflow-hidden p-0">
+            <div className="border-b border-subtle bg-surface-alt px-4 py-3 text-sm font-bold text-ink">
+              Cash Collection History
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse text-left text-sm">
+                <thead className="border-b border-subtle text-xs font-semibold uppercase tracking-wide text-muted">
+                  <tr>
+                    <th className="px-4 py-3">Date</th>
+                    <th className="px-4 py-3">Reference</th>
+                    <th className="px-4 py-3 text-right">Amount</th>
+                    {canManage && <th className="px-4 py-3 text-right">Action</th>}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-subtle">
+                  {(collectionsQ.data?.collections ?? []).length === 0 && (
+                    <tr>
+                      <td colSpan={4} className="px-4 py-6 text-center text-muted">
+                        No cash collections yet.
+                      </td>
+                    </tr>
+                  )}
+                  {(collectionsQ.data?.collections ?? []).map((row) => (
+                    <tr key={row.id} className="hover:bg-surface-alt/50">
+                      <td className="whitespace-nowrap px-4 py-3 text-muted">
+                        {row.paymentDate}
+                      </td>
+                      <td className="px-4 py-3 font-medium text-ink">{row.referenceName}</td>
+                      <td className="px-4 py-3 text-right font-semibold text-emerald-700">
+                        {fmtMoney(row.amount)}
+                      </td>
+                      {canManage && (
+                        <td className="whitespace-nowrap px-4 py-3 text-right">
+                          <div className="inline-flex gap-1.5">
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              onClick={() => setEditingCol({ ...row })}
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="danger"
+                              onClick={() => void handleDeleteCol(row.id)}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                          </div>
+                        </td>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+        </div>
+      )}
+
+      {/* ===================== 4. EXPENSES ===================== */}
+      {tab === "EXPENSE" && (
+        <div className="space-y-4">
+          {canManage && (
+            <Card>
+              <form
+                onSubmit={handleAddExpense}
+                className="grid gap-3 md:grid-cols-4 md:items-end"
+              >
+                <Input
+                  label="Date"
                   type="date"
                   value={expDate}
                   onChange={(e) => setExpDate(e.target.value)}
                   required
                 />
                 <Input
-                  label="Category"
-                  value={expCategory}
-                  onChange={(e) => setExpCategory(e.target.value)}
-                  placeholder="e.g. Lab Supplies, Utilities"
-                  required
-                />
-                <Input
-                  label="Amount"
-                  type="number"
-                  step="0.01"
-                  min="0.01"
-                  value={expAmount}
-                  onChange={(e) => setExpAmount(e.target.value)}
-                  required
-                />
-                <Select
-                  label="Payment Status"
-                  value={expStatus}
-                  onChange={(e) =>
-                    setExpStatus(e.target.value as (typeof EXPENSE_PAYMENT_STATUSES)[number])
-                  }
-                >
-                  <option value="PAID">PAID (Reduces Cash in Hand)</option>
-                  <option value="UNPAID">UNPAID (Payable)</option>
-                </Select>
-                <Input
                   label="Description"
+                  placeholder="e.g. Tea, Electricity bill"
                   value={expDesc}
                   onChange={(e) => setExpDesc(e.target.value)}
                   required
                 />
                 <Input
-                  label="Notes"
-                  value={expNotes}
-                  onChange={(e) => setExpNotes(e.target.value)}
+                  label="Amount"
+                  type="number"
+                  min="1"
+                  step="any"
+                  placeholder="e.g. 500"
+                  value={expAmount}
+                  onChange={(e) => setExpAmount(e.target.value)}
+                  required
                 />
-                <div className="md:col-span-3">
-                  <Button type="submit" disabled={postExpenseMut.isPending}>
-                    Add Expense
-                  </Button>
-                </div>
+                <Button type="submit" disabled={expSaving}>
+                  {expSaving ? "Saving..." : "Save Expense"}
+                </Button>
               </form>
             </Card>
           )}
 
-          <Card title="Expenses Ledger">
+          <Card className="overflow-hidden p-0">
+            <div className="border-b border-subtle bg-surface-alt px-4 py-3 text-sm font-bold text-ink">
+              Expense History
+            </div>
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="border-b border-subtle text-muted">
+              <table className="w-full border-collapse text-left text-sm">
+                <thead className="border-b border-subtle text-xs font-semibold uppercase tracking-wide text-muted">
                   <tr>
-                    <th className="py-2">Expense No</th>
-                    <th className="py-2">Effective Date</th>
-                    <th className="py-2">Category</th>
-                    <th className="py-2">Description</th>
-                    <th className="py-2">Pay Status</th>
-                    <th className="py-2 text-right">Amount</th>
-                    <th className="py-2">Ledger State</th>
-                    <th className="py-2 text-right">Actions</th>
+                    <th className="px-4 py-3">Date</th>
+                    <th className="px-4 py-3">Description</th>
+                    <th className="px-4 py-3 text-right">Amount</th>
+                    {canManage && <th className="px-4 py-3 text-right">Action</th>}
                   </tr>
                 </thead>
-                <tbody>
-                  {(expensesQuery.data?.expenses ?? []).map((exp) => (
-                    <tr key={exp.id} className="border-b border-subtle/50">
-                      <td className="py-2 font-mono">{exp.expenseNo}</td>
-                      <td className="py-2">{exp.effectiveBusinessDate}</td>
-                      <td className="py-2 font-medium text-ink">{exp.category}</td>
-                      <td className="py-2">{exp.description}</td>
-                      <td className="py-2">
-                        <Badge tone={exp.paymentStatus === "PAID" ? "success" : "warning"}>
-                          {exp.paymentStatus}
-                        </Badge>
-                      </td>
-                      <td className="py-2 text-right font-semibold">{fmtMoney(exp.amount)}</td>
-                      <td className="py-2">
-                        {exp.isReversal ? (
-                          <Badge tone="danger">Reverses {exp.reversesExpenseNo}</Badge>
-                        ) : exp.reversedByExpenseNo ? (
-                          <Badge tone="warning">Reversed ({exp.reversedByExpenseNo})</Badge>
-                        ) : (
-                          <Badge tone="success">Active</Badge>
-                        )}
-                      </td>
-                      <td className="py-2 text-right space-x-1">
-                        {canManage && !exp.isReversal && !exp.reversedByExpenseNo && (
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            onClick={() => {
-                              setEditDateExpense(exp);
-                              setEditExpenseNewDate(exp.effectiveBusinessDate);
-                              setEditExpenseReason("");
-                            }}
-                          >
-                            <CalendarClock className="h-3 w-3" /> Edit Date
-                          </Button>
-                        )}
-                        {canReverse && !exp.isReversal && !exp.reversedByExpenseNo && (
-                          <Button
-                            size="sm"
-                            variant="danger"
-                            onClick={() => {
-                              setReversalTarget({
-                                kind: "expense",
-                                id: exp.id,
-                                label: `${exp.expenseNo} (${fmtMoney(exp.amount)})`,
-                              });
-                              setReversalReason("");
-                            }}
-                          >
-                            <RotateCcw className="h-3 w-3" /> Reverse
-                          </Button>
-                        )}
+                <tbody className="divide-y divide-subtle">
+                  {(expensesQ.data?.expenses ?? []).length === 0 && (
+                    <tr>
+                      <td colSpan={4} className="px-4 py-6 text-center text-muted">
+                        No expenses yet.
                       </td>
                     </tr>
-                  ))}
+                  )}
+                  {(expensesQ.data?.expenses ?? []).map((row) => {
+                    const isHr = row.sourceType !== "MANUAL";
+                    return (
+                      <tr key={row.id} className="hover:bg-surface-alt/50">
+                        <td className="whitespace-nowrap px-4 py-3 text-muted">
+                          {row.expenseDate}
+                        </td>
+                        <td className="px-4 py-3 font-medium text-ink">
+                          {row.description}{" "}
+                          {isHr && (
+                            <span className="ml-1.5">
+                              <Badge tone="neutral">
+                                {row.sourceType === "HR_ADVANCE" ? "HR Advance" : "HR Salary"}
+                              </Badge>
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 text-right font-semibold text-rose-700">
+                          {fmtMoney(row.amount)}
+                        </td>
+                        {canManage && (
+                          <td className="whitespace-nowrap px-4 py-3 text-right">
+                            <div className="inline-flex gap-1.5">
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                title={isHr ? "Edit on HR page" : "Edit expense"}
+                                onClick={() =>
+                                  isHr ? navigate("/hr") : setEditingExp({ ...row })
+                                }
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="danger"
+                                onClick={() => void handleDeleteExp(row.id)}
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </Button>
+                            </div>
+                          </td>
+                        )}
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -1451,381 +994,211 @@ export function AccountsPage() {
         </div>
       )}
 
-      {/* TAB 6: DAILY CLOSING */}
-      {tab === "daily-closing" && (
-        <div className="space-y-4">
-          <Card
-            title="Daily Closing & Cash Reconciliation"
-            actions={
-              <div className="flex items-center gap-3">
-                <input
-                  type="date"
-                  value={closingDate}
-                  onChange={(e) => setClosingDate(e.target.value)}
-                  className="rounded border border-subtle bg-surface px-3 py-1.5 text-xs"
-                />
-                {closingQuery.data && (
-                  <Badge
-                    tone={
-                      closingQuery.data.status === "CLOSED"
-                        ? "success"
-                        : closingQuery.data.status === "REVIEWED"
-                          ? "warning"
-                          : "neutral"
-                    }
-                  >
-                    {closingQuery.data.status}
-                  </Badge>
-                )}
+      {/* ===================== Reference History Modal ===================== */}
+      <Modal
+        open={Boolean(historyRefId)}
+        title={`History: ${historyQ.data?.reference.name ?? "..."}`}
+        onClose={() => setHistoryRefId(null)}
+      >
+        {historyQ.data && (
+          <div className="space-y-4">
+            <div className="grid grid-cols-3 gap-2 text-center text-xs">
+              <div className="rounded-lg bg-surface-alt p-2">
+                <div className="text-muted">Total Bill</div>
+                <div className="font-bold text-ink">{fmtMoney(historyQ.data.summary.totalBill)}</div>
               </div>
-            }
-          >
-            {closingQuery.data && (
-              <div className="space-y-4">
-                {closingQuery.data.isClosed && (
-                  <Alert tone="info">
-                    <div className="flex items-center justify-between gap-4">
-                      <span>
-                        Day {closingQuery.data.businessDate} is <strong>CLOSED</strong> (by{" "}
-                        {closingQuery.data.closing?.closedByName ?? "Manager"}). Posting or reversing
-                        transactions for this date is locked.
-                      </span>
-                      {canClose && (
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          onClick={() => {
-                            setReopenModalOpen(true);
-                            setReopenReason("");
-                          }}
-                        >
-                          <Unlock className="h-3.5 w-3.5" /> Reopen Closing
-                        </Button>
-                      )}
-                    </div>
-                  </Alert>
-                )}
-
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                  <div className="rounded border border-subtle p-3">
-                    <div className="text-xs text-muted">Daily Medical Billings</div>
-                    <div className="mt-1 text-lg font-bold">
-                      {fmtMoney(closingQuery.data.liveMetrics.dailyBillings)}
-                    </div>
-                  </div>
-                  <div className="rounded border border-subtle p-3">
-                    <div className="text-xs text-muted">Total Cash Received</div>
-                    <div className="mt-1 text-lg font-bold text-success">
-                      {fmtMoney(closingQuery.data.liveMetrics.totalCashReceived)}
-                    </div>
-                    <div className="text-[11px] text-muted">
-                      Reception: {fmtMoney(closingQuery.data.liveMetrics.cashFromReception)} ·
-                      Ref: {fmtMoney(closingQuery.data.liveMetrics.cashFromReferences)}
-                    </div>
-                  </div>
-                  <div className="rounded border border-subtle p-3">
-                    <div className="text-xs text-muted">Paid Expenses</div>
-                    <div className="mt-1 text-lg font-bold text-danger">
-                      {fmtMoney(closingQuery.data.liveMetrics.totalExpenses)}
-                    </div>
-                  </div>
-                  <div className="rounded border border-subtle p-3">
-                    <div className="text-xs text-muted">Total Reference Due</div>
-                    <div className="mt-1 text-lg font-bold text-warning">
-                      {fmtMoney(closingQuery.data.liveMetrics.totalReferenceDue)}
-                    </div>
-                  </div>
+              <div className="rounded-lg bg-surface-alt p-2">
+                <div className="text-muted">Total Paid</div>
+                <div className="font-bold text-emerald-700">
+                  {fmtMoney(historyQ.data.summary.totalPaid)}
                 </div>
+              </div>
+              <div className="rounded-lg bg-surface-alt p-2">
+                <div className="text-muted">Due</div>
+                <div className="font-bold text-amber-800">{fmtMoney(historyQ.data.summary.due)}</div>
+              </div>
+            </div>
 
-                {(() => {
-                  const m = closingQuery.data.liveMetrics;
-                  const opening = Number(closingOpeningCash || 0);
-                  const other = Number(closingOtherMove || 0);
-                  const expected =
-                    opening + m.totalCashReceived - m.totalExpenses + other;
-                  const actual = Number(closingActualCash || 0);
-                  const diff = actual - expected;
-
-                  return (
-                    <div className="grid grid-cols-1 gap-3 rounded-md border border-subtle p-4 md:grid-cols-3">
-                      <Input
-                        label="Opening Cash"
-                        type="number"
-                        step="0.01"
-                        disabled={closingQuery.data.isClosed || !canClose}
-                        value={closingOpeningCash}
-                        onChange={(e) => setClosingOpeningCash(e.target.value)}
-                      />
-                      <Input
-                        label="Other Approved Cash Movement"
-                        type="number"
-                        step="0.01"
-                        disabled={closingQuery.data.isClosed || !canClose}
-                        value={closingOtherMove}
-                        onChange={(e) => setClosingOtherMove(e.target.value)}
-                      />
-                      <Input
-                        label="Actual Physical Cash in Hand"
-                        type="number"
-                        step="0.01"
-                        disabled={closingQuery.data.isClosed || !canClose}
-                        value={closingActualCash}
-                        onChange={(e) => setClosingActualCash(e.target.value)}
-                      />
-                      <div className="rounded bg-surface-alt p-3">
-                        <div className="text-xs text-muted">Expected Cash in Hand</div>
-                        <div className="text-lg font-bold text-ink">{fmtMoney(expected)}</div>
-                      </div>
-                      <div className="rounded bg-surface-alt p-3">
-                        <div className="text-xs text-muted">Cash Difference (Actual - Expected)</div>
-                        <div
-                          className={`text-lg font-bold ${
-                            Math.abs(diff) < 0.005
-                              ? "text-success"
-                              : diff > 0
-                                ? "text-warning"
-                                : "text-danger"
-                          }`}
-                        >
-                          {fmtMoney(diff)}
-                        </div>
-                      </div>
-                      <Input
-                        label="Closing Notes"
-                        disabled={closingQuery.data.isClosed || !canClose}
-                        value={closingNotes}
-                        onChange={(e) => setClosingNotes(e.target.value)}
-                      />
-
-                      {canClose && !closingQuery.data.isClosed && (
-                        <div className="flex flex-wrap gap-2 md:col-span-3 pt-2">
-                          <Button
-                            variant="secondary"
-                            disabled={saveClosingMut.isPending}
-                            onClick={() => saveClosingMut.mutate("DRAFT")}
-                          >
-                            Save Draft
-                          </Button>
-                          <Button
-                            variant="secondary"
-                            disabled={saveClosingMut.isPending}
-                            onClick={() => saveClosingMut.mutate("REVIEWED")}
-                          >
-                            Mark Reviewed
-                          </Button>
-                          <Button
-                            disabled={saveClosingMut.isPending}
-                            onClick={() => saveClosingMut.mutate("CLOSED")}
-                          >
-                            <Lock className="h-3.5 w-3.5" /> Close Day
-                          </Button>
-                        </div>
-                      )}
+            <div>
+              <div className="mb-1 text-xs font-bold uppercase text-muted">Cash Collections</div>
+              {historyQ.data.collections.length === 0 ? (
+                <div className="text-xs text-muted">No collections recorded.</div>
+              ) : (
+                <div className="max-h-40 divide-y divide-subtle overflow-y-auto rounded-lg border border-subtle text-xs">
+                  {historyQ.data.collections.map((c) => (
+                    <div key={c.id} className="flex items-center justify-between px-3 py-2">
+                      <span>{c.paymentDate}</span>
+                      <span className="font-semibold text-emerald-700">{fmtMoney(c.amount)}</span>
                     </div>
-                  );
-                })()}
-              </div>
-            )}
-          </Card>
-        </div>
-      )}
-
-      {/* REVERSAL MODAL */}
-      <Modal
-        open={Boolean(reversalTarget)}
-        title={`Reverse ${reversalTarget?.kind ?? ""} — ${reversalTarget?.label ?? ""}`}
-        onClose={() => setReversalTarget(null)}
-      >
-        <form
-          className="space-y-4"
-          onSubmit={(e) => {
-            e.preventDefault();
-            reverseEntryMut.mutate();
-          }}
-        >
-          <p className="text-xs text-muted">
-            Original ledger entries are immutable. Submitting creates a linked contra reversal entry
-            and writes an audit trail record.
-          </p>
-          <Input
-            label="Mandatory Reversal Reason"
-            value={reversalReason}
-            onChange={(e) => setReversalReason(e.target.value)}
-            minLength={3}
-            required
-          />
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="secondary" onClick={() => setReversalTarget(null)}>
-              Cancel
-            </Button>
-            <Button type="submit" variant="danger" disabled={reverseEntryMut.isPending}>
-              Confirm Reversal
-            </Button>
-          </div>
-        </form>
-      </Modal>
-
-      {/* EXPENSE EFFECTIVE DATE CORRECTION MODAL */}
-      <Modal
-        open={Boolean(editDateExpense)}
-        title={`Correct Effective Date — ${editDateExpense?.expenseNo ?? ""}`}
-        onClose={() => setEditDateExpense(null)}
-      >
-        <form
-          className="space-y-4"
-          onSubmit={(e) => {
-            e.preventDefault();
-            correctExpenseDateMut.mutate();
-          }}
-        >
-          <Input
-            label="New Effective Business Date"
-            type="date"
-            value={editExpenseNewDate}
-            onChange={(e) => setEditExpenseNewDate(e.target.value)}
-            required
-          />
-          <Input
-            label="Audit Reason"
-            value={editExpenseReason}
-            onChange={(e) => setEditExpenseReason(e.target.value)}
-            minLength={3}
-            required
-          />
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="secondary" onClick={() => setEditDateExpense(null)}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={correctExpenseDateMut.isPending}>
-              Save Date Correction
-            </Button>
-          </div>
-        </form>
-      </Modal>
-
-      {/* REOPEN DAILY CLOSING MODAL */}
-      <Modal
-        open={reopenModalOpen}
-        title={`Reopen Closed Day — ${closingDate}`}
-        onClose={() => setReopenModalOpen(false)}
-      >
-        <form
-          className="space-y-4"
-          onSubmit={(e) => {
-            e.preventDefault();
-            reopenClosingMut.mutate();
-          }}
-        >
-          <p className="text-xs text-muted">
-            Reopening returns {closingDate} to DRAFT status and logs your reason in Audit Logs.
-          </p>
-          <Input
-            label="Mandatory Reopen Reason (min 5 chars)"
-            value={reopenReason}
-            onChange={(e) => setReopenReason(e.target.value)}
-            minLength={5}
-            required
-          />
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="secondary" onClick={() => setReopenModalOpen(false)}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={reopenClosingMut.isPending}>
-              Confirm Reopen
-            </Button>
-          </div>
-        </form>
-      </Modal>
-
-      {/* REFERENCE HISTORY MODAL */}
-      <Modal
-        open={Boolean(selectedRefHistoryId)}
-        title={
-          refHistoryQuery.data
-            ? `Reference History — ${refHistoryQuery.data.reference.name}`
-            : "Reference History"
-        }
-        onClose={() => setSelectedRefHistoryId(null)}
-      >
-        {refHistoryQuery.data ? (
-          <div className="max-h-[70vh] space-y-4 overflow-y-auto text-xs">
-            <div className="grid grid-cols-2 gap-2 rounded bg-surface-alt p-3">
-              <div>
-                Opening: <strong>{fmtMoney(refHistoryQuery.data.summary.openingBalance)}</strong>
-              </div>
-              <div>
-                Billings: <strong>{fmtMoney(refHistoryQuery.data.summary.totalBillings)}</strong>
-              </div>
-              <div>
-                Payments:{" "}
-                <strong className="text-success">
-                  {fmtMoney(refHistoryQuery.data.summary.totalPayments)}
-                </strong>
-              </div>
-              <div>
-                Current Due:{" "}
-                <strong className="text-warning">
-                  {fmtMoney(refHistoryQuery.data.summary.currentDue)}
-                </strong>
-              </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div>
-              <div className="mb-1 font-semibold text-ink">Medical Types Processed</div>
-              <table className="w-full text-left">
-                <thead className="border-b border-subtle text-muted">
-                  <tr>
-                    <th className="py-1">Type</th>
-                    <th className="py-1 text-right">Passengers</th>
-                    <th className="py-1 text-right">Amount</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {refHistoryQuery.data.medicalTypeSummary.map((m) => (
-                    <tr key={m.label} className="border-b border-subtle/40">
-                      <td className="py-1">{m.label}</td>
-                      <td className="py-1 text-right">{m.passengerCount}</td>
-                      <td className="py-1 text-right">{fmtMoney(m.amount)}</td>
-                    </tr>
+              <div className="mb-1 text-xs font-bold uppercase text-muted">Account Entries</div>
+              {historyQ.data.entries.length === 0 ? (
+                <div className="text-xs text-muted">No entries recorded.</div>
+              ) : (
+                <div className="max-h-40 divide-y divide-subtle overflow-y-auto rounded-lg border border-subtle text-xs">
+                  {historyQ.data.entries.map((en) => (
+                    <div key={en.id} className="flex items-center justify-between px-3 py-2">
+                      <span>
+                        {en.businessDate} &middot; {en.medicalTypeName} ({en.passengerCount} pax)
+                      </span>
+                      <span className="font-semibold text-accent">{fmtMoney(en.totalAmount)}</span>
+                    </div>
                   ))}
-                </tbody>
-              </table>
-            </div>
-
-            <div>
-              <div className="mb-1 font-semibold text-ink">Date-Wise Financial History</div>
-              <table className="w-full text-left">
-                <thead className="border-b border-subtle text-muted">
-                  <tr>
-                    <th className="py-1">Date</th>
-                    <th className="py-1">Doc No</th>
-                    <th className="py-1">Description</th>
-                    <th className="py-1 text-right">Debit (+)</th>
-                    <th className="py-1 text-right">Credit (-)</th>
-                    <th className="py-1 text-right">Due Bal</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {refHistoryQuery.data.ledger.map((row) => (
-                    <tr key={row.id} className="border-b border-subtle/40">
-                      <td className="py-1">{row.date}</td>
-                      <td className="py-1 font-mono">{row.docNo}</td>
-                      <td className="py-1">{row.label}</td>
-                      <td className="py-1 text-right">
-                        {row.debit !== 0 ? fmtMoney(row.debit) : "-"}
-                      </td>
-                      <td className="py-1 text-right text-success">
-                        {row.credit !== 0 ? fmtMoney(row.credit) : "-"}
-                      </td>
-                      <td className="py-1 text-right font-semibold">{fmtMoney(row.runningDue)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                </div>
+              )}
             </div>
           </div>
-        ) : (
-          <div className="text-xs text-muted">Loading reference ledger...</div>
+        )}
+      </Modal>
+
+      {/* ===================== Edit Entry Modal ===================== */}
+      <Modal
+        open={Boolean(editingEntry)}
+        title="Edit Account Entry"
+        onClose={() => setEditingEntry(null)}
+      >
+        {editingEntry && (
+          <form onSubmit={handleSaveEntryEdit} className="space-y-3">
+            <Input
+              label="Date"
+              type="date"
+              value={editingEntry.businessDate}
+              onChange={(e) => setEditingEntry({ ...editingEntry, businessDate: e.target.value })}
+              required
+            />
+            <Select
+              label="Reference"
+              value={editingEntry.referenceId}
+              onChange={(e) => setEditingEntry({ ...editingEntry, referenceId: e.target.value })}
+              required
+            >
+              {refs.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.name}
+                </option>
+              ))}
+            </Select>
+            <Select
+              label="Medical Type"
+              value={editingEntry.medicalTypeId}
+              onChange={(e) => setEditingEntry({ ...editingEntry, medicalTypeId: e.target.value })}
+              required
+            >
+              {medTypes.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name}
+                </option>
+              ))}
+            </Select>
+            <Input
+              label="Total Passengers"
+              type="number"
+              min="1"
+              step="1"
+              value={String(editingEntry.passengerCount)}
+              onChange={(e) =>
+                setEditingEntry({ ...editingEntry, passengerCount: Number(e.target.value) })
+              }
+              required
+            />
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="secondary" onClick={() => setEditingEntry(null)}>
+                Cancel
+              </Button>
+              <Button type="submit">Save Changes</Button>
+            </div>
+          </form>
+        )}
+      </Modal>
+
+      {/* ===================== Edit Cash Collection Modal ===================== */}
+      <Modal
+        open={Boolean(editingCol)}
+        title="Edit Cash Collection"
+        onClose={() => setEditingCol(null)}
+      >
+        {editingCol && (
+          <form onSubmit={handleSaveColEdit} className="space-y-3">
+            <Input
+              label="Date"
+              type="date"
+              value={editingCol.paymentDate}
+              onChange={(e) => setEditingCol({ ...editingCol, paymentDate: e.target.value })}
+              required
+            />
+            <Select
+              label="Reference"
+              value={editingCol.referenceId}
+              onChange={(e) => setEditingCol({ ...editingCol, referenceId: e.target.value })}
+              required
+            >
+              {refs.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.name}
+                </option>
+              ))}
+            </Select>
+            <Input
+              label="Cash Amount"
+              type="number"
+              min="1"
+              step="any"
+              value={String(editingCol.amount)}
+              onChange={(e) => setEditingCol({ ...editingCol, amount: Number(e.target.value) })}
+              required
+            />
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="secondary" onClick={() => setEditingCol(null)}>
+                Cancel
+              </Button>
+              <Button type="submit">Save Changes</Button>
+            </div>
+          </form>
+        )}
+      </Modal>
+
+      {/* ===================== Edit Expense Modal ===================== */}
+      <Modal
+        open={Boolean(editingExp)}
+        title="Edit Expense"
+        onClose={() => setEditingExp(null)}
+      >
+        {editingExp && (
+          <form onSubmit={handleSaveExpEdit} className="space-y-3">
+            <Input
+              label="Date"
+              type="date"
+              value={editingExp.expenseDate}
+              onChange={(e) => setEditingExp({ ...editingExp, expenseDate: e.target.value })}
+              required
+            />
+            <Input
+              label="Description"
+              value={editingExp.description}
+              onChange={(e) => setEditingExp({ ...editingExp, description: e.target.value })}
+              required
+            />
+            <Input
+              label="Amount"
+              type="number"
+              min="1"
+              step="any"
+              value={String(editingExp.amount)}
+              onChange={(e) => setEditingExp({ ...editingExp, amount: Number(e.target.value) })}
+              required
+            />
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="secondary" onClick={() => setEditingExp(null)}>
+                Cancel
+              </Button>
+              <Button type="submit">Save Changes</Button>
+            </div>
+          </form>
         )}
       </Modal>
     </div>

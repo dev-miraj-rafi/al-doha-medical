@@ -160,12 +160,9 @@ async function cleanWipeDevSystem(): Promise<void> {
       salary_advances,
       salary_structures,
       employees,
-      daily_closings,
       expenses,
-      payment_allocations,
       financial_payments,
       financial_charges,
-      daily_count_batches,
       print_events,
       issued_report_snapshots,
       report_templates,
@@ -196,9 +193,6 @@ async function cleanWipeDevSystem(): Promise<void> {
   `);
   await prisma.$executeRawUnsafe(`ALTER TABLE audit_logs ENABLE TRIGGER trg_audit_logs_append_only`);
 
-  await prisma.$executeRawUnsafe(`ALTER SEQUENCE charge_no_seq RESTART WITH 1`);
-  await prisma.$executeRawUnsafe(`ALTER SEQUENCE payment_no_seq RESTART WITH 1`);
-  await prisma.$executeRawUnsafe(`ALTER SEQUENCE expense_no_seq RESTART WITH 1`);
   await prisma.$executeRawUnsafe(`ALTER SEQUENCE employee_code_seq RESTART WITH 1`);
 
   // Clean local storage directories while preserving vps_local/branding/
@@ -900,12 +894,9 @@ async function seedFinalDemoDataset(): Promise<void> {
     medicalCases: await prisma.medicalCase.count(),
     employees: await prisma.employee.count(),
     saudiFinalRecords: await prisma.saudiFinalRecord.count(),
-    dailyCountBatches: await prisma.dailyCountBatch.count(),
     financialCharges: await prisma.financialCharge.count(),
     financialPayments: await prisma.financialPayment.count(),
-    paymentAllocations: await prisma.paymentAllocation.count(),
     expenses: await prisma.expense.count(),
-    dailyClosings: await prisma.dailyClosing.count(),
   };
 
   if (
@@ -914,12 +905,9 @@ async function seedFinalDemoDataset(): Promise<void> {
     summary.medicalCases !== 25 ||
     summary.employees !== 4 ||
     summary.saudiFinalRecords !== 6 ||
-    summary.dailyCountBatches !== 0 ||
     summary.financialCharges !== 0 ||
     summary.financialPayments !== 0 ||
-    summary.paymentAllocations !== 0 ||
-    summary.expenses !== 0 ||
-    summary.dailyClosings !== 0
+    summary.expenses !== 0
   ) {
     throw new Error(`Final seed verification mismatch: ${JSON.stringify(summary)}`);
   }

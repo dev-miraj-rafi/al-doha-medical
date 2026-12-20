@@ -36,41 +36,6 @@ export function decToFixed(val: Prisma.Decimal | number | string | null | undefi
   return new Prisma.Decimal(val).toFixed(2);
 }
 
-export async function nextLedgerNumber(
-  tx: DbClient,
-  seqName: "charge_no_seq" | "payment_no_seq" | "expense_no_seq",
-  prefix: "CHG" | "PAY" | "EXP",
-  businessDateYmd: string
-): Promise<string> {
-  const rows = await tx.$queryRawUnsafe<{ val: bigint }[]>(
-    `SELECT nextval('${seqName}') AS val`
-  );
-  const num = rows[0]?.val ?? 1n;
-  const compactDate = businessDateYmd.replace(/-/g, "");
-  return `${prefix}-${compactDate}-${num.toString().padStart(4, "0")}`;
-}
-
-export async function ensureBusinessDateOpen(
-  tx: DbClient,
-  businessDate: Date | string
-): Promise<void> {
-  const ymd = typeof businessDate === "string" ? businessDate : formatUtcDateYmd(businessDate);
-  const dateObj = parseYmdToUtcDate(ymd);
-
-  const closing = await tx.dailyClosing.findUnique({
-    where: { businessDate: dateObj },
-    select: { status: true },
-  });
-
-  if (closing?.status === "CLOSED") {
-    throw new HttpError(
-      409,
-      `Business date ${ymd} is CLOSED. Reopen the daily closing with an audit reason before modifying transactions.`,
-      "BUSINESS_DATE_CLOSED"
-    );
-  }
-}
-
 export async function resolveEffectiveMedicalPrice(
   tx: DbClient,
   medicalTypeId: string,
@@ -101,241 +66,184 @@ export async function resolveEffectiveMedicalPrice(
   if (!priceRow) {
     throw new HttpError(
       400,
-      `No effective price configured for ${medicalType.name} on or before ${formatUtcDateYmd(businessDate)}`
+      `No price set for ${medicalType.name} on or before ${formatUtcDateYmd(businessDate)}`
     );
   }
 
   return { medicalType, unitPrice: priceRow.unitPrice };
 }
 
-export interface ReferenceLedgerRow {
+export interface ReferenceDueRow {
   referenceId: string;
   name: string;
   officeName: string | null;
   phone: string | null;
-  address: string | null;
   isActive: boolean;
   openingBalance: number;
-  totalBillings: number;
-  totalPayments: number;
-  currentDue: number;
-  periodBillings: number;
-  periodPayments: number;
+  totalBill: number;
+  totalPaid: number;
+  due: number;
 }
 
-export async function computeReferenceLedger(
-  tx: DbClient,
-  filters?: { fromDate?: Date; toDate?: Date; search?: string }
-): Promise<ReferenceLedgerRow[]> {
-  const whereRef: Prisma.ReferenceWhereInput = filters?.search
-    ? {
-        OR: [
-          { name: { contains: filters.search, mode: "insensitive" } },
-          { officeName: { contains: filters.search, mode: "insensitive" } },
-          { phone: { contains: filters.search, mode: "insensitive" } },
-        ],
-      }
-    : {};
+export interface PeriodSummary {
+  totalCollection: number;
+  totalExpense: number;
+  totalBilling: number;
+  totalPassengers: number;
+  passengersByType: Array<{
+    medicalTypeId: string;
+    medicalTypeName: string;
+    passengers: number;
+    amount: number;
+  }>;
+}
 
-  const refs = await tx.reference.findMany({
-    where: whereRef,
-    orderBy: [{ isActive: "desc" }, { name: "asc" }],
-  });
+export async function computeReferenceDueList(tx: DbClient): Promise<ReferenceDueRow[]> {
+  const [refs, chargesByRef, paymentsByRef] = await Promise.all([
+    tx.reference.findMany({
+      orderBy: [{ isActive: "desc" }, { name: "asc" }],
+    }),
+    tx.financialCharge.groupBy({
+      by: ["referenceId"],
+      _sum: { totalAmount: true },
+    }),
+    tx.financialPayment.groupBy({
+      by: ["referenceId"],
+      _sum: { amount: true },
+    }),
+  ]);
 
-  const allChargesByRef = await tx.financialCharge.groupBy({
-    by: ["referenceId"],
-    where: { referenceId: { not: null } },
-    _sum: { lineTotal: true },
-  });
-
-  const allPaymentsByRef = await tx.financialPayment.groupBy({
-    by: ["referenceId"],
-    where: { referenceId: { not: null } },
-    _sum: { amount: true },
-  });
-
-  const hasPeriod = Boolean(filters?.fromDate || filters?.toDate);
-  const chargeDateWhere: Prisma.DateTimeFilter = {};
-  const paymentDateWhere: Prisma.DateTimeFilter = {};
-  if (filters?.fromDate) {
-    chargeDateWhere.gte = filters.fromDate;
-    paymentDateWhere.gte = filters.fromDate;
-  }
-  if (filters?.toDate) {
-    chargeDateWhere.lte = filters.toDate;
-    paymentDateWhere.lte = filters.toDate;
-  }
-
-  const periodChargesByRef = hasPeriod
-    ? await tx.financialCharge.groupBy({
-        by: ["referenceId"],
-        where: { referenceId: { not: null }, businessDate: chargeDateWhere },
-        _sum: { lineTotal: true },
-      })
-    : allChargesByRef;
-
-  const periodPaymentsByRef = hasPeriod
-    ? await tx.financialPayment.groupBy({
-        by: ["referenceId"],
-        where: { referenceId: { not: null }, paymentDate: paymentDateWhere },
-        _sum: { amount: true },
-      })
-    : allPaymentsByRef;
-
-  const allChargeMap = new Map(
-    allChargesByRef.map((r) => [r.referenceId!, new Prisma.Decimal(r._sum.lineTotal ?? 0)])
+  const billMap = new Map(
+    chargesByRef.map((r) => [r.referenceId, new Prisma.Decimal(r._sum.totalAmount ?? 0)])
   );
-  const allPaymentMap = new Map(
-    allPaymentsByRef.map((r) => [r.referenceId!, new Prisma.Decimal(r._sum.amount ?? 0)])
-  );
-  const periodChargeMap = new Map(
-    periodChargesByRef.map((r) => [r.referenceId!, new Prisma.Decimal(r._sum.lineTotal ?? 0)])
-  );
-  const periodPaymentMap = new Map(
-    periodPaymentsByRef.map((r) => [r.referenceId!, new Prisma.Decimal(r._sum.amount ?? 0)])
+  const paidMap = new Map(
+    paymentsByRef.map((r) => [r.referenceId, new Prisma.Decimal(r._sum.amount ?? 0)])
   );
 
   return refs.map((ref) => {
     const opening = new Prisma.Decimal(ref.openingBalance);
-    const totalBillings = allChargeMap.get(ref.id) ?? new Prisma.Decimal(0);
-    const totalPayments = allPaymentMap.get(ref.id) ?? new Prisma.Decimal(0);
-    const currentDue = opening.plus(totalBillings).minus(totalPayments);
-    const periodBillings = periodChargeMap.get(ref.id) ?? new Prisma.Decimal(0);
-    const periodPayments = periodPaymentMap.get(ref.id) ?? new Prisma.Decimal(0);
+    const totalBill = billMap.get(ref.id) ?? new Prisma.Decimal(0);
+    const totalPaid = paidMap.get(ref.id) ?? new Prisma.Decimal(0);
+    const due = opening.plus(totalBill).minus(totalPaid);
 
     return {
       referenceId: ref.id,
       name: ref.name,
       officeName: ref.officeName,
       phone: ref.phone,
-      address: ref.address,
       isActive: ref.isActive,
       openingBalance: decToNumber(opening),
-      totalBillings: decToNumber(totalBillings),
-      totalPayments: decToNumber(totalPayments),
-      currentDue: decToNumber(currentDue),
-      periodBillings: decToNumber(periodBillings),
-      periodPayments: decToNumber(periodPayments),
+      totalBill: decToNumber(totalBill),
+      totalPaid: decToNumber(totalPaid),
+      due: decToNumber(due),
     };
   });
 }
 
-export async function computeTotalReferenceDue(tx: DbClient): Promise<Prisma.Decimal> {
-  const rows = await computeReferenceLedger(tx);
-  return rows.reduce(
-    (sum, r) => sum.plus(new Prisma.Decimal(r.currentDue)),
-    new Prisma.Decimal(0)
-  );
-}
-
-export async function computeDailyClosingMetrics(
+async function computePeriodSummary(
   tx: DbClient,
-  businessDate: Date,
-  overrides?: {
-    openingCash?: number;
-    otherCashMovement?: number;
-    actualCashInHand?: number;
-  }
-) {
-  const [
-    billingsAgg,
-    receptionCashAgg,
-    referenceCashAgg,
-    paidExpensesAgg,
-    unpaidExpensesAgg,
-    existingClosing,
-    priorClosing,
-    totalRefDueDec,
-  ] = await Promise.all([
-    tx.financialCharge.aggregate({
-      where: { businessDate },
-      _sum: { lineTotal: true },
-    }),
+  startDate: Date,
+  endDate: Date,
+  medicalTypeNames: Map<string, string>
+): Promise<PeriodSummary> {
+  const [collectionsAgg, expensesAgg, chargesByType] = await Promise.all([
     tx.financialPayment.aggregate({
-      where: { paymentDate: businessDate, collectionSource: "RECEPTION" },
-      _sum: { amount: true },
-    }),
-    tx.financialPayment.aggregate({
-      where: { paymentDate: businessDate, collectionSource: "DIRECT_REFERENCE" },
+      where: { paymentDate: { gte: startDate, lte: endDate } },
       _sum: { amount: true },
     }),
     tx.expense.aggregate({
-      where: { effectiveBusinessDate: businessDate, paymentStatus: "PAID" },
+      where: { expenseDate: { gte: startDate, lte: endDate } },
       _sum: { amount: true },
     }),
-    tx.expense.aggregate({
-      where: { effectiveBusinessDate: businessDate, paymentStatus: "UNPAID" },
-      _sum: { amount: true },
+    tx.financialCharge.groupBy({
+      by: ["medicalTypeId"],
+      where: { businessDate: { gte: startDate, lte: endDate } },
+      _sum: { passengerCount: true, totalAmount: true },
     }),
-    tx.dailyClosing.findUnique({ where: { businessDate } }),
-    tx.dailyClosing.findFirst({
-      where: { businessDate: { lt: businessDate } },
-      orderBy: { businessDate: "desc" },
-      select: { actualCashInHand: true },
-    }),
-    computeTotalReferenceDue(tx),
   ]);
 
-  const openingCashDec =
-    overrides?.openingCash !== undefined
-      ? new Prisma.Decimal(overrides.openingCash)
-      : existingClosing
-        ? existingClosing.openingCash
-        : priorClosing?.actualCashInHand ?? new Prisma.Decimal(0);
+  let totalPassengers = 0;
+  let totalBillingDec = new Prisma.Decimal(0);
 
-  const otherCashMovementDec =
-    overrides?.otherCashMovement !== undefined
-      ? new Prisma.Decimal(overrides.otherCashMovement)
-      : existingClosing?.otherCashMovement ?? new Prisma.Decimal(0);
-
-  const dailyBillingsDec = new Prisma.Decimal(billingsAgg._sum.lineTotal ?? 0);
-  const cashFromReceptionDec = new Prisma.Decimal(receptionCashAgg._sum.amount ?? 0);
-  const cashFromReferencesDec = new Prisma.Decimal(referenceCashAgg._sum.amount ?? 0);
-  const totalCashReceivedDec = cashFromReceptionDec.plus(cashFromReferencesDec);
-  const totalExpensesDec = new Prisma.Decimal(paidExpensesAgg._sum.amount ?? 0);
-  const unpaidExpensesDec = new Prisma.Decimal(unpaidExpensesAgg._sum.amount ?? 0);
-
-  const expectedCashInHandDec = openingCashDec
-    .plus(totalCashReceivedDec)
-    .minus(totalExpensesDec)
-    .plus(otherCashMovementDec);
-
-  const actualCashInHandDec =
-    overrides?.actualCashInHand !== undefined
-      ? new Prisma.Decimal(overrides.actualCashInHand)
-      : existingClosing?.actualCashInHand ?? expectedCashInHandDec;
-
-  const cashDifferenceDec = actualCashInHandDec.minus(expectedCashInHandDec);
+  const passengersByType = chargesByType
+    .map((row) => {
+      const passengers = row._sum.passengerCount ?? 0;
+      const amountDec = new Prisma.Decimal(row._sum.totalAmount ?? 0);
+      totalPassengers += passengers;
+      totalBillingDec = totalBillingDec.plus(amountDec);
+      return {
+        medicalTypeId: row.medicalTypeId,
+        medicalTypeName: medicalTypeNames.get(row.medicalTypeId) ?? "Unknown",
+        passengers,
+        amount: decToNumber(amountDec),
+      };
+    })
+    .sort((a, b) => a.medicalTypeName.localeCompare(b.medicalTypeName));
 
   return {
-    decimals: {
-      openingCash: openingCashDec,
-      dailyBillings: dailyBillingsDec,
-      cashFromReception: cashFromReceptionDec,
-      cashFromReferences: cashFromReferencesDec,
-      totalCashReceived: totalCashReceivedDec,
-      totalExpenses: totalExpensesDec,
-      otherCashMovement: otherCashMovementDec,
-      expectedCashInHand: expectedCashInHandDec,
-      actualCashInHand: actualCashInHandDec,
-      cashDifference: cashDifferenceDec,
-      totalReferenceDue: totalRefDueDec,
-    },
-    summary: {
-      businessDate: formatUtcDateYmd(businessDate),
-      openingCash: decToNumber(openingCashDec),
-      dailyBillings: decToNumber(dailyBillingsDec),
-      cashFromReception: decToNumber(cashFromReceptionDec),
-      cashFromReferences: decToNumber(cashFromReferencesDec),
-      totalCashReceived: decToNumber(totalCashReceivedDec),
-      totalExpenses: decToNumber(totalExpensesDec),
-      unpaidExpenses: decToNumber(unpaidExpensesDec),
-      otherCashMovement: decToNumber(otherCashMovementDec),
-      expectedCashInHand: decToNumber(expectedCashInHandDec),
-      actualCashInHand: decToNumber(actualCashInHandDec),
-      cashDifference: decToNumber(cashDifferenceDec),
-      totalReferenceDue: decToNumber(totalRefDueDec),
-    },
-    existingClosing,
+    totalCollection: decToNumber(collectionsAgg._sum.amount ?? 0),
+    totalExpense: decToNumber(expensesAgg._sum.amount ?? 0),
+    totalBilling: decToNumber(totalBillingDec),
+    totalPassengers,
+    passengersByType,
+  };
+}
+
+export async function computeAccountsOverview(
+  tx: DbClient,
+  selectedDateYmd: string,
+  todayDhaka: string
+) {
+  const dayDate = parseYmdToUtcDate(selectedDateYmd);
+  const year = Number(selectedDateYmd.slice(0, 4));
+  const month = Number(selectedDateYmd.slice(5, 7)); // 1..12
+
+  const monthStart = new Date(Date.UTC(year, month - 1, 1));
+  const monthEnd = new Date(Date.UTC(year, month, 0));
+  const yearStart = new Date(Date.UTC(year, 0, 1));
+  const yearEnd = new Date(Date.UTC(year, 11, 31));
+
+  const [
+    allCollectionsAgg,
+    allExpensesAgg,
+    references,
+    medicalTypes,
+  ] = await Promise.all([
+    tx.financialPayment.aggregate({ _sum: { amount: true } }),
+    tx.expense.aggregate({ _sum: { amount: true } }),
+    computeReferenceDueList(tx),
+    tx.medicalType.findMany({ select: { id: true, name: true } }),
+  ]);
+
+  const typeNameMap = new Map(medicalTypes.map((m) => [m.id, m.name]));
+
+  const [daily, monthly, yearly] = await Promise.all([
+    computePeriodSummary(tx, dayDate, dayDate, typeNameMap),
+    computePeriodSummary(tx, monthStart, monthEnd, typeNameMap),
+    computePeriodSummary(tx, yearStart, yearEnd, typeNameMap),
+  ]);
+
+  const totalCashInHand = decToNumber(
+    new Prisma.Decimal(allCollectionsAgg._sum.amount ?? 0).minus(
+      new Prisma.Decimal(allExpensesAgg._sum.amount ?? 0)
+    )
+  );
+
+  const totalReferenceDue = decToNumber(
+    references.reduce(
+      (sum, r) => sum.plus(new Prisma.Decimal(r.due)),
+      new Prisma.Decimal(0)
+    )
+  );
+
+  return {
+    selectedDate: selectedDateYmd,
+    todayDhaka,
+    totalCashInHand,
+    totalReferenceDue,
+    daily,
+    monthly,
+    yearly,
+    references,
   };
 }
