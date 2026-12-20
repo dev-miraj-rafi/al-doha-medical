@@ -1,13 +1,15 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   REPORT_FORMAT_LABELS,
+  type CaseStatus,
   type IssuedReportSnapshotV1,
   type ReportFormatCode,
 } from "@aldoha/shared";
+import { Printer, X } from "lucide-react";
 import { apiFetch } from "../lib/api";
-import { Alert, Button } from "../components/ui/Primitives";
+import { Alert, Badge, Button } from "../components/ui/Primitives";
 import { MoneyReceiptTemplate } from "../components/print/MoneyReceiptTemplate";
 import { OnlineReportTemplate } from "../components/print/OnlineReportTemplate";
 import { PreTestTemplate } from "../components/print/PreTestTemplate";
@@ -17,6 +19,7 @@ import "../components/print/printA4.css";
 interface SnapshotResponse {
   id: string;
   caseId: string;
+  caseStatus: CaseStatus;
   formatCode: ReportFormatCode;
   templateVersion: number;
   snapshotVersion: number;
@@ -31,6 +34,8 @@ export function PrintReportPage() {
   const qc = useQueryClient();
   const sheetRef = useRef<HTMLDivElement | null>(null);
   const [printing, setPrinting] = useState(false);
+  const [imagesReady, setImagesReady] = useState(false);
+  const [status, setStatus] = useState<CaseStatus | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
   const snapQ = useQuery({
@@ -39,12 +44,53 @@ export function PrintReportPage() {
     queryFn: () => apiFetch<SnapshotResponse>(`/api/print/snapshots/${snapshotId}`),
   });
 
+  const snap = snapQ.data;
+  const effectiveStatus: CaseStatus = status ?? snap?.caseStatus ?? "PENDING";
+
+  useEffect(() => {
+    if (!snap || !sheetRef.current) return;
+    let active = true;
+    setImagesReady(false);
+    const imgs = Array.from(sheetRef.current.querySelectorAll("img"));
+    if (imgs.length === 0) {
+      setImagesReady(true);
+      return;
+    }
+    Promise.all(
+      imgs.map((img) => {
+        if (img.complete) {
+          return typeof img.decode === "function"
+            ? img.decode().catch(() => undefined)
+            : Promise.resolve();
+        }
+        return new Promise<void>((resolve) => {
+          img.addEventListener("load", () => resolve(), { once: true });
+          img.addEventListener("error", () => resolve(), { once: true });
+        });
+      })
+    ).then(() => {
+      if (active) setImagesReady(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, [snap]);
+
+  function handleCancel() {
+    window.close();
+    // Fallback if tab was not opened by script and browser blocked close
+    setTimeout(() => {
+      if (!window.closed) {
+        navigate("/reports");
+      }
+    }, 80);
+  }
+
   async function handlePrint() {
     if (!snapshotId || !sheetRef.current) return;
     setErr(null);
     setPrinting(true);
     try {
-      // Image-load completion guard so slow images never print blank boxes
       const imgs = Array.from(sheetRef.current.querySelectorAll("img"));
       await Promise.all(
         imgs.map((img) => {
@@ -64,7 +110,11 @@ export function PrintReportPage() {
         method: "POST",
         body: JSON.stringify({}),
       });
-      await qc.invalidateQueries({ queryKey: ["cases"] });
+      setStatus("DELIVERED");
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ["cases"] }),
+        qc.invalidateQueries({ queryKey: ["dashboard"] }),
+      ]);
 
       window.print();
     } catch (e) {
@@ -74,31 +124,47 @@ export function PrintReportPage() {
     }
   }
 
-  const snap = snapQ.data;
-
   return (
-    <div className="print-shell min-h-screen bg-slate-700 py-4">
-      <div className="no-print mx-auto mb-4 flex max-w-[210mm] flex-wrap items-center justify-between gap-2 rounded-lg bg-white px-4 py-3 text-sm text-slate-900 shadow">
-        <div>
+    <div className="print-shell min-h-screen bg-slate-800 py-4">
+      <div className="no-print mx-auto mb-4 flex max-w-[210mm] flex-wrap items-center justify-between gap-3 rounded-xl border border-subtle bg-surface px-4 py-3 text-sm text-ink shadow-md">
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          onClick={handleCancel}
+        >
+          <X className="h-4 w-4" />
+          Cancel
+        </Button>
+
+        <div className="flex flex-wrap items-center gap-2 text-center">
           {snap ? (
             <>
-              <strong>{REPORT_FORMAT_LABELS[snap.formatCode]}</strong> &middot;{" "}
-              {snap.payload.case.reg_no} &middot; Snapshot v{snap.snapshotVersion}
+              <span className="font-semibold text-ink">
+                {REPORT_FORMAT_LABELS[snap.formatCode]}
+              </span>
+              <span className="text-muted">&middot;</span>
+              <span className="font-mono font-semibold text-accent">
+                {snap.payload.case.reg_no}
+              </span>
+              <Badge tone={effectiveStatus === "DELIVERED" ? "success" : "warning"}>
+                {effectiveStatus === "DELIVERED" ? "Delivered" : "Pending"}
+              </Badge>
             </>
           ) : (
-            "Loading A4 Print View..."
+            <span className="text-muted">Loading A4 Print View...</span>
           )}
         </div>
-        <div className="flex gap-2">
-          <Button variant="secondary" size="sm" onClick={() => navigate("/reports")}>
-            Back to Reports
-          </Button>
-          {snap && (
-            <Button size="sm" disabled={printing} onClick={() => void handlePrint()}>
-              {printing ? "Preparing Images..." : "Print Blank A4"}
-            </Button>
-          )}
-        </div>
+
+        <Button
+          type="button"
+          size="sm"
+          disabled={!snap || !imagesReady || printing}
+          onClick={() => void handlePrint()}
+        >
+          <Printer className="h-4 w-4" />
+          {printing ? "Preparing..." : !imagesReady && snap ? "Loading..." : "Print"}
+        </Button>
       </div>
 
       {err && (

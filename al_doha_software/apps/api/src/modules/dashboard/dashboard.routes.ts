@@ -42,7 +42,7 @@ dashboardRouter.get(
         prisma.medicalCase.count({
           where: {
             isArchived: false,
-            caseStatus: { notIn: ["DELIVERED", "CANCELLED", "ARCHIVED"] },
+            caseStatus: "PENDING",
           },
         }),
         prisma.medicalCase.count({

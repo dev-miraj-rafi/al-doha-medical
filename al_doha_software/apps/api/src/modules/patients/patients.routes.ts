@@ -47,7 +47,6 @@ patientsRouter.get(
         duplicate: true,
         patient: {
           id: p.id,
-          patientCode: p.patientCode,
           fullName: p.fullName,
           fatherName: p.fatherName,
           motherName: p.motherName,
@@ -83,7 +82,6 @@ patientsRouter.get(
           ? {
               OR: [
                 { fullName: { contains: q, mode: "insensitive" } },
-                { patientCode: { contains: q, mode: "insensitive" } },
                 { primaryPassportNoNorm: { contains: norm } },
               ],
             }
@@ -98,7 +96,6 @@ patientsRouter.get(
       res.json({
         items: items.map((p) => ({
           id: p.id,
-          patientCode: p.patientCode,
           fullName: p.fullName,
           primaryPassportNoNorm: p.primaryPassportNoNorm,
           nationality: p.nationality,
@@ -127,7 +124,6 @@ patientsRouter.get(
             orderBy: { regDate: "desc" },
             include: {
               country: { select: { name: true } },
-              medicalType: { select: { name: true } },
             },
           },
         },
@@ -136,7 +132,6 @@ patientsRouter.get(
 
       res.json({
         id: patient.id,
-        patientCode: patient.patientCode,
         fullName: patient.fullName,
         fatherName: patient.fatherName,
         motherName: patient.motherName,
@@ -162,7 +157,6 @@ patientsRouter.get(
           regNo: mc.regNo,
           regDate: mc.regDate.toISOString().slice(0, 10),
           countryName: mc.country.name,
-          medicalTypeName: mc.medicalType?.name ?? null,
           medicalStatus: mc.medicalStatus,
           caseStatus: mc.caseStatus,
         })),

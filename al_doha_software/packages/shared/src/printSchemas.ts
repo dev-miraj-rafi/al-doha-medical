@@ -11,10 +11,10 @@ export const REPORT_FORMAT_CODES = [
 export type ReportFormatCode = (typeof REPORT_FORMAT_CODES)[number];
 
 export const REPORT_FORMAT_LABELS: Record<ReportFormatCode, string> = {
-  ONLINE_QR: "Online Report (QR)",
-  ONLINE_SIGN: "Online Report (Sign & Seal)",
-  PRE_TEST: "Pre-Test Report",
-  SINGLE_TEST: "Single Test / Check-Up",
+  ONLINE_QR: "Online",
+  ONLINE_SIGN: "Online (With Sign)",
+  PRE_TEST: "Pre-Test",
+  SINGLE_TEST: "Single Test",
   MONEY_RECEIPT: "Money Receipt",
 };
 
@@ -115,16 +115,4 @@ export const issueSnapshotSchema = z.object({
 
 export const recordPrintEventSchema = z.object({
   reprintReason: z.string().trim().max(300).optional(),
-});
-
-export const confirmDeliverySchema = z.object({
-  receivedByName: z.string().trim().min(2).max(160),
-  receiverPhone: z
-    .union([z.string().trim().max(40), z.null()])
-    .optional()
-    .transform((v) => (v === "" || v === undefined ? null : v)),
-  notes: z
-    .union([z.string().trim().max(300), z.null()])
-    .optional()
-    .transform((v) => (v === "" || v === undefined ? null : v)),
 });

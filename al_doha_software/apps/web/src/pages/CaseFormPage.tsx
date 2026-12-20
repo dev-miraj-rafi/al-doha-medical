@@ -1,5 +1,5 @@
-import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   BLOOD_GROUP_OPTIONS,
@@ -11,16 +11,20 @@ import {
   MEDICAL_STATUSES,
   PERMISSIONS,
   PREGNANCY_OPTIONS,
+  REPORT_FORMAT_CODES,
+  REPORT_FORMAT_LABELS,
   TOXICOLOGY_OPTIONS,
   TPHA_OPTIONS,
   VDRL_OPTIONS,
   type AttachmentComputedStatus,
   type AttachmentType,
+  type CaseStatus,
+  type ReportFormatCode,
 } from "@aldoha/shared";
+import { ArrowLeft, Fingerprint, Printer, Save } from "lucide-react";
 import { apiFetch } from "../lib/api";
 import { useAuth } from "../lib/authContext";
 import { Alert, Badge, Button, Card } from "../components/ui/Primitives";
-import { PrintDeliveryModal } from "../components/print/PrintDeliveryModal";
 
 interface FormState {
   existingPatientId: string;
@@ -28,9 +32,7 @@ interface FormState {
   regDate: string;
   expiryDate: string;
   countryId: string;
-  medicalTypeId: string;
   agencyId: string;
-  referenceId: string;
   companyName: string;
   fullName: string;
   fatherName: string;
@@ -96,9 +98,7 @@ function emptyForm(): FormState {
     regDate: reg,
     expiryDate: calculateExpiryDate(reg),
     countryId: "",
-    medicalTypeId: "",
     agencyId: "",
-    referenceId: "",
     companyName: "",
     fullName: "",
     fatherName: "",
@@ -153,11 +153,8 @@ function emptyForm(): FormState {
   };
 }
 
-function statusTone(s: AttachmentComputedStatus) {
-  if (s === "VERIFIED") return "success";
-  if (s === "UPLOADED") return "warning";
-  if (s === "REJECTED" || s === "UPLOAD_FAILED") return "danger";
-  return "neutral";
+function isAttachmentDone(s: AttachmentComputedStatus | undefined): boolean {
+  return s === "UPLOADED" || s === "VERIFIED";
 }
 
 export function CaseFormPage() {
@@ -171,7 +168,19 @@ export function CaseFormPage() {
   const [err, setErr] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [printModalOpen, setPrintModalOpen] = useState(false);
+  const [printing, setPrinting] = useState(false);
+
+  const allowedFormats = useMemo<ReportFormatCode[]>(() => {
+    return REPORT_FORMAT_CODES.filter((code) => {
+      if (code === "ONLINE_SIGN") return hasPermission(PERMISSIONS.PRINT_SIGNED);
+      if (code === "MONEY_RECEIPT") return hasPermission(PERMISSIONS.PRINT_RECEIPT);
+      return hasPermission(PERMISSIONS.PRINT_STANDARD);
+    });
+  }, [hasPermission]);
+  const defaultFormat: ReportFormatCode = allowedFormats.includes("ONLINE_QR")
+    ? "ONLINE_QR"
+    : (allowedFormats[0] ?? "ONLINE_QR");
+  const [printFormat, setPrintFormat] = useState<ReportFormatCode>(defaultFormat);
 
   const [regCheck, setRegCheck] = useState<{
     checkedRegNo: string;
@@ -181,7 +190,6 @@ export function CaseFormPage() {
 
   const [dupPatient, setDupPatient] = useState<{
     id: string;
-    patientCode: string;
     fullName: string;
     fatherName: string | null;
     motherName: string | null;
@@ -210,20 +218,6 @@ export function CaseFormPage() {
         "/api/master/agencies?activeOnly=true"
       ),
   });
-  const refsQ = useQuery({
-    queryKey: ["master", "references", "active"],
-    queryFn: () =>
-      apiFetch<{ items: Array<{ id: string; name: string }> }>(
-        "/api/master/references?activeOnly=true"
-      ),
-  });
-  const medTypesQ = useQuery({
-    queryKey: ["master", "medical-types", "active"],
-    queryFn: () =>
-      apiFetch<{ items: Array<{ id: string; name: string }> }>(
-        "/api/master/medical-types?activeOnly=true"
-      ),
-  });
 
   const caseQ = useQuery({
     queryKey: ["cases", id],
@@ -235,9 +229,7 @@ export function CaseFormPage() {
         regDate: string;
         expiryDate: string | null;
         countryId: string;
-        medicalTypeId: string | null;
         agencyId: string | null;
-        referenceId: string | null;
         companyName: string | null;
         ageYears: number | null;
         medicalStatus: string;
@@ -245,10 +237,9 @@ export function CaseFormPage() {
         receiptAmountText: string | null;
         receiptPaidText: string | null;
         receiptInWord: string | null;
-        caseStatus: string;
+        caseStatus: CaseStatus;
         patient: {
           id: string;
-          patientCode: string;
           fullName: string;
           fatherName: string | null;
           motherName: string | null;
@@ -314,9 +305,7 @@ export function CaseFormPage() {
       regDate: c.regDate,
       expiryDate: c.expiryDate ?? "",
       countryId: c.countryId,
-      medicalTypeId: c.medicalTypeId ?? "",
       agencyId: c.agencyId ?? "",
-      referenceId: c.referenceId ?? "",
       companyName: c.companyName ?? "",
       fullName: c.patient.fullName,
       fatherName: c.patient.fatherName ?? "",
@@ -480,18 +469,15 @@ export function CaseFormPage() {
     setDupPatient(null);
   }
 
-  async function saveCase(saveAsDraft: boolean) {
+  async function saveCase() {
     setErr(null);
     setSavedNotice(null);
     setSubmitting(true);
     try {
       const payload = {
         ...form,
-        saveAsDraft,
         existingPatientId: form.existingPatientId || null,
-        medicalTypeId: form.medicalTypeId || null,
         agencyId: form.agencyId || null,
-        referenceId: form.referenceId || null,
         ageYears: form.ageYears === "" ? null : Number(form.ageYears),
         medicines: [form.medicine1, form.medicine2, form.medicine3, form.medicine4],
       };
@@ -502,7 +488,7 @@ export function CaseFormPage() {
           body: JSON.stringify(payload),
         });
         await qc.invalidateQueries({ queryKey: ["cases"] });
-        setSavedNotice("Case updated cleanly.");
+        setSavedNotice("Report updated successfully.");
       } else {
         const res = await apiFetch<{ id: string }>("/api/cases", {
           method: "POST",
@@ -512,9 +498,33 @@ export function CaseFormPage() {
         navigate(`/reports/${res.id}/edit`, { replace: true });
       }
     } catch (e) {
-      setErr(e instanceof Error ? e.message : "Failed to save case");
+      setErr(e instanceof Error ? e.message : "Failed to save patient");
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  async function handlePrint() {
+    if (!id) return;
+    setErr(null);
+    const printTab = window.open("", "_blank");
+    setPrinting(true);
+    try {
+      const snap = await apiFetch<{ id: string }>(`/api/print/cases/${id}/snapshots`, {
+        method: "POST",
+        body: JSON.stringify({ formatCode: printFormat }),
+      });
+      const url = `/print/snapshots/${snap.id}`;
+      if (printTab && !printTab.closed) {
+        printTab.location.href = url;
+      } else {
+        window.open(url, "_blank");
+      }
+    } catch (e) {
+      if (printTab && !printTab.closed) printTab.close();
+      setErr(e instanceof Error ? e.message : "Failed to open print view");
+    } finally {
+      setPrinting(false);
     }
   }
 
@@ -531,7 +541,7 @@ export function CaseFormPage() {
         body: fd,
       });
       await qc.invalidateQueries({ queryKey: ["cases", id] });
-      setSavedNotice(`${type} uploaded (status: UPLOADED).`);
+      setSavedNotice(`${type === "PHOTO" ? "Photo" : "X-Ray"} updated (Done).`);
     } catch (uploadErr) {
       setErr(uploadErr instanceof Error ? uploadErr.message : "Upload failed");
     }
@@ -540,79 +550,80 @@ export function CaseFormPage() {
   const attByType = new Map(
     (caseQ.data?.attachments ?? []).map((a) => [a.attachmentType, a])
   );
-  const photoAtt = attByType.get("PHOTO");
-  const fingerAtt = attByType.get("FINGERPRINT");
-  const xrayAtt = attByType.get("XRAY");
+  const photoDone = isAttachmentDone(attByType.get("PHOTO")?.computedStatus);
+  const fingerDone = isAttachmentDone(attByType.get("FINGERPRINT")?.computedStatus);
+  const xrayDone = isAttachmentDone(attByType.get("XRAY")?.computedStatus);
 
   const inputCls =
-    "w-full rounded border border-subtle bg-surface px-2.5 py-1.5 text-sm text-ink outline-none focus:border-accent";
+    "w-full rounded-lg border border-subtle bg-surface px-2.5 py-1.5 text-sm text-ink outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/20";
   const labelCls = "text-xs font-semibold uppercase tracking-wide text-muted";
 
   function handleFormSubmit(e: FormEvent) {
     e.preventDefault();
-    void saveCase(false);
+    void saveCase();
   }
+
+  const isDelivered = caseQ.data?.caseStatus === "DELIVERED";
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h1 className="text-lg font-bold text-ink">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h1 className="text-xl font-bold text-ink">
             {isEdit
-              ? `Edit Patient / Case (${caseQ.data?.regNo ?? ""})`
-              : "Add Patient & Medical Case (56 Fields)"}
+              ? `Edit Patient (${caseQ.data?.regNo ?? ""})`
+              : "Add Patient"}
           </h1>
           {caseQ.data && (
-            <p className="text-xs text-muted">
-              Patient ID: <span className="font-mono">{caseQ.data.patient.patientCode}</span>{" "}
-              &middot; Case Status: {caseQ.data.caseStatus}
-            </p>
+            <Badge tone={isDelivered ? "success" : "warning"}>
+              {isDelivered ? "Delivered" : "Pending"}
+            </Badge>
           )}
         </div>
-        <div className="flex gap-2">
-          {isEdit && (
-            <Button type="button" size="sm" onClick={() => setPrintModalOpen(true)}>
-              Print / Delivery
-            </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          {isEdit && allowedFormats.length > 0 && (
+            <div className="flex items-center overflow-hidden rounded-lg border border-accent/30 bg-surface">
+              <select
+                aria-label="Print Format"
+                value={printFormat}
+                onChange={(e) => setPrintFormat(e.target.value as ReportFormatCode)}
+                className="bg-surface px-2.5 py-1.5 text-xs font-medium text-ink outline-none"
+              >
+                {allowedFormats.map((code) => (
+                  <option key={code} value={code}>
+                    {REPORT_FORMAT_LABELS[code]}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                disabled={printing}
+                onClick={() => void handlePrint()}
+                className="inline-flex items-center gap-1.5 bg-accent px-3 py-1.5 text-xs font-semibold text-accent-fg transition hover:bg-accent-hover disabled:opacity-50"
+              >
+                <Printer className="h-3.5 w-3.5" />
+                {printing ? "..." : "Print"}
+              </button>
+            </div>
           )}
           <Button variant="secondary" size="sm" onClick={() => navigate("/reports")}>
-            Back to Report List
+            <ArrowLeft className="h-3.5 w-3.5" />
+            Back to Reports
           </Button>
         </div>
       </div>
 
-      {/* Non-Blocking Live Attachment Status Strip (D-06) */}
+      {/* Non-Blocking Live Attachment Status Strip (Done / Not Available) */}
       <Card>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-3 text-xs">
-            <div className="flex items-center gap-1.5">
-              <span className="font-semibold text-muted">Photo:</span>
-              <Badge tone={statusTone(photoAtt?.computedStatus ?? "MISSING")}>
-                {photoAtt?.computedStatus ?? "MISSING"}
-              </Badge>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <span className="font-semibold text-muted">Fingerprint:</span>
-              <Badge tone={statusTone(fingerAtt?.computedStatus ?? "MISSING")}>
-                {fingerAtt?.computedStatus ?? "MISSING"}
-              </Badge>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <span className="font-semibold text-muted">X-Ray:</span>
-              <Badge tone={statusTone(xrayAtt?.computedStatus ?? "MISSING")}>
-                {xrayAtt?.computedStatus ?? "MISSING"}
-              </Badge>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <span className="font-semibold text-muted">Barcode &amp; QR:</span>
-              <Badge tone="success">Auto-Generated on Print</Badge>
-            </div>
-          </div>
-
-          {isEdit && hasPermission(PERMISSIONS.ATTACHMENT_UPLOAD) && (
-            <div className="flex flex-wrap items-center gap-2">
-              <label className="cursor-pointer rounded border border-subtle bg-surface-alt px-2.5 py-1 text-xs font-medium hover:bg-app">
-                Upload Photo
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-2.5 text-xs">
+          <div className="flex items-center gap-2">
+            <span className="font-semibold text-ink">Photo:</span>
+            <Badge tone={photoDone ? "success" : "neutral"}>
+              {photoDone ? "Done" : "Not Available"}
+            </Badge>
+            {isEdit && hasPermission(PERMISSIONS.ATTACHMENT_UPLOAD) && (
+              <label className="cursor-pointer rounded-md border border-subtle bg-surface-alt px-2 py-0.5 text-[11px] font-semibold text-accent transition hover:border-accent hover:bg-app">
+                Change
                 <input
                   type="file"
                   accept="image/*"
@@ -620,19 +631,42 @@ export function CaseFormPage() {
                   onChange={(e) => void handleQuickUpload("PHOTO", e)}
                 />
               </label>
-              {hasPermission(PERMISSIONS.ATTACHMENT_VERIFY) && (
-                <label className="cursor-pointer rounded border border-subtle bg-surface-alt px-2.5 py-1 text-xs font-medium hover:bg-app">
-                  Upload X-Ray
-                  <input
-                    type="file"
-                    accept="image/*,.pdf"
-                    className="hidden"
-                    onChange={(e) => void handleQuickUpload("XRAY", e)}
-                  />
-                </label>
-              )}
-            </div>
-          )}
+            )}
+          </div>
+
+          <div className="flex items-center gap-2">
+            <span className="font-semibold text-ink">Fingerprint:</span>
+            <Badge tone={fingerDone ? "success" : "neutral"}>
+              {fingerDone ? "Done" : "Not Available"}
+            </Badge>
+            {isEdit && (
+              <Link
+                to="/"
+                className="inline-flex items-center gap-1 rounded-md border border-subtle bg-surface-alt px-2 py-0.5 text-[11px] font-semibold text-accent transition hover:border-accent hover:bg-app"
+              >
+                <Fingerprint className="h-3 w-3" />
+                Change
+              </Link>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2">
+            <span className="font-semibold text-ink">X-Ray:</span>
+            <Badge tone={xrayDone ? "success" : "neutral"}>
+              {xrayDone ? "Done" : "Not Available"}
+            </Badge>
+            {isEdit && hasPermission(PERMISSIONS.ATTACHMENT_VERIFY) && (
+              <label className="cursor-pointer rounded-md border border-subtle bg-surface-alt px-2 py-0.5 text-[11px] font-semibold text-accent transition hover:border-accent hover:bg-app">
+                Change
+                <input
+                  type="file"
+                  accept="image/*,.pdf"
+                  className="hidden"
+                  onChange={(e) => void handleQuickUpload("XRAY", e)}
+                />
+              </label>
+            )}
+          </div>
         </div>
       </Card>
 
@@ -641,8 +675,7 @@ export function CaseFormPage() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span>
               Existing patient found for this Passport + Nationality:{" "}
-              <strong>{dupPatient.fullName}</strong> ({dupPatient.patientCode},{" "}
-              {dupPatient.casesCount} prior case(s)).
+              <strong>{dupPatient.fullName}</strong> ({dupPatient.casesCount} prior report(s)).
             </span>
             <Button size="sm" type="button" onClick={applyExistingPatient}>
               Use Existing Patient (Repeat Visit)
@@ -1269,39 +1302,6 @@ export function CaseFormPage() {
                 onChange={(e) => updateField("receiptInWord", e.target.value)}
               />
             </div>
-
-            {/* Operational Metadata (Medical Type + Reference) */}
-            <div className="grid grid-cols-[155px_1fr] items-center gap-2">
-              <label className={labelCls}>MEDICAL TYPE :</label>
-              <select
-                className={inputCls}
-                value={form.medicalTypeId}
-                onChange={(e) => updateField("medicalTypeId", e.target.value)}
-              >
-                <option value="">-- Optional --</option>
-                {(medTypesQ.data?.items ?? []).map((mt) => (
-                  <option key={mt.id} value={mt.id}>
-                    {mt.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="grid grid-cols-[155px_1fr] items-center gap-2">
-              <label className={labelCls}>REFERENCE :</label>
-              <select
-                className={inputCls}
-                value={form.referenceId}
-                onChange={(e) => updateField("referenceId", e.target.value)}
-              >
-                <option value="">-- Optional --</option>
-                {(refsQ.data?.items ?? []).map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.name}
-                  </option>
-                ))}
-              </select>
-            </div>
           </div>
 
           <hr className="my-5 border-subtle" />
@@ -1362,27 +1362,14 @@ export function CaseFormPage() {
             </div>
           </div>
 
-          <div className="mt-6 flex flex-wrap gap-3">
-            <Button
-              type="button"
-              variant="secondary"
-              disabled={submitting}
-              onClick={() => void saveCase(true)}
-            >
-              Save as Draft
-            </Button>
+          <div className="mt-6 flex justify-end">
             <Button type="submit" disabled={submitting}>
-              {submitting ? "Saving..." : isEdit ? "Update Case" : "Save Patient / Case"}
+              <Save className="h-4 w-4" />
+              {submitting ? "Saving..." : "Save"}
             </Button>
           </div>
         </Card>
       </form>
-      <PrintDeliveryModal
-        caseId={id ?? null}
-        regNo={form.regNo}
-        open={printModalOpen}
-        onClose={() => setPrintModalOpen(false)}
-      />
     </div>
   );
 }

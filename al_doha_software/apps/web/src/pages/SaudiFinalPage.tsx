@@ -23,7 +23,6 @@ interface ReferenceItem {
 interface SaudiFinalRecordItem {
   id: string;
   patientId: string | null;
-  patientCode: string | null;
   passengerName: string;
   passportNoRaw: string;
   passportNoNorm: string;
@@ -58,7 +57,6 @@ export function SaudiFinalPage() {
   const [passengerName, setPassengerName] = useState("");
   const [linkedPatient, setLinkedPatient] = useState<{
     id: string;
-    patientCode: string;
     fullName: string;
   } | null>(null);
   const [referenceId, setReferenceId] = useState("");
@@ -197,14 +195,14 @@ export function SaudiFinalPage() {
     try {
       const res = await apiFetch<{
         matched: boolean;
-        patient: { id: string; patientCode: string; fullName: string } | null;
+        patient: { id: string; fullName: string } | null;
       }>(`/api/saudi-final/lookup?passportNo=${encodeURIComponent(passportNo.trim())}`);
       if (res.matched && res.patient) {
         setLinkedPatient(res.patient);
         if (!passengerName.trim()) setPassengerName(res.patient.fullName);
         setFeedback({
           tone: "success",
-          message: `Matched existing patient ${res.patient.patientCode} (${res.patient.fullName}).`,
+          message: `Matched existing patient (${res.patient.fullName}).`,
         });
       } else {
         setLinkedPatient(null);
@@ -365,8 +363,7 @@ export function SaudiFinalPage() {
 
               {linkedPatient && (
                 <div className="rounded bg-emerald-500/10 px-3 py-1.5 text-xs text-success">
-                  Linked Patient: <strong>{linkedPatient.patientCode}</strong> (
-                  {linkedPatient.fullName})
+                  Linked Patient: <strong>{linkedPatient.fullName}</strong>
                 </div>
               )}
 
@@ -545,7 +542,7 @@ export function SaudiFinalPage() {
                     </td>
                     <td className="py-2 font-medium text-ink">{rec.passengerName}</td>
                     <td className="py-2 font-mono">{rec.passportNoRaw}</td>
-                    <td className="py-2 font-mono text-muted">{rec.patientCode ?? "Standalone"}</td>
+                    <td className="py-2 font-mono text-muted">{rec.patientId ? "Linked" : "Standalone"}</td>
                     <td className="py-2">{rec.referenceName ?? "-"}</td>
                     <td className="py-2">{new Date(rec.capturedAt).toLocaleString()}</td>
                     <td className="py-2">

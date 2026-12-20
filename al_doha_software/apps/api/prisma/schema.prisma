@@ -88,7 +88,6 @@ model User {
   registeredBridges     BridgeInstallation[]   @relation("BridgeRegistrar")
   issuedSnapshots       IssuedReportSnapshot[] @relation("SnapshotIssuer")
   printEvents           PrintEvent[]           @relation("SnapshotPrinter")
-  deliveryEvents        DeliveryEvent[]        @relation("CaseDeliverer")
   dailyCountBatches     DailyCountBatch[]      @relation("DailyCountCreator")
   financialCharges      FinancialCharge[]      @relation("ChargeCreator")
   financialPayments     FinancialPayment[]     @relation("PaymentReceiver")
@@ -199,7 +198,6 @@ model Reference {
   createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
   defaultAgency     Agency?            @relation(fields: [defaultAgencyId], references: [id])
-  medicalCases      MedicalCase[]
   financialCharges  FinancialCharge[]
   financialPayments FinancialPayment[]
   saudiFinalRecords SaudiFinalRecord[]
@@ -218,7 +216,6 @@ model MedicalType {
   createdAt        DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
   defaultCountry    Country?              @relation(fields: [defaultCountryId], references: [id])
   priceHistory      MedicalPriceHistory[]
-  medicalCases      MedicalCase[]
   dailyCountBatches DailyCountBatch[]
   financialCharges  FinancialCharge[]
 
@@ -325,15 +322,8 @@ enum MedicalStatus {
 }
 
 enum CaseStatus {
-  DRAFT
-  AWAITING_ATTACHMENTS
-  READY_FOR_REPORT
-  ISSUED
-  PRINTED
+  PENDING
   DELIVERED
-  REQUIRES_CORRECTION
-  CANCELLED
-  ARCHIVED
 }
 
 enum AttachmentType {
@@ -365,7 +355,6 @@ enum VerificationStatus {
 
 model Patient {
   id                    String    @id @db.Uuid
-  patientCode           String    @unique @map("patient_code") @db.VarChar(24)
   fullName              String    @map("full_name") @db.VarChar(160)
   fatherName            String?   @map("father_name") @db.VarChar(160)
   motherName            String?   @map("mother_name") @db.VarChar(160)
@@ -412,10 +401,8 @@ model MedicalCase {
   regNo             String        @map("reg_no") @db.VarChar(60)
   patientId         String        @map("patient_id") @db.Uuid
   passportId        String        @map("passport_id") @db.Uuid
-  medicalTypeId     String?       @map("medical_type_id") @db.Uuid
   countryId         String        @map("country_id") @db.Uuid
   agencyId          String?       @map("agency_id") @db.Uuid
-  referenceId       String?       @map("reference_id") @db.Uuid
   companyName       String?       @map("company_name") @db.VarChar(160)
   regDate           DateTime      @map("reg_date") @db.Date
   examDate          DateTime?     @map("exam_date") @db.Date
@@ -426,7 +413,7 @@ model MedicalCase {
   receiptAmountText String?       @map("receipt_amount_text") @db.VarChar(60)
   receiptPaidText   String?       @map("receipt_paid_text") @db.VarChar(60)
   receiptInWord     String?       @map("receipt_in_word") @db.VarChar(250)
-  caseStatus        CaseStatus    @default(AWAITING_ATTACHMENTS) @map("case_status")
+  caseStatus        CaseStatus    @default(PENDING) @map("case_status")
   isArchived        Boolean       @default(false) @map("is_archived")
   createdById       String?       @map("created_by") @db.Uuid
   createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -434,16 +421,13 @@ model MedicalCase {
 
   patient     Patient          @relation(fields: [patientId], references: [id])
   passport    PatientPassport  @relation(fields: [passportId], references: [id])
-  medicalType MedicalType?     @relation(fields: [medicalTypeId], references: [id])
   country     Country          @relation(fields: [countryId], references: [id])
   agency      Agency?          @relation(fields: [agencyId], references: [id])
-  reference   Reference?       @relation(fields: [referenceId], references: [id])
   createdBy   User?            @relation("CaseCreator", fields: [createdById], references: [id])
   exam           MedicalCaseExam?
   attachments    Attachment[]
   syncOperations SyncOperation[]
   snapshots      IssuedReportSnapshot[]
-  deliveryEvents DeliveryEvent[]
 
   @@index([regDate(sort: Desc)])
   @@index([caseStatus])
@@ -702,22 +686,6 @@ model PrintEvent {
 
   @@index([snapshotId, printedAt])
   @@map("print_events")
-}
-
-model DeliveryEvent {
-  id             String   @id @db.Uuid
-  caseId         String   @map("case_id") @db.Uuid
-  deliveredById  String?  @map("delivered_by") @db.Uuid
-  deliveredAt    DateTime @default(now()) @map("delivered_at") @db.Timestamptz(6)
-  receivedByName String   @map("received_by_name") @db.VarChar(160)
-  receiverPhone  String?  @map("receiver_phone") @db.VarChar(40)
-  notes          String?  @db.VarChar(300)
-
-  medicalCase MedicalCase @relation(fields: [caseId], references: [id], onDelete: Cascade)
-  deliveredBy User?       @relation("CaseDeliverer", fields: [deliveredById], references: [id])
-
-  @@index([caseId, deliveredAt(sort: Desc)])
-  @@map("delivery_events")
 }
 
 // ============================================================

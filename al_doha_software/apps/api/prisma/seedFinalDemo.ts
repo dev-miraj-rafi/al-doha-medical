@@ -166,7 +166,6 @@ async function cleanWipeDevSystem(): Promise<void> {
       financial_payments,
       financial_charges,
       daily_count_batches,
-      delivery_events,
       print_events,
       issued_report_snapshots,
       report_templates,
@@ -197,7 +196,6 @@ async function cleanWipeDevSystem(): Promise<void> {
   `);
   await prisma.$executeRawUnsafe(`ALTER TABLE audit_logs ENABLE TRIGGER trg_audit_logs_append_only`);
 
-  await prisma.$executeRawUnsafe(`ALTER SEQUENCE patient_code_seq RESTART WITH 1`);
   await prisma.$executeRawUnsafe(`ALTER SEQUENCE charge_no_seq RESTART WITH 1`);
   await prisma.$executeRawUnsafe(`ALTER SEQUENCE payment_no_seq RESTART WITH 1`);
   await prisma.$executeRawUnsafe(`ALTER SEQUENCE expense_no_seq RESTART WITH 1`);
@@ -400,13 +398,11 @@ async function seedFinalDemoDataset(): Promise<void> {
     const patientId = generateUuidV7();
     const passportId = generateUuidV7();
     const caseId = generateUuidV7();
-    const patientCode = await nextSeqCode("patient_code_seq", "PAT", 6);
     const passportNorm = normalizePassportNo(p.passport);
 
     await prisma.patient.create({
       data: {
         id: patientId,
-        patientCode,
         fullName: p.name,
         fatherName: p.father,
         motherName: p.mother,
@@ -434,18 +430,11 @@ async function seedFinalDemoDataset(): Promise<void> {
     });
 
     const initialCaseStatus =
-      p.attMode === "VERIFIED_DELIVERED"
+      p.attMode === "VERIFIED_DELIVERED" || p.attMode === "VERIFIED_PRINTED"
         ? "DELIVERED"
-        : p.attMode === "VERIFIED_PRINTED"
-          ? "PRINTED"
-          : p.attMode === "VERIFIED_ISSUED"
-            ? "ISSUED"
-            : p.attMode === "READY"
-              ? "READY_FOR_REPORT"
-              : "AWAITING_ATTACHMENTS";
+        : "PENDING";
 
     const countryId = countryByName.get(p.country)!;
-    const medTypeId = medTypeByName.get(p.medType)!;
     const agency = agencyRows[p.agencyIdx]!;
     const ref = refRows[p.refIdx]!;
 
@@ -455,10 +444,8 @@ async function seedFinalDemoDataset(): Promise<void> {
         regNo: prefix,
         patientId,
         passportId,
-        medicalTypeId: medTypeId,
         countryId,
         agencyId: agency.id,
-        referenceId: ref.id,
         companyName: "AL-ARABIA CONTRACTING CO.",
         regDate: toUtcDate(regDateIso),
         examDate: toUtcDate(regDateIso),
@@ -709,18 +696,6 @@ async function seedFinalDemoDataset(): Promise<void> {
             snapshotId: snapId,
             printedById: itExecId,
             isReprint: false,
-          },
-        });
-      }
-
-      if (p.attMode === "VERIFIED_DELIVERED") {
-        await prisma.deliveryEvent.create({
-          data: {
-            id: generateUuidV7(),
-            caseId,
-            deliveredById: itExecId,
-            receivedByName: `${p.name} (Self)`,
-            receiverPhone: "01711-000999",
           },
         });
       }

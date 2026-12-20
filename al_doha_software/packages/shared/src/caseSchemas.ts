@@ -1,6 +1,5 @@
 import { z } from "zod";
 import {
-  ATTACHMENT_COMPUTED_STATUSES,
   CASE_STATUSES,
   GENDER_OPTIONS,
   LEPROSY_OPTIONS,
@@ -34,7 +33,6 @@ const optUuid = z
 
 export const caseCreateSchema = z.object({
   existingPatientId: optUuid,
-  saveAsDraft: z.boolean().optional().default(false),
 
   // 1. Case & Registration
   regNo: z.string().trim().min(2).max(60),
@@ -42,9 +40,7 @@ export const caseCreateSchema = z.object({
   examDate: isoDateOptional,
   expiryDate: isoDateOptional,
   countryId: z.string().uuid(),
-  medicalTypeId: optUuid,
   agencyId: optUuid,
-  referenceId: optUuid,
   companyName: optText(160),
 
   // 2. Personal Info
@@ -124,14 +120,10 @@ export const caseUpdateSchema = caseCreateSchema.partial();
 
 export const caseListQuerySchema = z.object({
   q: z.string().trim().optional(),
+  date: isoDateOptional,
   fromDate: isoDateOptional,
   toDate: isoDateOptional,
-  countryId: optUuid,
-  medicalTypeId: optUuid,
-  agencyId: optUuid,
-  referenceId: optUuid,
   caseStatus: z.enum(CASE_STATUSES).optional(),
-  attachmentStatus: z.enum(ATTACHMENT_COMPUTED_STATUSES).optional(),
   includeArchived: z
     .enum(["true", "false"])
     .optional()
@@ -141,7 +133,6 @@ export const caseListQuerySchema = z.object({
 });
 
 export const caseArchiveSchema = z.object({
-  status: z.enum(["ARCHIVED", "CANCELLED"]),
   reason: z.string().trim().min(3).max(300),
 });
 

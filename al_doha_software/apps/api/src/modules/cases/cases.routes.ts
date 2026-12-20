@@ -153,22 +153,14 @@ casesRouter.get(
       if (!q.includeArchived) {
         where.isArchived = false;
       }
-      if (q.countryId) where.countryId = q.countryId;
-      if (q.medicalTypeId) where.medicalTypeId = q.medicalTypeId;
-      if (q.agencyId) where.agencyId = q.agencyId;
-      if (q.referenceId) where.referenceId = q.referenceId;
       if (q.caseStatus) where.caseStatus = q.caseStatus;
 
-      if (q.fromDate || q.toDate) {
+      if (q.date) {
+        where.regDate = toUtcDate(q.date);
+      } else if (q.fromDate || q.toDate) {
         where.regDate = {
           ...(q.fromDate ? { gte: toUtcDate(q.fromDate) } : {}),
           ...(q.toDate ? { lte: toUtcDate(q.toDate) } : {}),
-        };
-      }
-
-      if (q.attachmentStatus) {
-        where.attachments = {
-          some: { computedStatus: q.attachmentStatus },
         };
       }
 
@@ -177,7 +169,7 @@ casesRouter.get(
         where.OR = [
           { regNo: { contains: q.q, mode: "insensitive" } },
           { patient: { fullName: { contains: q.q, mode: "insensitive" } } },
-          { patient: { patientCode: { contains: q.q, mode: "insensitive" } } },
+          { passport: { passportNoRaw: { contains: q.q, mode: "insensitive" } } },
           ...(passportNorm
             ? [{ passport: { passportNoNorm: { contains: passportNorm } } }]
             : []),
@@ -193,12 +185,9 @@ casesRouter.get(
           skip,
           take: q.pageSize,
           include: {
-            patient: { select: { id: true, patientCode: true, fullName: true } },
+            patient: { select: { id: true, fullName: true } },
             passport: { select: { passportNoRaw: true } },
             country: { select: { id: true, name: true } },
-            medicalType: { select: { id: true, name: true } },
-            agency: { select: { id: true, name: true } },
-            reference: { select: { id: true, name: true } },
             attachments: {
               select: {
                 attachmentType: true,
@@ -220,24 +209,16 @@ casesRouter.get(
           );
           return {
             id: mc.id,
-            patientId: mc.patient.id,
+            regNo: mc.regNo,
             patientName: mc.patient.fullName,
             passportNo: mc.passport.passportNoRaw,
-            patientCode: mc.patient.patientCode,
-            regNo: mc.regNo,
             countryName: mc.country.name,
-            medicalTypeName: mc.medicalType?.name ?? null,
-            agencyName: mc.agency?.name ?? null,
             regDate: mc.regDate.toISOString().slice(0, 10),
             reportDate: (mc.examDate ?? mc.regDate).toISOString().slice(0, 10),
-            referenceName: mc.reference?.name ?? null,
             photoStatus: attMap.get("PHOTO")?.computedStatus ?? "MISSING",
             fingerprintStatus: attMap.get("FINGERPRINT")?.computedStatus ?? "MISSING",
             xrayStatus: attMap.get("XRAY")?.computedStatus ?? "MISSING",
-            medicalStatus: mc.medicalStatus,
             caseStatus: mc.caseStatus,
-            deliveryStatus: mc.caseStatus === "DELIVERED" ? "DELIVERED" : "PENDING",
-            isArchived: mc.isArchived,
           };
         }),
       });
@@ -259,9 +240,7 @@ casesRouter.get(
           patient: true,
           passport: true,
           country: { select: { id: true, name: true } },
-          medicalType: { select: { id: true, code: true, name: true } },
           agency: { select: { id: true, name: true } },
-          reference: { select: { id: true, name: true } },
           exam: true,
           attachments: {
             include: {
@@ -290,12 +269,8 @@ casesRouter.get(
         expiryDate: toIsoDate(mc.expiryDate),
         countryId: mc.countryId,
         countryName: mc.country.name,
-        medicalTypeId: mc.medicalTypeId,
-        medicalTypeName: mc.medicalType?.name ?? null,
         agencyId: mc.agencyId,
         agencyName: mc.agency?.name ?? null,
-        referenceId: mc.referenceId,
-        referenceName: mc.reference?.name ?? null,
         companyName: mc.companyName,
         ageYears: mc.ageYears,
         medicalStatus: mc.medicalStatus,
@@ -307,7 +282,6 @@ casesRouter.get(
         isArchived: mc.isArchived,
         patient: {
           id: mc.patient.id,
-          patientCode: mc.patient.patientCode,
           fullName: mc.patient.fullName,
           fatherName: mc.patient.fatherName,
           motherName: mc.patient.motherName,
@@ -427,16 +401,9 @@ casesRouter.post(
             passportId = newPp.id;
           }
         } else {
-          const seqRows = await tx.$queryRaw<Array<{ nextval: bigint }>>`
-            SELECT nextval('patient_code_seq')
-          `;
-          const seqNum = Number(seqRows[0]!.nextval);
-          const patientCode = `PAT-${String(seqNum).padStart(6, "0")}`;
-
           const p = await tx.patient.create({
             data: {
               id: generateUuidV7(),
-              patientCode,
               fullName: body.fullName,
               fatherName: body.fatherName,
               motherName: body.motherName,
@@ -473,10 +440,8 @@ casesRouter.post(
             regNo: regNoTrimmed,
             patientId,
             passportId,
-            medicalTypeId: body.medicalTypeId,
             countryId: body.countryId,
             agencyId: body.agencyId,
-            referenceId: body.referenceId,
             companyName: body.companyName,
             regDate: toUtcDate(body.regDate),
             examDate: body.examDate ? toUtcDate(body.examDate) : null,
@@ -487,7 +452,7 @@ casesRouter.post(
             receiptAmountText: body.receiptAmountText,
             receiptPaidText: body.receiptPaidText,
             receiptInWord: body.receiptInWord,
-            caseStatus: body.saveAsDraft ? "DRAFT" : "AWAITING_ATTACHMENTS",
+            caseStatus: "PENDING",
             createdById: req.auth!.id,
           },
         });
@@ -613,13 +578,6 @@ casesRouter.patch(
         nextExpiryDate = toUtcDate(calculateExpiryDate(effectiveRegDate));
       }
 
-      const nextCaseStatus =
-        body.saveAsDraft === true
-          ? "DRAFT"
-          : body.saveAsDraft === false && existing.caseStatus === "DRAFT"
-            ? "AWAITING_ATTACHMENTS"
-            : existing.caseStatus;
-
       const updated = await prisma.$transaction(async (tx) => {
         const nextPassportNo = body.passportNo?.trim() ?? existing.passport.passportNoRaw;
         const nextPassportNorm = normalizePassportNo(nextPassportNo);
@@ -670,12 +628,8 @@ casesRouter.patch(
           where: { id },
           data: {
             regNo: body.regNo?.trim() ?? existing.regNo,
-            medicalTypeId:
-              body.medicalTypeId !== undefined ? body.medicalTypeId : existing.medicalTypeId,
             countryId: body.countryId ?? existing.countryId,
             agencyId: body.agencyId !== undefined ? body.agencyId : existing.agencyId,
-            referenceId:
-              body.referenceId !== undefined ? body.referenceId : existing.referenceId,
             companyName:
               body.companyName !== undefined ? body.companyName : existing.companyName,
             regDate: toUtcDate(effectiveRegDate),
@@ -699,7 +653,6 @@ casesRouter.patch(
                 : existing.receiptPaidText,
             receiptInWord:
               body.receiptInWord !== undefined ? body.receiptInWord : existing.receiptInWord,
-            caseStatus: nextCaseStatus,
           },
         });
 
@@ -807,15 +760,14 @@ casesRouter.patch(
         const mc = await tx.medicalCase.update({
           where: { id },
           data: {
-            caseStatus: body.status,
-            isArchived: body.status === "ARCHIVED",
+            isArchived: true,
           },
         });
         await recordAudit(
           {
             actorUserId: req.auth!.id,
             actorRole: req.auth!.roleCode,
-            eventType: body.status === "ARCHIVED" ? "CASE_ARCHIVED" : "CASE_CANCELLED",
+            eventType: "CASE_ARCHIVED",
             entityType: "medical_case",
             entityId: id,
             beforeSummary: { caseStatus: existing.caseStatus, isArchived: existing.isArchived },

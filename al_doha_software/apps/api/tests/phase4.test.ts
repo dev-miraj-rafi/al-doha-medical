@@ -42,7 +42,6 @@ async function resetTestDb() {
       financial_payments,
       financial_charges,
       daily_count_batches,
-      delivery_events,
       print_events,
       issued_report_snapshots,
       report_templates,
@@ -71,7 +70,6 @@ async function resetTestDb() {
       backup_runs
     CASCADE
   `);
-  await prisma.$executeRawUnsafe(`ALTER SEQUENCE patient_code_seq RESTART WITH 1`);
   await seedCoreData(prisma);
 }
 
@@ -164,28 +162,25 @@ describe("Phase 4 Five Blank-A4 Print Formats, Snapshots, Delivery & Public Veri
     expect(reprintSnap.body.payload.patient.full_name).toBe("ORIGINAL PASSENGER NAME");
     expect(reprintSnap.body.payload.case.remarks).toBe("FIT FOR WORK");
 
-    // 4. Print event transitions ISSUED -> PRINTED (never auto-marks DELIVERED)
+    // 4. Opening snapshot keeps caseStatus PENDING until final Print button is clicked!
+    const listBeforePrint = await itUser.get("/api/cases?q=F-26-4040");
+    expect(listBeforePrint.body.items[0].caseStatus).toBe("PENDING");
+
+    // 5. Clicking final Print posts print-events and marks report DELIVERED
     const printEv = await itUser
       .post(`/api/print/snapshots/${qrSnapId}/print-events`)
       .set("x-csrf-token", itCsrf)
       .send({});
     expect(printEv.status).toBe(201);
     expect(printEv.body.isReprint).toBe(false);
+    expect(printEv.body.caseStatus).toBe("DELIVERED");
 
     const listAfterPrint = await itUser.get("/api/cases?q=F-26-4040");
-    expect(listAfterPrint.body.items[0].caseStatus).toBe("PRINTED");
-    expect(listAfterPrint.body.items[0].deliveryStatus).toBe("PENDING");
-
-    // 5. Explicit Delivery sets DELIVERED and updates Dashboard deliveredReports
-    const deliverRes = await itUser
-      .post(`/api/print/cases/${caseId}/deliver`)
-      .set("x-csrf-token", itCsrf)
-      .send({ receivedByName: "Passenger Self", receiverPhone: "01700000000" });
-    expect(deliverRes.status).toBe(201);
-    expect(deliverRes.body.caseStatus).toBe("DELIVERED");
+    expect(listAfterPrint.body.items[0].caseStatus).toBe("DELIVERED");
 
     const dash = await itUser.get("/api/dashboard/summary");
     expect(dash.body.deliveredReports).toBe(1);
+    expect(dash.body.pendingReports).toBe(0);
 
     // 6. Public Verify API exposes minimal fields only; unknown token returns NOT_FOUND
     const verifyValid = await request(app).get(`/api/public/verify/${qrToken}`);

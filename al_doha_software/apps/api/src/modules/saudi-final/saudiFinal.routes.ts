@@ -43,7 +43,6 @@ function serializeSaudiFinal(r: any) {
   return {
     id: r.id,
     patientId: r.patientId,
-    patientCode: r.patient?.patientCode ?? null,
     passengerName: r.passengerName,
     passportNoRaw: r.passportNoRaw,
     passportNoNorm: r.passportNoNorm,
@@ -84,7 +83,7 @@ saudiFinalRouter.get(
       const passportRow = await prisma.patientPassport.findFirst({
         where: { passportNoNorm: norm },
         include: {
-          patient: { select: { id: true, patientCode: true, fullName: true } },
+          patient: { select: { id: true, fullName: true } },
         },
         orderBy: [{ isCurrent: "desc" }, { createdAt: "desc" }],
       });
@@ -98,7 +97,6 @@ saudiFinalRouter.get(
         matched: true,
         patient: {
           id: passportRow.patient.id,
-          patientCode: passportRow.patient.patientCode,
           fullName: passportRow.patient.fullName,
           passportNoRaw: passportRow.passportNoRaw,
           passportNoNorm: passportRow.passportNoNorm,
@@ -181,7 +179,6 @@ saudiFinalRouter.post(
               status: "ACTIVE",
             },
             include: {
-              patient: { select: { patientCode: true } },
               reference: { select: { name: true } },
               capturedBy: { select: { fullName: true } },
             },
@@ -277,7 +274,6 @@ saudiFinalRouter.get(
       const records = await prisma.saudiFinalRecord.findMany({
         where,
         include: {
-          patient: { select: { patientCode: true } },
           reference: { select: { name: true } },
           capturedBy: { select: { fullName: true } },
         },
@@ -325,7 +321,6 @@ saudiFinalRouter.patch(
             notes: input.notes !== undefined ? input.notes : existing.notes,
           },
           include: {
-            patient: { select: { patientCode: true } },
             reference: { select: { name: true } },
             capturedBy: { select: { fullName: true } },
           },

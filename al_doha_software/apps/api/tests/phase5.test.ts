@@ -42,7 +42,6 @@ async function resetTestDb() {
       financial_payments,
       financial_charges,
       daily_count_batches,
-      delivery_events,
       print_events,
       issued_report_snapshots,
       report_templates,
@@ -71,7 +70,6 @@ async function resetTestDb() {
       backup_runs
     CASCADE
   `);
-  await prisma.$executeRawUnsafe(`ALTER SEQUENCE patient_code_seq RESTART WITH 1`);
   await prisma.$executeRawUnsafe(`ALTER SEQUENCE charge_no_seq RESTART WITH 1`);
   await prisma.$executeRawUnsafe(`ALTER SEQUENCE payment_no_seq RESTART WITH 1`);
   await prisma.$executeRawUnsafe(`ALTER SEQUENCE expense_no_seq RESTART WITH 1`);

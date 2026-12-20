@@ -78,7 +78,6 @@ attachmentsRouter.get(
         caseWhere.OR = [
           { regNo: { contains: q, mode: "insensitive" } },
           { patient: { fullName: { contains: q, mode: "insensitive" } } },
-          { patient: { patientCode: { contains: q, mode: "insensitive" } } },
           ...(passportNorm
             ? [{ passport: { passportNoNorm: { contains: passportNorm } } }]
             : []),
@@ -101,7 +100,7 @@ attachmentsRouter.get(
               id: true,
               regNo: true,
               regDate: true,
-              patient: { select: { id: true, patientCode: true, fullName: true } },
+              patient: { select: { id: true, fullName: true } },
               passport: { select: { passportNoRaw: true } },
             },
           },
@@ -130,7 +129,6 @@ attachmentsRouter.get(
           regNo: a.medicalCase.regNo,
           regDate: a.medicalCase.regDate.toISOString().slice(0, 10),
           patientId: a.medicalCase.patient.id,
-          patientCode: a.medicalCase.patient.patientCode,
           patientName: a.medicalCase.patient.fullName,
           passportNo: a.medicalCase.passport.passportNoRaw,
           attachmentType: a.attachmentType,
@@ -232,13 +230,6 @@ attachmentsRouter.post(
               computedStatus: "UPLOADED",
             },
           });
-
-          if (mc.caseStatus === "READY_FOR_REPORT") {
-            await tx.medicalCase.update({
-              where: { id: caseId },
-              data: { caseStatus: "AWAITING_ATTACHMENTS" },
-            });
-          }
 
           await recordAudit(
             {
@@ -353,25 +344,6 @@ attachmentsRouter.patch(
             where: { id: version.attachmentId },
             data: { computedStatus },
           });
-        }
-
-        // Update informational case readiness if all 3 attachments are VERIFIED (non-blocking per D-06)
-        const allCaseAtts = await tx.attachment.findMany({
-          where: { caseId: version.attachment.caseId },
-        });
-        const mc = await tx.medicalCase.findUnique({
-          where: { id: version.attachment.caseId },
-        });
-        if (mc && mc.caseStatus === "AWAITING_ATTACHMENTS") {
-          const allVerified =
-            allCaseAtts.length === 3 &&
-            allCaseAtts.every((a) => a.computedStatus === "VERIFIED");
-          if (allVerified) {
-            await tx.medicalCase.update({
-              where: { id: mc.id },
-              data: { caseStatus: "READY_FOR_REPORT" },
-            });
-          }
         }
 
         await recordAudit(

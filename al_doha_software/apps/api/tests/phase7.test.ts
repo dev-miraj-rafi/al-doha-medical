@@ -62,7 +62,6 @@ async function resetTestDb() {
       financial_payments,
       financial_charges,
       daily_count_batches,
-      delivery_events,
       print_events,
       issued_report_snapshots,
       report_templates,
@@ -91,7 +90,6 @@ async function resetTestDb() {
       backup_runs
     CASCADE
   `);
-  await prisma.$executeRawUnsafe(`ALTER SEQUENCE patient_code_seq RESTART WITH 1`);
   await seedCoreData(prisma);
 }
 
@@ -246,7 +244,7 @@ describe("Phase 7 Saudi Final Management (R2 High-Res JPEG, ZIP Export & 60-Day 
       .field("referenceId", refsRes.body.items[0].id)
       .attach("photo", sampleJpgLarge, { filename: "cam1.jpg", contentType: "image/jpeg" });
     expect(cap1.status).toBe(201);
-    expect(cap1.body.record.patientCode).toBe(lookupRes.body.patient.patientCode);
+    expect(cap1.body.record.patientId).toBe(lookupRes.body.patient.id);
     expect(cap1.body.record.widthPx).toBeLessThanOrEqual(1200);
     expect(cap1.body.record.heightPx).toBeLessThanOrEqual(1600);
 

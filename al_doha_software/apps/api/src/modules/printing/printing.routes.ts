@@ -1,7 +1,6 @@
 import crypto from "node:crypto";
 import { Router } from "express";
 import {
-  confirmDeliverySchema,
   formatDateDDMMYYYY,
   generateUuidV7,
   issueSnapshotSchema,
@@ -67,21 +66,14 @@ printingRouter.get(
       const mc = await prisma.medicalCase.findUnique({ where: { id: caseId } });
       if (!mc) throw new HttpError(404, "Medical case not found");
 
-      const [snapshots, deliveryEvents] = await Promise.all([
-        prisma.issuedReportSnapshot.findMany({
-          where: { caseId },
-          orderBy: { issuedAt: "desc" },
-          include: {
-            issuedBy: { select: { username: true } },
-            _count: { select: { printEvents: true } },
-          },
-        }),
-        prisma.deliveryEvent.findMany({
-          where: { caseId },
-          orderBy: { deliveredAt: "desc" },
-          include: { deliveredBy: { select: { username: true } } },
-        }),
-      ]);
+      const snapshots = await prisma.issuedReportSnapshot.findMany({
+        where: { caseId },
+        orderBy: { issuedAt: "desc" },
+        include: {
+          issuedBy: { select: { username: true } },
+          _count: { select: { printEvents: true } },
+        },
+      });
 
       res.json({
         caseId: mc.id,
@@ -95,14 +87,6 @@ printingRouter.get(
           issuedBy: s.issuedBy?.username ?? null,
           printCount: s._count.printEvents,
           isRevoked: s.isRevoked,
-        })),
-        deliveryEvents: deliveryEvents.map((d) => ({
-          id: d.id,
-          deliveredAt: d.deliveredAt.toISOString(),
-          deliveredBy: d.deliveredBy?.username ?? null,
-          receivedByName: d.receivedByName,
-          receiverPhone: d.receiverPhone,
-          notes: d.notes,
         })),
       });
     } catch (err) {
@@ -277,17 +261,7 @@ printingRouter.post(
           },
         });
 
-        if (
-          mc.caseStatus === "DRAFT" ||
-          mc.caseStatus === "AWAITING_ATTACHMENTS" ||
-          mc.caseStatus === "READY_FOR_REPORT"
-        ) {
-          await tx.medicalCase.update({
-            where: { id: caseId },
-            data: { caseStatus: "ISSUED" },
-          });
-        }
-
+        // Issuing a preview snapshot keeps caseStatus as PENDING until final Print is clicked
         await recordAudit(
           {
             actorUserId: req.auth!.id,
@@ -330,6 +304,7 @@ printingRouter.get("/snapshots/:snapshotId", async (req, res, next) => {
     const snapshot = await prisma.issuedReportSnapshot.findUnique({
       where: { id: snapshotId },
       include: {
+        medicalCase: { select: { caseStatus: true } },
         template: { select: { version: true, paperSize: true } },
         printEvents: {
           orderBy: { printedAt: "desc" },
@@ -348,6 +323,7 @@ printingRouter.get("/snapshots/:snapshotId", async (req, res, next) => {
     res.json({
       id: snapshot.id,
       caseId: snapshot.caseId,
+      caseStatus: snapshot.medicalCase.caseStatus,
       formatCode: snapshot.formatCode,
       templateVersion: snapshot.template.version,
       paperSize: snapshot.template.paperSize,
@@ -400,11 +376,11 @@ printingRouter.post("/snapshots/:snapshotId/print-events", async (req, res, next
         },
       });
 
-      // Printing never auto-marks DELIVERED (FR-PAT-10)
-      if (snapshot.medicalCase.caseStatus === "ISSUED") {
+      // Clicking final Print marks the report as DELIVERED
+      if (snapshot.medicalCase.caseStatus !== "DELIVERED") {
         await tx.medicalCase.update({
           where: { id: snapshot.caseId },
-          data: { caseStatus: "PRINTED" },
+          data: { caseStatus: "DELIVERED" },
         });
       }
 
@@ -435,71 +411,10 @@ printingRouter.post("/snapshots/:snapshotId/print-events", async (req, res, next
       id: event.id,
       snapshotId,
       isReprint: event.isReprint,
+      caseStatus: "DELIVERED",
       printedAt: event.printedAt.toISOString(),
     });
   } catch (err) {
     next(err);
   }
 });
-
-printingRouter.post(
-  "/cases/:caseId/deliver",
-  requirePermission(PERMISSIONS.DELIVERY_CONFIRM),
-  async (req, res, next) => {
-    try {
-      const caseId = String(req.params.caseId);
-      const body = confirmDeliverySchema.parse(req.body);
-
-      const mc = await prisma.medicalCase.findUnique({ where: { id: caseId } });
-      if (!mc) throw new HttpError(404, "Medical case not found");
-      if (mc.isArchived) throw new HttpError(400, "Cannot deliver archived case");
-
-      const delivery = await prisma.$transaction(async (tx) => {
-        const de = await tx.deliveryEvent.create({
-          data: {
-            id: generateUuidV7(),
-            caseId,
-            deliveredById: req.auth!.id,
-            receivedByName: body.receivedByName,
-            receiverPhone: body.receiverPhone,
-            notes: body.notes,
-          },
-        });
-
-        await tx.medicalCase.update({
-          where: { id: caseId },
-          data: { caseStatus: "DELIVERED" },
-        });
-
-        await recordAudit(
-          {
-            actorUserId: req.auth!.id,
-            actorRole: req.auth!.roleCode,
-            eventType: "REPORT_DELIVERED",
-            entityType: "delivery_event",
-            entityId: de.id,
-            afterSummary: {
-              caseId,
-              regNo: mc.regNo,
-              receivedByName: body.receivedByName,
-            },
-            ipAddress: req.ip ?? null,
-          },
-          tx
-        );
-
-        return de;
-      });
-
-      res.status(201).json({
-        id: delivery.id,
-        caseId,
-        caseStatus: "DELIVERED",
-        deliveredAt: delivery.deliveredAt.toISOString(),
-        receivedByName: delivery.receivedByName,
-      });
-    } catch (err) {
-      next(err);
-    }
-  }
-);

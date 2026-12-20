@@ -82,7 +82,6 @@ async function resetTestDb() {
       financial_payments,
       financial_charges,
       daily_count_batches,
-      delivery_events,
       print_events,
       issued_report_snapshots,
       report_templates,
@@ -112,7 +111,6 @@ async function resetTestDb() {
     RESTART IDENTITY CASCADE
   `);
   await prisma.$executeRawUnsafe(`ALTER TABLE audit_logs ENABLE TRIGGER trg_audit_logs_append_only`);
-  await prisma.$executeRawUnsafe(`ALTER SEQUENCE patient_code_seq RESTART WITH 1`);
   await prisma.$executeRawUnsafe(`ALTER SEQUENCE charge_no_seq RESTART WITH 1`);
   await prisma.$executeRawUnsafe(`ALTER SEQUENCE payment_no_seq RESTART WITH 1`);
   await prisma.$executeRawUnsafe(`ALTER SEQUENCE expense_no_seq RESTART WITH 1`);
@@ -400,9 +398,7 @@ describe("Phase 9 Full System, Security, Entity-Relationship & Loaded-Data E2E A
           regNo: `F-26-810${i}`,
           regDate: "2026-12-16",
           countryId,
-          medicalTypeId: testMed.id,
           agencyId: i <= 3 ? agencyId : agencies[1].id,
-          referenceId: i <= 3 ? refAId : refBId,
           fullName: `E2E PASSENGER ${i}`,
           fatherName: `FATHER ${i}`,
           motherName: `MOTHER ${i}`,
@@ -457,9 +453,7 @@ describe("Phase 9 Full System, Security, Entity-Relationship & Loaded-Data E2E A
         regNo: "F-26-8199",
         regDate: "2026-12-17",
         countryId,
-        medicalTypeId: testMed.id,
         agencyId,
-        referenceId: refAId,
         fullName: "E2E PASSENGER 1",
         passportNo: "EA8100001",
         nationality: "BANGLADESHI",
@@ -467,12 +461,12 @@ describe("Phase 9 Full System, Security, Entity-Relationship & Loaded-Data E2E A
     expect(repeatCase.status).toBe(201);
     expect(repeatCase.body.patientId).toBe(primaryPatientId);
 
-    // Filter by Agency + Reference
-    const filtered = await admin.get(`/api/cases?agencyId=${agencyId}&referenceId=${refAId}`);
+    // Filter by single date & status (PENDING)
+    const filtered = await admin.get(`/api/cases?date=2026-12-16&caseStatus=PENDING`);
     expect(filtered.status).toBe(200);
-    expect(filtered.body.total).toBe(4);
+    expect(filtered.body.total).toBe(5);
 
-    // 3. Attachments + Bridge Sync + Verify -> READY_FOR_REPORT -> Print all 5 Formats + Deliver
+    // 3. Attachments + Bridge Sync + Verify -> Print all 5 Formats (marks DELIVERED)
     const regBridge = await admin
       .post("/api/bridge/installations")
       .set("x-csrf-token", adminCsrf)
@@ -511,7 +505,7 @@ describe("Phase 9 Full System, Security, Entity-Relationship & Loaded-Data E2E A
     }
 
     const c1Detail = await admin.get(`/api/cases/${c1Id}`);
-    expect(c1Detail.body.caseStatus).toBe("READY_FOR_REPORT");
+    expect(c1Detail.body.caseStatus).toBe("PENDING");
 
     let qrToken = "";
     for (const formatCode of ["ONLINE_QR", "ONLINE_SIGN", "PRE_TEST", "SINGLE_TEST", "MONEY_RECEIPT"] as const) {
@@ -522,18 +516,15 @@ describe("Phase 9 Full System, Security, Entity-Relationship & Loaded-Data E2E A
       expect(snap.status).toBe(201);
       expect(snap.body.payload.branding.clinic_address).toBe(newAddress);
       if (formatCode === "ONLINE_QR") qrToken = snap.body.verificationToken;
-      await admin
+      const pEv = await admin
         .post(`/api/print/snapshots/${snap.body.id}/print-events`)
         .set("x-csrf-token", adminCsrf)
         .send({});
+      expect(pEv.status).toBe(201);
+      expect(pEv.body.caseStatus).toBe("DELIVERED");
     }
     expect((await request(app).get(`/api/public/verify/${qrToken}`)).body.status).toBe("VALID");
-
-    const deliv = await admin
-      .post(`/api/print/cases/${c1Id}/deliver`)
-      .set("x-csrf-token", adminCsrf)
-      .send({ receivedByName: "E2E Passenger Self" });
-    expect(deliv.status).toBe(201);
+    expect((await admin.get(`/api/cases/${c1Id}`)).body.caseStatus).toBe("DELIVERED");
 
     // 4. Accounts Workflow + Independent Closing
     const batchRes = await admin

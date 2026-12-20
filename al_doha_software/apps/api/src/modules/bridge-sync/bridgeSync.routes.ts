@@ -258,7 +258,7 @@ bridgeRouter.post(
       const body = bridgeCaptureTicketRequestSchema.parse(req.body);
       const mc = await prisma.medicalCase.findUnique({
         where: { id: body.caseId },
-        include: { patient: { select: { fullName: true, patientCode: true } } },
+        include: { patient: { select: { fullName: true } } },
       });
       if (!mc) throw new HttpError(404, "Medical case not found");
       if (mc.isArchived) throw new HttpError(400, "Cannot capture for archived case");
@@ -301,7 +301,6 @@ bridgeRouter.post(
         caseId: mc.id,
         regNo: mc.regNo,
         patientName: mc.patient.fullName,
-        patientCode: mc.patient.patientCode,
         bridgeUrl: "http://127.0.0.1:47821/capture",
       });
     } catch (err) {
@@ -575,13 +574,6 @@ bridgeRouter.post(
               computedStatus: "UPLOADED",
             },
           });
-
-          if (mc.caseStatus === "READY_FOR_REPORT") {
-            await tx.medicalCase.update({
-              where: { id: mc.id },
-              data: { caseStatus: "AWAITING_ATTACHMENTS" },
-            });
-          }
 
           await recordAudit(
             {

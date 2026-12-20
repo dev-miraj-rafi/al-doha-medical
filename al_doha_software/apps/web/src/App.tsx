@@ -11,7 +11,6 @@ import {
   AdminErrorsPage,
   AdminOverviewPage,
 } from "./pages/AdminControlPages";
-import { AttachmentManagementPage } from "./pages/AttachmentManagementPage";
 import { AuditLogsPage } from "./pages/AuditLogsPage";
 import { BridgeManagementPage } from "./pages/BridgeManagementPage";
 import { CaseFormPage } from "./pages/CaseFormPage";
@@ -73,18 +72,6 @@ export function App() {
               <Route path="/patients/new" element={<CaseFormPage />} />
               <Route path="/reports" element={<ReportListPage />} />
               <Route path="/reports/:id/edit" element={<CaseFormPage />} />
-              <Route
-                path="/attachments/photos"
-                element={<AttachmentManagementPage attachmentType="PHOTO" />}
-              />
-              <Route
-                path="/attachments/fingerprints"
-                element={<AttachmentManagementPage attachmentType="FINGERPRINT" />}
-              />
-              <Route
-                path="/attachments/xrays"
-                element={<AttachmentManagementPage attachmentType="XRAY" />}
-              />
               <Route path="/master-data" element={<MasterDataPage />} />
               <Route path="/accounts" element={<AccountsPage />} />
               <Route path="/hr" element={<HrPage />} />

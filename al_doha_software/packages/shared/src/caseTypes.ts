@@ -1,17 +1,7 @@
 export const MEDICAL_STATUSES = ["PENDING", "FIT", "UNFIT", "HELD_UP"] as const;
 export type MedicalStatus = (typeof MEDICAL_STATUSES)[number];
 
-export const CASE_STATUSES = [
-  "DRAFT",
-  "AWAITING_ATTACHMENTS",
-  "READY_FOR_REPORT",
-  "ISSUED",
-  "PRINTED",
-  "DELIVERED",
-  "REQUIRES_CORRECTION",
-  "CANCELLED",
-  "ARCHIVED",
-] as const;
+export const CASE_STATUSES = ["PENDING", "DELIVERED"] as const;
 export type CaseStatus = (typeof CASE_STATUSES)[number];
 
 export const ATTACHMENT_TYPES = ["PHOTO", "FINGERPRINT", "XRAY"] as const;

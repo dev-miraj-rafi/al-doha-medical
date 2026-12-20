@@ -49,7 +49,6 @@ async function resetTestDb() {
       financial_payments,
       financial_charges,
       daily_count_batches,
-      delivery_events,
       print_events,
       issued_report_snapshots,
       report_templates,
@@ -78,7 +77,6 @@ async function resetTestDb() {
       backup_runs
     CASCADE
   `);
-  await prisma.$executeRawUnsafe(`ALTER SEQUENCE patient_code_seq RESTART WITH 1`);
   await seedCoreData(prisma);
 }
 
@@ -104,13 +102,9 @@ describe("Phase 2 Patients, 56-Field Cases, Attachments & Dashboard", () => {
 
     const countries = await admin.get("/api/master/countries");
     const agencies = await admin.get("/api/master/agencies");
-    const refs = await admin.get("/api/master/references");
-    const medTypes = await admin.get("/api/master/medical-types");
 
     const countryId = countries.body.items[0].id;
     const agencyId = agencies.body.items[0].id;
-    const referenceId = refs.body.items[0].id;
-    const medicalTypeId = medTypes.body.items[0].id;
 
     // 1. Live REG. NO check -> available
     const check1 = await admin.get("/api/cases/check-reg-no?regNo=F-26-9001");
@@ -125,9 +119,7 @@ describe("Phase 2 Patients, 56-Field Cases, Attachments & Dashboard", () => {
         regNo: "F-26-9001",
         regDate: "2026-06-14",
         countryId,
-        medicalTypeId,
         agencyId,
-        referenceId,
         companyName: "SAMPLE BUILDERS CO",
         fullName: "SYNTHETIC TEST PASSENGER",
         fatherName: "FATHER TEST",
@@ -351,7 +343,7 @@ describe("Phase 2 Patients, 56-Field Cases, Attachments & Dashboard", () => {
       (await itUser
         .patch(`/api/cases/${caseId}/archive`)
         .set("x-csrf-token", itCsrf)
-        .send({ status: "ARCHIVED", reason: "Attempt" })).status
+        .send({ reason: "Attempt" })).status
     ).toBe(403);
 
     // 5. IT Executive verifies v2 -> computedStatus becomes VERIFIED
@@ -370,11 +362,14 @@ describe("Phase 2 Patients, 56-Field Cases, Attachments & Dashboard", () => {
     expect(authStream.status).toBe(200);
     expect(authStream.headers["cache-control"]).toBe("private, no-store");
 
-    // 7. Report List has 14 columns & Dashboard hides financials
-    const listRes = await itUser.get("/api/cases?q=F-26-7777");
+    // 7. Clean Report List (6-column payload) with single-line filters & Dashboard hides financials
+    const todayDhaka = toDhakaWorkDateYmd(new Date());
+    const listRes = await itUser.get(`/api/cases?q=F-26-7777&date=${todayDhaka}&caseStatus=PENDING`);
     expect(listRes.status).toBe(200);
+    expect(listRes.body.items[0].caseStatus).toBe("PENDING");
     expect(listRes.body.items[0].photoStatus).toBe("VERIFIED");
     expect(listRes.body.items[0].fingerprintStatus).toBe("MISSING");
+    expect(listRes.body.items[0].patientCode).toBeUndefined();
 
     const dashRes = await itUser.get("/api/dashboard/summary");
     expect(dashRes.status).toBe(200);
