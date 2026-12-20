@@ -37,6 +37,7 @@ export const employeeCreateSchema = z.object({
   joiningDate: dateYmdSchema,
   employmentStatus: z.enum(EMPLOYMENT_STATUSES).default("ACTIVE"),
   zkDeviceUserId: optionalTrimmedString(32),
+  baseSalary: z.coerce.number().min(0, "Salary cannot be negative").max(100000000).optional(),
 });
 
 export const employeeUpdateSchema = z.object({
@@ -62,9 +63,21 @@ export const salaryStructureCreateSchema = z.object({
 
 export const salaryAdvanceCreateSchema = z.object({
   employeeId: uuidSchema,
-  advanceDate: dateYmdSchema,
+  advanceDate: dateYmdSchema.optional(),
   principalAmount: z.coerce.number().positive("Advance amount must be greater than 0").max(100000000),
   notes: optionalTrimmedString(500),
+});
+
+export const salaryAdvanceUpdateSchema = z.object({
+  advanceDate: dateYmdSchema.optional(),
+  principalAmount: z.coerce.number().positive("Advance amount must be greater than 0").max(100000000).optional(),
+  notes: optionalTrimmedString(500),
+});
+
+export const giveSalarySchema = z.object({
+  year: z.coerce.number().int().min(2020).max(2100),
+  month: z.coerce.number().int().min(1).max(12),
+  paymentDate: dateYmdSchema.optional(),
 });
 
 export const advanceCashReturnSchema = z.object({
@@ -135,6 +148,8 @@ export type EmployeeCreateInput = z.infer<typeof employeeCreateSchema>;
 export type EmployeeUpdateInput = z.infer<typeof employeeUpdateSchema>;
 export type SalaryStructureCreateInput = z.infer<typeof salaryStructureCreateSchema>;
 export type SalaryAdvanceCreateInput = z.infer<typeof salaryAdvanceCreateSchema>;
+export type SalaryAdvanceUpdateInput = z.infer<typeof salaryAdvanceUpdateSchema>;
+export type GiveSalaryInput = z.infer<typeof giveSalarySchema>;
 export type AdvanceCashReturnInput = z.infer<typeof advanceCashReturnSchema>;
 export type AttendanceMarkInput = z.infer<typeof attendanceMarkSchema>;
 export type AttendanceBulkMarkInput = z.infer<typeof attendanceBulkMarkSchema>;

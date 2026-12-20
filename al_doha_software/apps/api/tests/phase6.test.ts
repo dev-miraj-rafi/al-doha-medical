@@ -113,40 +113,183 @@ describe("Phase 6 HR, Present/Absent Attendance & Salary Advance Payroll", () =>
     const { agent: mgr, res: mgrLogin } = await loginAs("mgr_hr", "UserPass@2026!");
     const mgrCsrf: string = mgrLogin.body.csrfToken;
 
-    const empRes = await mgr
+    // Management blocked (403) from creating/removing employees or setting salary (Super Admin only)
+    const mgrEmpTry = await mgr
       .post("/api/hr/employees")
       .set("x-csrf-token", mgrCsrf)
+      .send({
+        fullName: "Unauthorized Add",
+        designation: "Lab Assistant",
+        joiningDate: "2026-01-15",
+      });
+    expect(mgrEmpTry.status).toBe(403);
+
+    // Super Admin creates employee + initial salary atomically
+    const empRes = await admin
+      .post("/api/hr/employees")
+      .set("x-csrf-token", adminCsrf)
       .send({
         fullName: "Kamrul Hasan",
         designation: "Lab Assistant",
         joiningDate: "2026-01-15",
         zkDeviceUserId: "ZK-101",
+        baseSalary: 18000,
       });
     expect(empRes.status).toBe(201);
     expect(empRes.body.employee.employeeCode).toBe("EMP-0001");
 
-    // Management blocked (403) from creating salary structure (Super Admin only)
+    // Management CAN view cards & employee detail
+    expect((await mgr.get("/api/hr/cards")).status).toBe(200);
+    expect((await mgr.get(`/api/hr/employees/${empRes.body.employee.id}/detail`)).status).toBe(200);
+
+    // Management blocked (403) from changing salary structure (Super Admin only)
     const mgrSalaryTry = await mgr
       .post(`/api/hr/employees/${empRes.body.employee.id}/salary-structures`)
       .set("x-csrf-token", mgrCsrf)
       .send({
-        baseSalary: 18000,
+        baseSalary: 20000,
         allowances: [],
         effectiveFrom: "2026-12-01",
       });
     expect(mgrSalaryTry.status).toBe(403);
 
-    // Super Admin creates salary structure cleanly
+    // Super Admin updates salary structure cleanly
     const adminSalary = await admin
       .post(`/api/hr/employees/${empRes.body.employee.id}/salary-structures`)
       .set("x-csrf-token", adminCsrf)
       .send({
-        baseSalary: 18000,
-        allowances: [{ name: "Transport", amount: 1500 }],
+        baseSalary: 20000,
+        allowances: [],
         effectiveFrom: "2026-12-01",
       });
     expect(adminSalary.status).toBe(201);
-    expect(adminSalary.body.structure.allowancesTotal).toBe(1500);
+  });
+
+  it("syncs HR cards, completed-month Give Salary & Advances two-way with Accounts Expenses", async () => {
+    const { agent: admin, res: adminLogin } = await loginAs(ADMIN_USER, ADMIN_PASS);
+    const adminCsrf: string = adminLogin.body.csrfToken;
+
+    // Seed 30,000 cash collection in Accounts so we can watch Cash move precisely
+    const opts = await admin.get("/api/accounts/options");
+    await admin
+      .post("/api/accounts/collections")
+      .set("x-csrf-token", adminCsrf)
+      .send({ referenceId: opts.body.references[0].id, amount: 30000 });
+
+    const empRes = await admin
+      .post("/api/hr/employees")
+      .set("x-csrf-token", adminCsrf)
+      .send({
+        fullName: "Farhana Akter",
+        designation: "Receptionist",
+        joiningDate: "2026-01-01",
+        baseSalary: 20000,
+      });
+    expect(empRes.status).toBe(201);
+    const empId: string = empRes.body.employee.id;
+
+    // Cards endpoint returns monthly total salary & today status
+    const cardsRes = await admin.get("/api/hr/cards");
+    expect(cardsRes.status).toBe(200);
+    expect(cardsRes.body.monthlyTotalSalary).toBe(20000);
+    expect(cardsRes.body.cards).toHaveLength(1);
+
+    // Give Salary rejects current/incomplete month (2026-12)
+    const curMonthTry = await admin
+      .post(`/api/hr/employees/${empId}/give-salary`)
+      .set("x-csrf-token", adminCsrf)
+      .send({ year: 2026, month: 12 });
+    expect(curMonthTry.status).toBe(400);
+
+    // 1. Give Advance 5,000 -> auto-creates Accounts Expense (Cash: 30,000 -> 25,000)
+    const advRes = await admin
+      .post("/api/hr/advances")
+      .set("x-csrf-token", adminCsrf)
+      .send({ employeeId: empId, principalAmount: 5000, notes: "Medical need" });
+    expect(advRes.status).toBe(201);
+    const advId: string = advRes.body.advance.id;
+
+    let ov = await admin.get("/api/accounts/overview");
+    expect(ov.body.totalCashInHand).toBe(25000);
+
+    // 2. Edit Advance 5,000 -> 6,000 -> Accounts Expense updates (Cash: 24,000)
+    expect(
+      (
+        await admin
+          .patch(`/api/hr/advances/${advId}`)
+          .set("x-csrf-token", adminCsrf)
+          .send({ principalAmount: 6000 })
+      ).status
+    ).toBe(200);
+
+    ov = await admin.get("/api/accounts/overview");
+    expect(ov.body.totalCashInHand).toBe(24000);
+
+    // 3. Give Salary for completed month (2026-11): base 20,000 - advance 6,000 = 14,000 net paid
+    //    Total cash out = 6,000 + 14,000 = 20,000 (Cash: 30,000 -> 10,000)
+    const salRes = await admin
+      .post(`/api/hr/employees/${empId}/give-salary`)
+      .set("x-csrf-token", adminCsrf)
+      .send({ year: 2026, month: 11 });
+    expect(salRes.status).toBe(201);
+    expect(salRes.body.baseSalary).toBe(20000);
+    expect(salRes.body.advanceDeducted).toBe(6000);
+    expect(salRes.body.netPaid).toBe(14000);
+
+    // Double payout blocked (409)
+    expect(
+      (
+        await admin
+          .post(`/api/hr/employees/${empId}/give-salary`)
+          .set("x-csrf-token", adminCsrf)
+          .send({ year: 2026, month: 11 })
+      ).status
+    ).toBe(409);
+
+    ov = await admin.get("/api/accounts/overview");
+    expect(ov.body.totalCashInHand).toBe(10000);
+
+    // Advance is now SETTLED & cannot be deleted while tied to paid salary
+    const detSettled = await admin.get(`/api/hr/employees/${empId}/detail`);
+    expect(detSettled.body.openAdvanceBalance).toBe(0);
+    expect(
+      (await admin.delete(`/api/hr/advances/${advId}`).set("x-csrf-token", adminCsrf)).status
+    ).toBe(400);
+
+    // 4. Deleting HR_SALARY expense FROM ACCOUNTS restores advance & recalculates Cash (10,000 -> 24,000)!
+    const expList = await admin.get("/api/accounts/expenses");
+    const salExp = expList.body.expenses.find((e: { sourceType: string }) => e.sourceType === "HR_SALARY");
+    const advExp = expList.body.expenses.find((e: { sourceType: string }) => e.sourceType === "HR_ADVANCE");
+    expect(salExp).toBeTruthy();
+    expect(advExp).toBeTruthy();
+
+    // Editing HR expense via Accounts API is rejected (must edit on HR page)
+    expect(
+      (
+        await admin
+          .patch(`/api/accounts/expenses/${advExp.id}`)
+          .set("x-csrf-token", adminCsrf)
+          .send({ amount: 999 })
+      ).status
+    ).toBe(400);
+
+    expect(
+      (await admin.delete(`/api/accounts/expenses/${salExp.id}`).set("x-csrf-token", adminCsrf)).status
+    ).toBe(200);
+
+    ov = await admin.get("/api/accounts/overview");
+    expect(ov.body.totalCashInHand).toBe(24000);
+    const detRestored = await admin.get(`/api/hr/employees/${empId}/detail`);
+    expect(detRestored.body.openAdvanceBalance).toBe(6000);
+
+    // 5. Deleting HR_ADVANCE expense FROM ACCOUNTS removes advance & restores Cash to 30,000!
+    expect(
+      (await admin.delete(`/api/accounts/expenses/${advExp.id}`).set("x-csrf-token", adminCsrf)).status
+    ).toBe(200);
+
+    ov = await admin.get("/api/accounts/overview");
+    expect(ov.body.totalCashInHand).toBe(30000);
+    expect((await admin.get(`/api/hr/employees/${empId}/detail`)).body.advances).toHaveLength(0);
   });
 
   it("syncs ZKTeco attendance punches idempotently, maps Dhaka dates, requires audit reason for corrections, and protects manual overrides", async () => {

@@ -11,6 +11,7 @@ import {
   AdminErrorsPage,
   AdminOverviewPage,
 } from "./pages/AdminControlPages";
+import { AdminHrStaffPage } from "./pages/AdminHrStaffPage";
 import { AuditLogsPage } from "./pages/AuditLogsPage";
 import { BridgeManagementPage } from "./pages/BridgeManagementPage";
 import { CaseFormPage } from "./pages/CaseFormPage";
@@ -94,6 +95,7 @@ export function App() {
               <Route index element={<AdminOverviewPage />} />
               <Route path="users" element={<UsersPage />} />
               <Route path="master-data" element={<MasterDataPage />} />
+              <Route path="hr" element={<AdminHrStaffPage />} />
               <Route path="bridge" element={<BridgeManagementPage />} />
               <Route path="config" element={<AdminConfigPage />} />
               <Route path="backups" element={<AdminBackupsPage />} />

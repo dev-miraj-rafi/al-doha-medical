@@ -193,4 +193,194 @@ export function extractPlannedDeductions(snapshotJson: unknown): PlannedAdvanceD
   );
 }
 
+const MONTH_NAMES = [
+  "January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December",
+];
+
+function diffDaysInclusive(startYmd: string, endYmd: string): number {
+  const s = parseYmdToUtcDate(startYmd).getTime();
+  const e = parseYmdToUtcDate(endYmd).getTime();
+  if (e < s) return 0;
+  return Math.floor((e - s) / 86_400_000) + 1;
+}
+
+export async function computeAttendanceStats(
+  tx: HrDbClient,
+  employeeId: string,
+  joiningDateYmd: string,
+  todayDhakaYmd: string
+) {
+  const monthStartYmd = `${todayDhakaYmd.slice(0, 7)}-01`;
+  const effectiveMonthStart = joiningDateYmd > monthStartYmd ? joiningDateYmd : monthStartYmd;
+  const monthTotalDays = Math.max(1, diffDaysInclusive(effectiveMonthStart, todayDhakaYmd));
+  const overallTotalDays = Math.max(1, diffDaysInclusive(joiningDateYmd, todayDhakaYmd));
+
+  const [monthPresent, overallPresent] = await Promise.all([
+    tx.attendanceDaily.count({
+      where: {
+        employeeId,
+        workDate: {
+          gte: parseYmdToUtcDate(effectiveMonthStart),
+          lte: parseYmdToUtcDate(todayDhakaYmd),
+        },
+        status: "PRESENT",
+      },
+    }),
+    tx.attendanceDaily.count({
+      where: {
+        employeeId,
+        workDate: {
+          gte: parseYmdToUtcDate(joiningDateYmd),
+          lte: parseYmdToUtcDate(todayDhakaYmd),
+        },
+        status: "PRESENT",
+      },
+    }),
+  ]);
+
+  const monthPct = Math.min(100, Math.round((monthPresent / monthTotalDays) * 100));
+  const overallPct = Math.min(100, Math.round((overallPresent / overallTotalDays) * 100));
+
+  return {
+    thisMonth: {
+      presentDays: monthPresent,
+      totalDays: monthTotalDays,
+      percentage: monthPct,
+    },
+    overall: {
+      presentDays: overallPresent,
+      totalDays: overallTotalDays,
+      percentage: overallPct,
+    },
+  };
+}
+
+export function listCompletedMonths(
+  joiningDateYmd: string,
+  todayDhakaYmd: string,
+  maxMonths = 12
+): Array<{ year: number; month: number; label: string }> {
+  const curY = Number(todayDhakaYmd.slice(0, 4));
+  const curM = Number(todayDhakaYmd.slice(5, 7));
+  const joinY = Number(joiningDateYmd.slice(0, 4));
+  const joinM = Number(joiningDateYmd.slice(5, 7));
+
+  const curIdx = curY * 12 + (curM - 1);
+  const joinIdx = joinY * 12 + (joinM - 1);
+
+  const out: Array<{ year: number; month: number; label: string }> = [];
+  for (let idx = curIdx - 1; idx >= joinIdx && out.length < maxMonths; idx -= 1) {
+    const year = Math.floor(idx / 12);
+    const month = (idx % 12) + 1;
+    out.push({
+      year,
+      month,
+      label: `${MONTH_NAMES[month - 1]} ${year}`,
+    });
+  }
+  return out;
+}
+
+export async function deleteSalaryAdvanceTx(
+  tx: HrDbClient,
+  advanceId: string
+): Promise<{ employeeId: string; amount: number; description: string }> {
+  const adv = await tx.salaryAdvance.findUnique({
+    where: { id: advanceId },
+    include: {
+      repayments: { select: { id: true } },
+      employee: { select: { fullName: true } },
+    },
+  });
+  if (!adv) {
+    throw new HttpError(404, "Salary advance not found");
+  }
+  if (adv.repayments.length > 0) {
+    throw new HttpError(
+      400,
+      "Cannot delete this advance because it was already deducted from a paid salary. Delete that salary payout first."
+    );
+  }
+
+  await tx.expense.deleteMany({
+    where: { sourceType: "HR_ADVANCE", sourceRefId: advanceId },
+  });
+  await tx.salaryAdvance.delete({ where: { id: advanceId } });
+
+  return {
+    employeeId: adv.employeeId,
+    amount: decToNumber(adv.principalAmount),
+    description: `Salary Advance - ${adv.employee.fullName}`,
+  };
+}
+
+export async function deleteSalaryPaymentTx(
+  tx: HrDbClient,
+  paymentId: string
+): Promise<{ employeeId: string; year: number; month: number; amount: number }> {
+  const payment = await tx.payrollPayment.findUnique({
+    where: { id: paymentId },
+    include: {
+      payrollItem: {
+        include: {
+          cycle: true,
+          advanceRepayments: true,
+        },
+      },
+    },
+  });
+  if (!payment) {
+    throw new HttpError(404, "Salary payment not found");
+  }
+
+  const item = payment.payrollItem;
+
+  // Restore any deducted advances back to remainingBalance
+  for (const rep of item.advanceRepayments) {
+    const adv = await tx.salaryAdvance.findUnique({ where: { id: rep.advanceId } });
+    if (adv) {
+      const nextRem = adv.remainingBalance.plus(rep.amount);
+      const capped = nextRem.gt(adv.principalAmount) ? adv.principalAmount : nextRem;
+      const nextStatus = capped.eq(adv.principalAmount)
+        ? "OPEN"
+        : capped.gt(0)
+          ? "PARTIALLY_SETTLED"
+          : "SETTLED";
+      await tx.salaryAdvance.update({
+        where: { id: adv.id },
+        data: { remainingBalance: capped, status: nextStatus },
+      });
+    }
+    await tx.advanceRepayment.delete({ where: { id: rep.id } });
+  }
+
+  await tx.expense.deleteMany({
+    where: { sourceType: "HR_SALARY", sourceRefId: paymentId },
+  });
+  await tx.payrollPayment.delete({ where: { id: paymentId } });
+
+  // Remove the payroll item if no other payments remain on it
+  const remainingPayments = await tx.payrollPayment.count({
+    where: { payrollItemId: item.id },
+  });
+  if (remainingPayments === 0) {
+    await tx.payrollItem.delete({ where: { id: item.id } });
+  } else {
+    const nextPaid = item.paidAmount.minus(payment.amount);
+    const nextRemPayable = item.netPay.minus(nextPaid);
+    await tx.payrollItem.update({
+      where: { id: item.id },
+      data: { paidAmount: nextPaid, remainingPayable: nextRemPayable },
+    });
+  }
+
+  return {
+    employeeId: item.employeeId,
+    year: item.cycle.year,
+    month: item.cycle.month,
+    amount: decToNumber(payment.amount),
+  };
+}
+
 export { decToNumber, formatUtcDateYmd, parseYmdToUtcDate };

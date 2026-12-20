@@ -15,7 +15,11 @@ import { requireAuth, requireCsrf } from "../../middleware/auth.js";
 import { HttpError } from "../../middleware/errorHandler.js";
 import { requirePermission } from "../../middleware/rbac.js";
 import { recordAudit } from "../audit/audit.service.js";
-import { toDhakaWorkDateYmd } from "../hr/hr.service.js";
+import {
+  deleteSalaryAdvanceTx,
+  deleteSalaryPaymentTx,
+  toDhakaWorkDateYmd,
+} from "../hr/hr.service.js";
 import {
   computeAccountsOverview,
   computeReferenceDueList,
@@ -827,7 +831,13 @@ accountsRouter.delete(
         const existing = await tx.expense.findUnique({ where: { id } });
         if (!existing) throw new HttpError(404, "Expense not found");
 
-        await tx.expense.delete({ where: { id } });
+        if (existing.sourceType === "HR_ADVANCE" && existing.sourceRefId) {
+          await deleteSalaryAdvanceTx(tx, existing.sourceRefId);
+        } else if (existing.sourceType === "HR_SALARY" && existing.sourceRefId) {
+          await deleteSalaryPaymentTx(tx, existing.sourceRefId);
+        } else {
+          await tx.expense.delete({ where: { id } });
+        }
 
         await recordAudit(
           {

@@ -6,11 +6,13 @@ import {
   employeeCreateSchema,
   employeeUpdateSchema,
   generateUuidV7,
+  giveSalarySchema,
   payrollCycleCreateSchema,
   payrollItemUpdateSchema,
   payrollPaymentCreateSchema,
   PERMISSIONS,
   salaryAdvanceCreateSchema,
+  salaryAdvanceUpdateSchema,
   salaryStructureCreateSchema,
 } from "@aldoha/shared";
 import { Prisma } from "@prisma/client";
@@ -20,14 +22,19 @@ import { HttpError } from "../../middleware/errorHandler.js";
 import { requirePermission } from "../../middleware/rbac.js";
 import { recordAudit } from "../audit/audit.service.js";
 import {
+  computeAttendanceStats,
   computeMonthDateBounds,
   decToNumber,
+  deleteSalaryAdvanceTx,
+  deleteSalaryPaymentTx,
   extractPlannedDeductions,
   formatUtcDateYmd,
+  listCompletedMonths,
   nextEmployeeCode,
   parseYmdToUtcDate,
   resolveActiveSalaryStructure,
   syncDraftPayrollItem,
+  toDhakaWorkDateYmd,
 } from "./hr.service.js";
 
 export const hrRouter = Router();
@@ -122,9 +129,205 @@ hrRouter.get(
   }
 );
 
+hrRouter.get(
+  "/cards",
+  requirePermission(PERMISSIONS.HR_VIEW),
+  async (_req, res, next) => {
+    try {
+      const todayDhaka = toDhakaWorkDateYmd(new Date());
+      const todayDate = parseYmdToUtcDate(todayDhaka);
+
+      const employees = await prisma.employee.findMany({
+        where: { employmentStatus: "ACTIVE" },
+        include: {
+          salaryStructures: {
+            where: { effectiveFrom: { lte: todayDate } },
+            orderBy: [{ effectiveFrom: "desc" }, { createdAt: "desc" }],
+            take: 1,
+          },
+          salaryAdvances: {
+            where: { status: { in: ["OPEN", "PARTIALLY_SETTLED"] } },
+            select: { remainingBalance: true },
+          },
+          attendanceDaily: {
+            where: { workDate: todayDate },
+            take: 1,
+          },
+        },
+        orderBy: [{ employeeCode: "asc" }],
+      });
+
+      let monthlyTotalSalary = new Prisma.Decimal(0);
+      let presentTodayCount = 0;
+
+      const cards = employees.map((emp) => {
+        const activeSalary = emp.salaryStructures[0] ?? null;
+        const salaryDec = activeSalary ? new Prisma.Decimal(activeSalary.baseSalary) : new Prisma.Decimal(0);
+        monthlyTotalSalary = monthlyTotalSalary.plus(salaryDec);
+
+        const todayStatus = emp.attendanceDaily[0]?.status ?? "ABSENT";
+        if (todayStatus === "PRESENT") presentTodayCount += 1;
+
+        const openAdvanceTotal = emp.salaryAdvances.reduce(
+          (s, a) => s.plus(a.remainingBalance),
+          new Prisma.Decimal(0)
+        );
+
+        return {
+          id: emp.id,
+          employeeCode: emp.employeeCode,
+          fullName: emp.fullName,
+          designation: emp.designation,
+          joiningDate: formatUtcDateYmd(emp.joiningDate),
+          phone: emp.phone,
+          employmentStatus: emp.employmentStatus,
+          zkDeviceUserId: emp.zkDeviceUserId,
+          salary: decToNumber(salaryDec),
+          todayStatus,
+          openAdvanceBalance: decToNumber(openAdvanceTotal),
+        };
+      });
+
+      res.json({
+        todayDhaka,
+        currentMonth: todayDhaka.slice(0, 7),
+        monthlyTotalSalary: decToNumber(monthlyTotalSalary),
+        activeCount: cards.length,
+        presentTodayCount,
+        cards,
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+hrRouter.get(
+  "/employees/:id/detail",
+  requirePermission(PERMISSIONS.HR_VIEW),
+  async (req, res, next) => {
+    try {
+      const empId = String(req.params.id);
+      const todayDhaka = toDhakaWorkDateYmd(new Date());
+      const todayDate = parseYmdToUtcDate(todayDhaka);
+
+      const emp = await prisma.employee.findUnique({
+        where: { id: empId },
+        include: {
+          salaryStructures: {
+            where: { effectiveFrom: { lte: todayDate } },
+            orderBy: [{ effectiveFrom: "desc" }, { createdAt: "desc" }],
+            take: 1,
+          },
+          salaryAdvances: {
+            include: { repayments: { select: { id: true } } },
+            orderBy: [{ advanceDate: "desc" }, { createdAt: "desc" }],
+          },
+          attendanceDaily: {
+            where: { workDate: todayDate },
+            take: 1,
+          },
+          payrollItems: {
+            include: {
+              cycle: true,
+              payments: { orderBy: { createdAt: "desc" } },
+            },
+          },
+        },
+      });
+      if (!emp) throw new HttpError(404, "Employee not found");
+
+      const joiningDateYmd = formatUtcDateYmd(emp.joiningDate);
+      const attendance = await computeAttendanceStats(prisma, emp.id, joiningDateYmd, todayDhaka);
+      const completedMonths = listCompletedMonths(joiningDateYmd, todayDhaka, 12);
+
+      const currentSalaryDec = emp.salaryStructures[0]
+        ? new Prisma.Decimal(emp.salaryStructures[0].baseSalary)
+        : new Prisma.Decimal(0);
+
+      const openAdvanceTotal = emp.salaryAdvances
+        .filter((a) => a.status !== "SETTLED")
+        .reduce((s, a) => s.plus(a.remainingBalance), new Prisma.Decimal(0));
+
+      const itemByPeriod = new Map(
+        emp.payrollItems.map((it) => [
+          `${it.cycle.year}-${String(it.cycle.month).padStart(2, "0")}`,
+          it,
+        ])
+      );
+
+      const salaryMonths = await Promise.all(
+        completedMonths.map(async (m) => {
+          const key = `${m.year}-${String(m.month).padStart(2, "0")}`;
+          const existingItem = itemByPeriod.get(key);
+          if (existingItem && existingItem.payments.length > 0) {
+            const latestPay = existingItem.payments[0]!;
+            return {
+              year: m.year,
+              month: m.month,
+              label: m.label,
+              paid: true,
+              paymentId: latestPay.id,
+              paidDate: formatUtcDateYmd(latestPay.paymentDate),
+              baseSalary: decToNumber(existingItem.baseSalarySnap),
+              advanceDeducted: decToNumber(existingItem.advanceDeduction),
+              netPaid: decToNumber(existingItem.paidAmount),
+            };
+          }
+          const { endDate } = computeMonthDateBounds(m.year, m.month);
+          const struct = await resolveActiveSalaryStructure(prisma, emp.id, endDate);
+          const salDec = struct ? new Prisma.Decimal(struct.baseSalary) : currentSalaryDec;
+          const estDeduction = openAdvanceTotal.gt(salDec) ? salDec : openAdvanceTotal;
+          return {
+            year: m.year,
+            month: m.month,
+            label: m.label,
+            paid: false,
+            paymentId: null,
+            paidDate: null,
+            baseSalary: decToNumber(salDec),
+            advanceDeducted: decToNumber(estDeduction),
+            netPayable: decToNumber(salDec.minus(estDeduction)),
+          };
+        })
+      );
+
+      res.json({
+        employee: {
+          id: emp.id,
+          employeeCode: emp.employeeCode,
+          fullName: emp.fullName,
+          designation: emp.designation,
+          phone: emp.phone,
+          joiningDate: joiningDateYmd,
+          employmentStatus: emp.employmentStatus,
+          zkDeviceUserId: emp.zkDeviceUserId,
+        },
+        todayDhaka,
+        todayStatus: emp.attendanceDaily[0]?.status ?? "ABSENT",
+        salary: decToNumber(currentSalaryDec),
+        attendance,
+        openAdvanceBalance: decToNumber(openAdvanceTotal),
+        advances: emp.salaryAdvances.map((a) => ({
+          id: a.id,
+          advanceDate: formatUtcDateYmd(a.advanceDate),
+          principalAmount: decToNumber(a.principalAmount),
+          remainingBalance: decToNumber(a.remainingBalance),
+          status: a.status,
+          notes: a.notes,
+          hasRepayments: a.repayments.length > 0,
+        })),
+        salaryMonths,
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
 hrRouter.post(
   "/employees",
-  requirePermission(PERMISSIONS.HR_MANAGE),
+  requirePermission(PERMISSIONS.SETTINGS_MANAGE),
   async (req, res, next) => {
     try {
       const input = employeeCreateSchema.parse(req.body);
@@ -172,6 +375,20 @@ hrRouter.post(
           },
         });
 
+        if (input.baseSalary !== undefined) {
+          await tx.salaryStructure.create({
+            data: {
+              id: generateUuidV7(),
+              employeeId: emp.id,
+              baseSalary: new Prisma.Decimal(input.baseSalary),
+              allowancesJson: [],
+              allowancesTotal: new Prisma.Decimal(0),
+              effectiveFrom: joiningDate,
+              createdById: req.auth!.id,
+            },
+          });
+        }
+
         await recordAudit(
           {
             actorUserId: req.auth!.id,
@@ -184,6 +401,7 @@ hrRouter.post(
               fullName: emp.fullName,
               designation: emp.designation,
               zkDeviceUserId: emp.zkDeviceUserId,
+              baseSalary: input.baseSalary ?? null,
             },
             ipAddress: req.ip,
           },
@@ -214,7 +432,7 @@ hrRouter.post(
 
 hrRouter.patch(
   "/employees/:id",
-  requirePermission(PERMISSIONS.HR_MANAGE),
+  requirePermission(PERMISSIONS.SETTINGS_MANAGE),
   async (req, res, next) => {
     try {
       const empId = String(req.params.id);
@@ -297,6 +515,301 @@ hrRouter.patch(
           zkDeviceUserId: updated.zkDeviceUserId,
         },
       });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+hrRouter.delete(
+  "/employees/:id",
+  requirePermission(PERMISSIONS.SETTINGS_MANAGE),
+  async (req, res, next) => {
+    try {
+      const empId = String(req.params.id);
+      const result = await prisma.$transaction(async (tx) => {
+        const emp = await tx.employee.findUnique({
+          where: { id: empId },
+          include: {
+            _count: { select: { payrollItems: true, salaryAdvances: true } },
+          },
+        });
+        if (!emp) throw new HttpError(404, "Employee not found");
+
+        if (emp._count.payrollItems > 0 || emp._count.salaryAdvances > 0) {
+          await tx.employee.update({
+            where: { id: empId },
+            data: { employmentStatus: "TERMINATED" },
+          });
+          await recordAudit(
+            {
+              actorUserId: req.auth!.id,
+              actorRole: req.auth!.roleCode,
+              eventType: "HR_EMPLOYEE_DEACTIVATED",
+              entityType: "employees",
+              entityId: empId,
+              beforeSummary: { employmentStatus: emp.employmentStatus, fullName: emp.fullName },
+              afterSummary: { employmentStatus: "TERMINATED" },
+              ipAddress: req.ip,
+            },
+            tx
+          );
+          return { removed: "DEACTIVATED" as const };
+        }
+
+        await tx.employee.delete({ where: { id: empId } });
+        await recordAudit(
+          {
+            actorUserId: req.auth!.id,
+            actorRole: req.auth!.roleCode,
+            eventType: "HR_EMPLOYEE_DELETED",
+            entityType: "employees",
+            entityId: empId,
+            beforeSummary: { fullName: emp.fullName, employeeCode: emp.employeeCode },
+            ipAddress: req.ip,
+          },
+          tx
+        );
+        return { removed: "DELETED" as const };
+      });
+      res.json({ ok: true, ...result });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+hrRouter.post(
+  "/employees/:id/give-salary",
+  requirePermission(PERMISSIONS.HR_MANAGE),
+  async (req, res, next) => {
+    try {
+      const empId = String(req.params.id);
+      const input = giveSalarySchema.parse(req.body);
+      const todayDhaka = toDhakaWorkDateYmd(new Date());
+      const curY = Number(todayDhaka.slice(0, 4));
+      const curM = Number(todayDhaka.slice(5, 7));
+
+      if (input.year * 12 + input.month >= curY * 12 + curM) {
+        throw new HttpError(
+          400,
+          "Salary can only be given after the month is completed."
+        );
+      }
+
+      const paymentDateYmd = input.paymentDate ?? todayDhaka;
+      const paymentDate = parseYmdToUtcDate(paymentDateYmd);
+      const periodLabel = `${input.year}-${String(input.month).padStart(2, "0")}`;
+
+      const result = await prisma.$transaction(async (tx) => {
+        const emp = await tx.employee.findUnique({ where: { id: empId } });
+        if (!emp) throw new HttpError(404, "Employee not found");
+
+        const { endDate } = computeMonthDateBounds(input.year, input.month);
+        const salaryStruct = await resolveActiveSalaryStructure(tx, emp.id, endDate);
+        const baseDec = salaryStruct
+          ? new Prisma.Decimal(salaryStruct.baseSalary)
+          : new Prisma.Decimal(0);
+        if (baseDec.lte(0)) {
+          throw new HttpError(400, "No monthly salary is configured for this employee.");
+        }
+
+        let cycle = await tx.payrollCycle.findUnique({
+          where: { year_month: { year: input.year, month: input.month } },
+        });
+        if (!cycle) {
+          cycle = await tx.payrollCycle.create({
+            data: {
+              id: generateUuidV7(),
+              year: input.year,
+              month: input.month,
+              status: "APPROVED",
+              approvedById: req.auth!.id,
+              approvedAt: new Date(),
+            },
+          });
+        }
+
+        const existingItem = await tx.payrollItem.findUnique({
+          where: { cycleId_employeeId: { cycleId: cycle.id, employeeId: emp.id } },
+          include: { payments: true },
+        });
+        if (existingItem && existingItem.payments.length > 0) {
+          throw new HttpError(409, `Salary for ${periodLabel} is already paid.`);
+        }
+
+        // FIFO deduct open advances up to baseSalary
+        const openAdvances = await tx.salaryAdvance.findMany({
+          where: {
+            employeeId: emp.id,
+            status: { in: ["OPEN", "PARTIALLY_SETTLED"] },
+          },
+          orderBy: [{ advanceDate: "asc" }, { createdAt: "asc" }],
+        });
+
+        let remainingCapacity = baseDec;
+        const deductions: Array<{ advanceId: string; amount: Prisma.Decimal; prevRem: Prisma.Decimal; principal: Prisma.Decimal }> = [];
+        for (const adv of openAdvances) {
+          if (remainingCapacity.lte(0)) break;
+          const take = adv.remainingBalance.gt(remainingCapacity)
+            ? remainingCapacity
+            : adv.remainingBalance;
+          if (take.gt(0)) {
+            deductions.push({
+              advanceId: adv.id,
+              amount: take,
+              prevRem: adv.remainingBalance,
+              principal: adv.principalAmount,
+            });
+            remainingCapacity = remainingCapacity.minus(take);
+          }
+        }
+
+        const totalDeducted = deductions.reduce(
+          (s, d) => s.plus(d.amount),
+          new Prisma.Decimal(0)
+        );
+        const netPay = baseDec.minus(totalDeducted);
+
+        const item = existingItem
+          ? await tx.payrollItem.update({
+              where: { id: existingItem.id },
+              data: {
+                baseSalarySnap: baseDec,
+                allowancesSnap: new Prisma.Decimal(0),
+                attendanceAdjustment: new Prisma.Decimal(0),
+                advanceDeduction: totalDeducted,
+                otherDeductions: new Prisma.Decimal(0),
+                netPay,
+                paidAmount: netPay,
+                remainingPayable: new Prisma.Decimal(0),
+              },
+            })
+          : await tx.payrollItem.create({
+              data: {
+                id: generateUuidV7(),
+                cycleId: cycle.id,
+                employeeId: emp.id,
+                baseSalarySnap: baseDec,
+                allowancesSnap: new Prisma.Decimal(0),
+                attendanceAdjustment: new Prisma.Decimal(0),
+                advanceDeduction: totalDeducted,
+                otherDeductions: new Prisma.Decimal(0),
+                netPay,
+                paidAmount: netPay,
+                remainingPayable: new Prisma.Decimal(0),
+                snapshotJson: { source: "SIMPLE_GIVE_SALARY", period: periodLabel },
+              },
+            });
+
+        for (const d of deductions) {
+          await tx.advanceRepayment.create({
+            data: {
+              id: generateUuidV7(),
+              advanceId: d.advanceId,
+              payrollItemId: item.id,
+              repaymentDate: paymentDate,
+              amount: d.amount,
+              method: "PAYROLL_DEDUCTION",
+              notes: `Deducted from ${periodLabel} salary`,
+              recordedById: req.auth!.id,
+            },
+          });
+          const nextRem = d.prevRem.minus(d.amount);
+          await tx.salaryAdvance.update({
+            where: { id: d.advanceId },
+            data: {
+              remainingBalance: nextRem,
+              status: nextRem.eq(0) ? "SETTLED" : "PARTIALLY_SETTLED",
+            },
+          });
+        }
+
+        const payment = await tx.payrollPayment.create({
+          data: {
+            id: generateUuidV7(),
+            payrollItemId: item.id,
+            paymentDate,
+            amount: netPay,
+            notes: `Salary paid for ${periodLabel}`,
+            recordedById: req.auth!.id,
+          },
+        });
+
+        // Two-way sync: auto-add actual cash paid to Accounts Expenses
+        if (netPay.gt(0)) {
+          await tx.expense.create({
+            data: {
+              id: generateUuidV7(),
+              expenseDate: paymentDate,
+              description: `Salary (${periodLabel}) - ${emp.fullName}`,
+              amount: netPay,
+              sourceType: "HR_SALARY",
+              sourceRefId: payment.id,
+              recordedById: req.auth!.id,
+            },
+          });
+        }
+
+        await recordAudit(
+          {
+            actorUserId: req.auth!.id,
+            actorRole: req.auth!.roleCode,
+            eventType: "HR_SALARY_PAID",
+            entityType: "payroll_payments",
+            entityId: payment.id,
+            afterSummary: {
+              employeeName: emp.fullName,
+              period: periodLabel,
+              baseSalary: decToNumber(baseDec),
+              advanceDeducted: decToNumber(totalDeducted),
+              netPaid: decToNumber(netPay),
+            },
+            ipAddress: req.ip,
+          },
+          tx
+        );
+
+        return { payment, baseDec, totalDeducted, netPay };
+      });
+
+      res.status(201).json({
+        paymentId: result.payment.id,
+        period: periodLabel,
+        baseSalary: decToNumber(result.baseDec),
+        advanceDeducted: decToNumber(result.totalDeducted),
+        netPaid: decToNumber(result.netPay),
+        paymentDate: paymentDateYmd,
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+hrRouter.delete(
+  "/salary-payments/:paymentId",
+  requirePermission(PERMISSIONS.HR_MANAGE),
+  async (req, res, next) => {
+    try {
+      const paymentId = String(req.params.paymentId);
+      const info = await prisma.$transaction(async (tx) => {
+        const resInfo = await deleteSalaryPaymentTx(tx, paymentId);
+        await recordAudit(
+          {
+            actorUserId: req.auth!.id,
+            actorRole: req.auth!.roleCode,
+            eventType: "HR_SALARY_PAYMENT_DELETED",
+            entityType: "payroll_payments",
+            entityId: paymentId,
+            beforeSummary: resInfo,
+            ipAddress: req.ip,
+          },
+          tx
+        );
+        return resInfo;
+      });
+      res.json({ deleted: true, ...info });
     } catch (err) {
       next(err);
     }
@@ -507,8 +1020,9 @@ hrRouter.post(
   async (req, res, next) => {
     try {
       const input = salaryAdvanceCreateSchema.parse(req.body);
-      const advanceDate = parseYmdToUtcDate(input.advanceDate);
-      const amountDec = new Prisma.Decimal(input.principalAmount);
+      const dateYmd = input.advanceDate ?? toDhakaWorkDateYmd(new Date());
+      const advanceDate = parseYmdToUtcDate(dateYmd);
+      const amountDec = new Prisma.Decimal(input.principalAmount).toDecimalPlaces(2);
 
       const created = await prisma.$transaction(async (tx) => {
         const emp = await tx.employee.findUnique({ where: { id: input.employeeId } });
@@ -527,6 +1041,19 @@ hrRouter.post(
           },
         });
 
+        // Two-way sync: auto-create Accounts Expense
+        await tx.expense.create({
+          data: {
+            id: generateUuidV7(),
+            expenseDate: advanceDate,
+            description: `Salary Advance - ${emp.fullName}`,
+            amount: amountDec,
+            sourceType: "HR_ADVANCE",
+            sourceRefId: adv.id,
+            recordedById: req.auth!.id,
+          },
+        });
+
         await recordAudit(
           {
             actorUserId: req.auth!.id,
@@ -537,7 +1064,7 @@ hrRouter.post(
             afterSummary: {
               employeeCode: emp.employeeCode,
               employeeName: emp.fullName,
-              advanceDate: input.advanceDate,
+              advanceDate: dateYmd,
               principalAmount: decToNumber(amountDec),
             },
             ipAddress: req.ip,
@@ -559,6 +1086,139 @@ hrRouter.post(
           notes: created.notes,
         },
       });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+hrRouter.patch(
+  "/advances/:id",
+  requirePermission(PERMISSIONS.HR_MANAGE),
+  async (req, res, next) => {
+    try {
+      const advanceId = String(req.params.id);
+      const input = salaryAdvanceUpdateSchema.parse(req.body);
+
+      const updated = await prisma.$transaction(async (tx) => {
+        const existing = await tx.salaryAdvance.findUnique({
+          where: { id: advanceId },
+          include: {
+            employee: { select: { fullName: true } },
+            repayments: { select: { amount: true } },
+          },
+        });
+        if (!existing) throw new HttpError(404, "Salary advance not found");
+
+        const repaidDec = existing.repayments.reduce(
+          (s, r) => s.plus(r.amount),
+          new Prisma.Decimal(0)
+        );
+        const nextPrincipal =
+          input.principalAmount !== undefined
+            ? new Prisma.Decimal(input.principalAmount).toDecimalPlaces(2)
+            : existing.principalAmount;
+        if (nextPrincipal.lt(repaidDec)) {
+          throw new HttpError(
+            400,
+            `Advance amount cannot be less than already repaid (${decToNumber(repaidDec)})`
+          );
+        }
+
+        const nextDate = input.advanceDate
+          ? parseYmdToUtcDate(input.advanceDate)
+          : existing.advanceDate;
+        const nextRem = nextPrincipal.minus(repaidDec);
+        const nextStatus = nextRem.eq(0)
+          ? "SETTLED"
+          : repaidDec.gt(0)
+            ? "PARTIALLY_SETTLED"
+            : "OPEN";
+
+        const saved = await tx.salaryAdvance.update({
+          where: { id: advanceId },
+          data: {
+            advanceDate: nextDate,
+            principalAmount: nextPrincipal,
+            remainingBalance: nextRem,
+            status: nextStatus,
+            notes: input.notes !== undefined ? input.notes : existing.notes,
+          },
+        });
+
+        // Two-way sync: update linked Accounts Expense
+        await tx.expense.updateMany({
+          where: { sourceType: "HR_ADVANCE", sourceRefId: advanceId },
+          data: {
+            expenseDate: nextDate,
+            amount: nextPrincipal,
+            description: `Salary Advance - ${existing.employee.fullName}`,
+          },
+        });
+
+        await recordAudit(
+          {
+            actorUserId: req.auth!.id,
+            actorRole: req.auth!.roleCode,
+            eventType: "HR_ADVANCE_UPDATED",
+            entityType: "salary_advances",
+            entityId: advanceId,
+            beforeSummary: {
+              advanceDate: formatUtcDateYmd(existing.advanceDate),
+              principalAmount: decToNumber(existing.principalAmount),
+            },
+            afterSummary: {
+              advanceDate: formatUtcDateYmd(saved.advanceDate),
+              principalAmount: decToNumber(saved.principalAmount),
+            },
+            ipAddress: req.ip,
+          },
+          tx
+        );
+
+        return saved;
+      });
+
+      res.json({
+        advance: {
+          id: updated.id,
+          employeeId: updated.employeeId,
+          advanceDate: formatUtcDateYmd(updated.advanceDate),
+          principalAmount: decToNumber(updated.principalAmount),
+          remainingBalance: decToNumber(updated.remainingBalance),
+          status: updated.status,
+          notes: updated.notes,
+        },
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+hrRouter.delete(
+  "/advances/:id",
+  requirePermission(PERMISSIONS.HR_MANAGE),
+  async (req, res, next) => {
+    try {
+      const advanceId = String(req.params.id);
+      const info = await prisma.$transaction(async (tx) => {
+        const deleted = await deleteSalaryAdvanceTx(tx, advanceId);
+        await recordAudit(
+          {
+            actorUserId: req.auth!.id,
+            actorRole: req.auth!.roleCode,
+            eventType: "HR_ADVANCE_DELETED",
+            entityType: "salary_advances",
+            entityId: advanceId,
+            beforeSummary: deleted,
+            ipAddress: req.ip,
+          },
+          tx
+        );
+        return deleted;
+      });
+      res.json({ deleted: true, ...info });
     } catch (err) {
       next(err);
     }
