@@ -877,12 +877,9 @@ async function seedFinalDemoDataset(): Promise<void> {
     await prisma.saudiFinalRecord.create({
       data: {
         id: sfId,
-        patientId: sf.patientId,
         passengerName: sf.name,
         passportNoRaw: sf.passport,
         passportNoNorm: normalizePassportNo(sf.passport),
-        referenceId: sf.refId,
-        notes: sf.notes,
         storageProvider: "CLOUDFLARE_R2",
         storageKey,
         mimeType: procPortrait.mimeType,
@@ -892,8 +889,6 @@ async function seedFinalDemoDataset(): Promise<void> {
         heightPx: procPortrait.heightPx,
         capturedAt,
         capturedById: itExecId,
-        status: sf.status,
-        lastExportedAt: sf.status === "EXPORTED" ? capturedAt : null,
       },
     });
   }

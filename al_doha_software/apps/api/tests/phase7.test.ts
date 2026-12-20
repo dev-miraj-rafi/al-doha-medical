@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import sharp from "sharp";
 import request from "supertest";
+import sharp from "sharp";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 const TEST_DB_URL =
@@ -29,13 +29,13 @@ async function loginAs(username: string, password: string) {
   return { agent, res };
 }
 
-async function makeSampleJpeg(width = 1600, height = 2000): Promise<Buffer> {
+async function makeSampleJpeg(width: number, height: number): Promise<Buffer> {
   return sharp({
     create: {
       width,
       height,
       channels: 3,
-      background: { r: 220, g: 235, b: 245 },
+      background: { r: 220, g: 235, b: 250 },
     },
   })
     .jpeg({ quality: 92 })
@@ -93,7 +93,7 @@ async function resetTestDb() {
   await seedCoreData(prisma);
 }
 
-describe("Phase 7 Saudi Final Management (R2 High-Res JPEG, ZIP Export & 60-Day Purge)", () => {
+describe("Phase 4 Isolated Saudi Final (Capture, Retake, Mobile Share & Rolling 3-Month Purge)", () => {
   beforeAll(async () => {
     await prisma.$connect();
   });
@@ -116,7 +116,7 @@ describe("Phase 7 Saudi Final Management (R2 High-Res JPEG, ZIP Export & 60-Day 
     await prisma.$disconnect();
   });
 
-  it("enforces RBAC: IT Executive can capture only; Management manages list & ZIP export; Super Admin purges", async () => {
+  it("enforces RBAC and keeps Saudi Final 100% isolated from medical reports & dashboard", async () => {
     const { agent: admin, res: adminLogin } = await loginAs(ADMIN_USER, ADMIN_PASS);
     const adminCsrf: string = adminLogin.body.csrfToken;
 
@@ -140,7 +140,7 @@ describe("Phase 7 Saudi Final Management (R2 High-Res JPEG, ZIP Export & 60-Day 
 
     const sampleJpg = await makeSampleJpeg(800, 1000);
 
-    // IT Executive CAN capture
+    // IT Executive CAN capture, list, view photo, and retake photo
     const capRes = await itExec
       .post("/api/saudi-final/records")
       .set("x-csrf-token", itCsrf)
@@ -149,18 +149,23 @@ describe("Phase 7 Saudi Final Management (R2 High-Res JPEG, ZIP Export & 60-Day 
       .attach("photo", sampleJpg, { filename: "cam.jpg", contentType: "image/jpeg" });
     expect(capRes.status).toBe(201);
     const recId: string = capRes.body.record.id;
-    const dbRec = await prisma.saudiFinalRecord.findUniqueOrThrow({ where: { id: recId } });
-    if (dbRec.storageKey) createdR2Files.push(dbRec.storageKey);
+    expect(capRes.body.record.shareFilename).toBe("Tariq_Mahmud_EB0112233.jpg");
+    expect(capRes.body.record.patientId).toBeUndefined();
+    expect(capRes.body.record.referenceId).toBeUndefined();
 
-    // IT Executive CANNOT view Management list, stream photo, export ZIP, or purge
-    expect((await itExec.get("/api/saudi-final/records")).status).toBe(403);
-    expect((await itExec.get(`/api/saudi-final/records/${recId}/photo`)).status).toBe(403);
+    const dbRec = await prisma.saudiFinalRecord.findUniqueOrThrow({ where: { id: recId } });
+    createdR2Files.push(dbRec.storageKey);
+
+    expect((await itExec.get("/api/saudi-final/records")).status).toBe(200);
+    expect((await itExec.get(`/api/saudi-final/records/${recId}/photo`)).status).toBe(200);
+
+    // IT Executive CANNOT PATCH metadata or run manual purge
     expect(
       (
         await itExec
-          .post("/api/saudi-final/export-zip")
+          .patch(`/api/saudi-final/records/${recId}`)
           .set("x-csrf-token", itCsrf)
-          .send({ recordIds: [recId] })
+          .send({ passengerName: "Updated" })
       ).status
     ).toBe(403);
     expect(
@@ -168,47 +173,65 @@ describe("Phase 7 Saudi Final Management (R2 High-Res JPEG, ZIP Export & 60-Day 
         await itExec
           .post("/api/saudi-final/purge-expired")
           .set("x-csrf-token", itCsrf)
-          .send({ retentionDays: 60 })
+          .send({})
       ).status
     ).toBe(403);
 
-    // Management CAN list, view photo, edit metadata, and export ZIP, but gets 403 on manual purge
+    // Removed endpoints return 404
+    expect((await itExec.get("/api/saudi-final/lookup?passportNo=EB0112233")).status).toBe(404);
+    expect(
+      (
+        await itExec
+          .post("/api/saudi-final/export-zip")
+          .set("x-csrf-token", itCsrf)
+          .send({ recordIds: [recId] })
+      ).status
+    ).toBe(404);
+
+    // Saudi Final MUST NOT appear in medical reports or dashboard counts
+    const casesRes = await itExec.get("/api/cases");
+    expect(casesRes.status).toBe(200);
+    expect(casesRes.body.total).toBe(0);
+    const dashRes = await itExec.get("/api/dashboard/summary");
+    expect(dashRes.body.totalReports).toBe(0);
+
+    // Management CAN PATCH metadata, CANNOT trigger purge
     const { agent: mgr, res: mgrLogin } = await loginAs("mgr_sf", "UserPass@2026!");
     const mgrCsrf: string = mgrLogin.body.csrfToken;
-
-    const listRes = await mgr.get("/api/saudi-final/records");
-    expect(listRes.status).toBe(200);
-    expect(listRes.body.records).toHaveLength(1);
-
-    const photoRes = await mgr.get(`/api/saudi-final/records/${recId}/photo`);
-    expect(photoRes.status).toBe(200);
-    expect(photoRes.headers["content-type"]).toContain("image/jpeg");
-
-    const purgeBlocked = await mgr
-      .post("/api/saudi-final/purge-expired")
-      .set("x-csrf-token", mgrCsrf)
-      .send({ retentionDays: 60 });
-    expect(purgeBlocked.status).toBe(403);
+    expect(
+      (
+        await mgr
+          .patch(`/api/saudi-final/records/${recId}`)
+          .set("x-csrf-token", mgrCsrf)
+          .send({ passengerName: "Tariq Mahmud Updated" })
+      ).status
+    ).toBe(200);
+    expect(
+      (
+        await mgr
+          .post("/api/saudi-final/purge-expired")
+          .set("x-csrf-token", mgrCsrf)
+          .send({})
+      ).status
+    ).toBe(403);
   });
 
-  it("auto-links existing Patient via passport lookup, stores <=1200x1600 JPEG on R2, exports PKZIP, and isolates 60-day image purge", async () => {
+  it("supports photo retake with zero orphan files, Dhaka date filter, and rolling 3-month calendar deletion", async () => {
     const { agent: admin, res: adminLogin } = await loginAs(ADMIN_USER, ADMIN_PASS);
     const adminCsrf: string = adminLogin.body.csrfToken;
 
     const countriesRes = await admin.get("/api/master/countries");
-    const refsRes = await admin.get("/api/master/references");
     const sampleJpgLarge = await makeSampleJpeg(1600, 2000);
     const medicalPhotoJpg = await makeSampleJpeg(700, 900);
 
-    // 1. Register an ordinary patient + medical case + ordinary VPS medical photo attachment
+    // Create an ordinary medical case + VPS medical photo to verify isolation during purge
     const caseRes = await admin
       .post("/api/cases")
       .set("x-csrf-token", adminCsrf)
       .send({
         regNo: "F-26-7777",
-        regDate: "2026-10-01",
+        regDate: "2026-01-15",
         countryId: countriesRes.body.items[0].id,
-        referenceId: refsRes.body.items[0].id,
         fullName: "SHAHIN ALAM",
         passportNo: "A-9988776",
         dateOfBirth: "1994-03-15",
@@ -229,26 +252,37 @@ describe("Phase 7 Saudi Final Management (R2 High-Res JPEG, ZIP Export & 60-Day 
     });
     createdVpsFiles.push(medVer.relativeStorageKey);
 
-    // 2. Passport lookup matches SHAHIN ALAM
-    const lookupRes = await admin.get("/api/saudi-final/lookup?passportNo=a9988776");
-    expect(lookupRes.status).toBe(200);
-    expect(lookupRes.body.matched).toBe(true);
-    expect(lookupRes.body.patient.fullName).toBe("SHAHIN ALAM");
-
-    // 3. Capture Record #1 (auto-links patientId without explicit patientId field, scales 1600x2000 -> max 1200x1600)
+    // Capture Record #1 (scaled <=1200x1600 JPEG)
     const cap1 = await admin
       .post("/api/saudi-final/records")
       .set("x-csrf-token", adminCsrf)
       .field("passengerName", "Shahin Alam")
       .field("passportNo", "A-9988776")
-      .field("referenceId", refsRes.body.items[0].id)
       .attach("photo", sampleJpgLarge, { filename: "cam1.jpg", contentType: "image/jpeg" });
     expect(cap1.status).toBe(201);
-    expect(cap1.body.record.patientId).toBe(lookupRes.body.patient.id);
     expect(cap1.body.record.widthPx).toBeLessThanOrEqual(1200);
     expect(cap1.body.record.heightPx).toBeLessThanOrEqual(1600);
+    const r1Id: string = cap1.body.record.id;
+    const oldDb1 = await prisma.saudiFinalRecord.findUniqueOrThrow({ where: { id: r1Id } });
+    const oldR1Path = path.join(env.storageR2LocalDir, "saudi_final", oldDb1.storageKey);
 
-    // Capture Record #2 (standalone Saudi Final passenger with no medical case)
+    // Retake Record #1 photo -> old R2 file deleted, new R2 file stored
+    const retakeRes = await admin
+      .put(`/api/saudi-final/records/${r1Id}/photo`)
+      .set("x-csrf-token", adminCsrf)
+      .attach("photo", await makeSampleJpeg(900, 1200), {
+        filename: "retake.jpg",
+        contentType: "image/jpeg",
+      });
+    expect(retakeRes.status).toBe(200);
+    const newDb1 = await prisma.saudiFinalRecord.findUniqueOrThrow({ where: { id: r1Id } });
+    expect(newDb1.storageKey).not.toBe(oldDb1.storageKey);
+    createdR2Files.push(newDb1.storageKey);
+    const newR1Path = path.join(env.storageR2LocalDir, "saudi_final", newDb1.storageKey);
+    await expect(fs.access(oldR1Path)).rejects.toThrow();
+    await expect(fs.access(newR1Path)).resolves.toBeUndefined();
+
+    // Capture Record #2
     const cap2 = await admin
       .post("/api/saudi-final/records")
       .set("x-csrf-token", adminCsrf)
@@ -259,80 +293,60 @@ describe("Phase 7 Saudi Final Management (R2 High-Res JPEG, ZIP Export & 60-Day 
         contentType: "image/jpeg",
       });
     expect(cap2.status).toBe(201);
-    expect(cap2.body.record.patientId).toBeNull();
-
-    const r1Id: string = cap1.body.record.id;
     const r2Id: string = cap2.body.record.id;
-    const db1 = await prisma.saudiFinalRecord.findUniqueOrThrow({ where: { id: r1Id } });
     const db2 = await prisma.saudiFinalRecord.findUniqueOrThrow({ where: { id: r2Id } });
-    if (db1.storageKey) createdR2Files.push(db1.storageKey);
-    if (db2.storageKey) createdR2Files.push(db2.storageKey);
-
-    // 4. Batch ZIP export of both records (binary parser checks PKZIP signature & entry filenames)
-    const zipRes = await admin
-      .post("/api/saudi-final/export-zip")
-      .set("x-csrf-token", adminCsrf)
-      .buffer(true)
-      .parse((res, callback) => {
-        const chunks: Buffer[] = [];
-        res.on("data", (c) => chunks.push(c));
-        res.on("end", () => callback(null, Buffer.concat(chunks)));
-      })
-      .send({ recordIds: [r1Id, r2Id] });
-
-    expect(zipRes.status).toBe(200);
-    expect(zipRes.headers["content-type"]).toContain("application/zip");
-    const zipBuf = zipRes.body as Buffer;
-    expect(zipBuf.subarray(0, 4).equals(Buffer.from([0x50, 0x4b, 0x03, 0x04]))).toBe(true);
-    expect(zipBuf.toString("utf8")).toContain("Shahin_Alam_A9988776.jpg");
-    expect(zipBuf.toString("utf8")).toContain("Kamal_Uddin_BP4455667.jpg");
-
-    const listAfterZip = await admin.get("/api/saudi-final/records");
-    expect(listAfterZip.body.records.every((r: { status: string }) => r.status === "EXPORTED")).toBe(
-      true
-    );
-
-    // 5. Backdate Record #1 to 61 days ago; keep Record #2 recent (now)
-    const sixtyOneDaysAgo = new Date(Date.now() - 61 * 24 * 60 * 60 * 1000);
-    await prisma.saudiFinalRecord.update({
-      where: { id: r1Id },
-      data: { capturedAt: sixtyOneDaysAgo },
-    });
-
-    const r1FullPath = path.join(env.storageR2LocalDir, "saudi_final", db1.storageKey!);
-    const r2FullPath = path.join(env.storageR2LocalDir, "saudi_final", db2.storageKey!);
+    createdR2Files.push(db2.storageKey);
+    const r2Path = path.join(env.storageR2LocalDir, "saudi_final", db2.storageKey);
     const vpsPhotoPath = path.join(env.storageVpsLocalDir, medVer.relativeStorageKey);
 
-    await expect(fs.access(r1FullPath)).resolves.toBeUndefined();
-    await expect(fs.access(r2FullPath)).resolves.toBeUndefined();
-    await expect(fs.access(vpsPhotoPath)).resolves.toBeUndefined();
+    // Set Record #1 to Month 1 (Jan 2026) and Record #2 to Month 2 (Feb 2026)
+    await prisma.saudiFinalRecord.update({
+      where: { id: r1Id },
+      data: { capturedAt: new Date("2026-01-15T06:00:00Z") },
+    });
+    await prisma.saudiFinalRecord.update({
+      where: { id: r2Id },
+      data: { capturedAt: new Date("2026-02-10T06:00:00Z") },
+    });
 
-    // Run 60-day retention purge
-    const purgeRes = await admin
+    // Exact Dhaka date filter & search
+    const janList = await admin.get("/api/saudi-final/records?date=2026-01-15");
+    expect(janList.status).toBe(200);
+    expect(janList.body.records).toHaveLength(1);
+    expect(janList.body.records[0].id).toBe(r1Id);
+
+    const searchList = await admin.get("/api/saudi-final/records?search=BP4455667");
+    expect(searchList.body.records).toHaveLength(1);
+    expect(searchList.body.records[0].id).toBe(r2Id);
+
+    // Before Month 4 finishes (2026-04-30): Month 1 (Jan) is STILL KEPT
+    const beforeMonth4Ends = await admin
       .post("/api/saudi-final/purge-expired")
       .set("x-csrf-token", adminCsrf)
-      .send({ retentionDays: 60 });
-    expect(purgeRes.status).toBe(200);
-    expect(purgeRes.body.purgedCount).toBe(1);
-    expect(purgeRes.body.purgedIds).toEqual([r1Id]);
+      .send({ referenceDate: "2026-04-30" });
+    expect(beforeMonth4Ends.status).toBe(200);
+    expect(beforeMonth4Ends.body.purgedCount).toBe(0);
 
-    // Expired R2 photo file deleted permanently; metadata kept forever
-    await expect(fs.access(r1FullPath)).rejects.toThrow();
-    const db1After = await prisma.saudiFinalRecord.findUniqueOrThrow({ where: { id: r1Id } });
-    expect(db1After.status).toBe("PURGED");
-    expect(db1After.storageKey).toBeNull();
-    expect(db1After.purgedAt).not.toBeNull();
-    expect(db1After.passengerName).toBe("Shahin Alam");
-    expect(db1After.passportNoNorm).toBe("A9988776");
+    // After Month 4 finishes (2026-05-01): Month 1 (Jan) DB row AND R2 image are permanently deleted
+    const afterMonth4Ends = await admin
+      .post("/api/saudi-final/purge-expired")
+      .set("x-csrf-token", adminCsrf)
+      .send({ referenceDate: "2026-05-01" });
+    expect(afterMonth4Ends.status).toBe(200);
+    expect(afterMonth4Ends.body.keepMonths).toBe(3);
+    expect(afterMonth4Ends.body.cutoffMonthYmd).toBe("2026-02-01");
+    expect(afterMonth4Ends.body.purgedCount).toBe(1);
+    expect(afterMonth4Ends.body.purgedIds).toEqual([r1Id]);
 
-    // GET /photo on purged record returns 410 Gone
-    expect((await admin.get(`/api/saudi-final/records/${r1Id}/photo`)).status).toBe(410);
+    await expect(fs.access(newR1Path)).rejects.toThrow();
+    expect(await prisma.saudiFinalRecord.findUnique({ where: { id: r1Id } })).toBeNull();
 
-    // Recent Saudi Final photo AND ordinary VPS medical photo remain untouched!
-    await expect(fs.access(r2FullPath)).resolves.toBeUndefined();
+    // Month 2 Saudi Final record AND ordinary VPS medical photo remain untouched
+    await expect(fs.access(r2Path)).resolves.toBeUndefined();
+    expect(await prisma.saudiFinalRecord.findUnique({ where: { id: r2Id } })).not.toBeNull();
     await expect(fs.access(vpsPhotoPath)).resolves.toBeUndefined();
 
-    // Audit log written for purge
+    // Audit log recorded for purge
     const purgeAudit = await prisma.auditLog.findFirst({
       where: { eventType: "SAUDI_FINAL_PHOTO_PURGED", entityId: r1Id },
     });

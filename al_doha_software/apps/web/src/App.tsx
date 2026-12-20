@@ -21,6 +21,7 @@ import { MasterDataPage } from "./pages/MasterDataPage";
 import { PrintReportPage } from "./pages/PrintReportPage";
 import { ProfilePage } from "./pages/ProfilePage";
 import { ReportListPage } from "./pages/ReportListPage";
+import { SaudiFinalCapturePage } from "./pages/SaudiFinalCapturePage";
 import { SaudiFinalPage } from "./pages/SaudiFinalPage";
 import { UsersPage } from "./pages/UsersPage";
 
@@ -76,6 +77,7 @@ export function App() {
               <Route path="/accounts" element={<AccountsPage />} />
               <Route path="/hr" element={<HrPage />} />
               <Route path="/saudi-final" element={<SaudiFinalPage />} />
+              <Route path="/saudi-final/capture" element={<SaudiFinalCapturePage />} />
               <Route path="/bridge" element={<BridgeManagementPage />} />
               <Route path="/users" element={<UsersPage />} />
               <Route path="/audit-logs" element={<AuditLogsPage />} />

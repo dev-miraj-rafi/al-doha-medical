@@ -15,20 +15,28 @@ const storageProvider = new LocalDiskStorageProvider(
   env.storageR2LocalDir
 );
 
-// Daily 60-day Saudi Final photo purge timer (unref so it never blocks graceful shutdown)
+// Rolling 3-month calendar purge for isolated Saudi Final records & photos
+const runPurgeLogged = () => {
+  runSaudiFinalRetentionPurge(storageProvider)
+    .then((res) => {
+      if (res.purgedCount > 0) {
+        console.log(
+          `Saudi Final 3-month purge removed ${res.purgedCount} expired records (before ${res.cutoffMonthYmd}).`
+        );
+      }
+    })
+    .catch((err) => {
+      console.error("Saudi Final retention purge failed:", err);
+    });
+};
+
+if (env.nodeEnv !== "test") {
+  runPurgeLogged();
+}
+
 const retentionTimer =
   env.nodeEnv !== "test"
-    ? setInterval(() => {
-        runSaudiFinalRetentionPurge(storageProvider)
-          .then((res) => {
-            if (res.purgedCount > 0) {
-              console.log(`Saudi Final 60-day purge removed ${res.purgedCount} expired photos.`);
-            }
-          })
-          .catch((err) => {
-            console.error("Saudi Final retention purge failed:", err);
-          });
-      }, 24 * 60 * 60 * 1000)
+    ? setInterval(runPurgeLogged, 24 * 60 * 60 * 1000)
     : null;
 retentionTimer?.unref();
 

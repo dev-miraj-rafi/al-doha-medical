@@ -292,13 +292,21 @@ describe("Phase 9 Full System, Security, Entity-Relationship & Loaded-Data E2E A
     expect((await itUser.get("/api/accounts/overview")).status).toBe(403);
     expect((await itUser.get("/api/hr/employees")).status).toBe(403);
     expect((await itUser.get("/api/admin/overview")).status).toBe(403);
-    expect((await itUser.get("/api/saudi-final/records")).status).toBe(403);
+    expect((await itUser.get("/api/saudi-final/records")).status).toBe(200);
+    expect(
+      (
+        await itUser
+          .post("/api/saudi-final/purge-expired")
+          .set("x-csrf-token", itCsrf)
+          .send({})
+      ).status
+    ).toBe(403);
     expect(
       (
         await itUser
           .patch(`/api/cases/${caseId}/archive`)
           .set("x-csrf-token", itCsrf)
-          .send({ status: "ARCHIVED", reason: "Unauthorized" })
+          .send({ reason: "Unauthorized" })
       ).status
     ).toBe(403);
 
@@ -597,7 +605,7 @@ describe("Phase 9 Full System, Security, Entity-Relationship & Loaded-Data E2E A
         .status
     ).toBe(200);
 
-    // 6. Saudi Final Dynamic 45-Day Retention Purge (uses configured setting without hardcoded 60)
+    // 6. Saudi Final Rolling 3-Month Calendar Retention Purge (deletes expired month row + R2 file)
     const sfCap = await admin
       .post("/api/saudi-final/records")
       .set("x-csrf-token", adminCsrf)
@@ -607,20 +615,21 @@ describe("Phase 9 Full System, Security, Entity-Relationship & Loaded-Data E2E A
     expect(sfCap.status).toBe(201);
     const sfId: string = sfCap.body.record.id;
     const sfDb = await prisma.saudiFinalRecord.findUniqueOrThrow({ where: { id: sfId } });
-    if (sfDb.storageKey) createdR2SaudiFiles.push(sfDb.storageKey);
+    createdR2SaudiFiles.push(sfDb.storageKey);
 
     await prisma.saudiFinalRecord.update({
       where: { id: sfId },
-      data: { capturedAt: new Date(Date.now() - 46 * 24 * 60 * 60 * 1000) },
+      data: { capturedAt: new Date("2026-01-15T06:00:00Z") },
     });
 
     const dynPurge = await admin
       .post("/api/saudi-final/purge-expired")
       .set("x-csrf-token", adminCsrf)
-      .send({});
+      .send({ referenceDate: "2026-05-01" });
     expect(dynPurge.status).toBe(200);
-    expect(dynPurge.body.retentionDays).toBe(45);
+    expect(dynPurge.body.keepMonths).toBe(3);
     expect(dynPurge.body.purgedCount).toBe(1);
+    expect(await prisma.saudiFinalRecord.findUnique({ where: { id: sfId } })).toBeNull();
 
     // 7. Admin Control Backup Run
     const bkRun = await admin.post("/api/admin/backups/run").set("x-csrf-token", adminCsrf);
