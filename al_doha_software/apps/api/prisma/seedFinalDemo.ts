@@ -26,7 +26,8 @@ function toUtcDate(isoYmd: string): Date {
 }
 
 function daysAgoIso(daysAgo: number): string {
-  const d = new Date(Date.now() - daysAgo * 24 * 60 * 60 * 1000);
+  // Asia/Dhaka is permanently UTC+6 (no DST)
+  const d = new Date(Date.now() + 6 * 60 * 60 * 1000 - daysAgo * 24 * 60 * 60 * 1000);
   return d.toISOString().slice(0, 10);
 }
 
@@ -142,8 +143,11 @@ async function ensureBrandingPreserved(): Promise<void> {
   }
 }
 
-async function cleanWipeDevSystem(): Promise<void> {
+async function cleanWipeDevSystem() {
   console.log("Phase A: Wiping all data from aldoha_dev & clearing local temporary media...");
+
+  // Snapshot existing Bridge workstation pairings so the local Windows Bridge stays connected
+  const savedBridges = await prisma.bridgeInstallation.findMany();
 
   await prisma.$executeRawUnsafe(`ALTER TABLE audit_logs DISABLE TRIGGER trg_audit_logs_append_only`);
   await prisma.$executeRawUnsafe(`
@@ -220,19 +224,16 @@ async function cleanWipeDevSystem(): Promise<void> {
     throw new Error("Clean wipe assertion failed: residual rows remain!");
   }
   console.log("Phase A verified: Database & media directories are 100% clean.");
+  return savedBridges;
 }
 
-async function seedFinalDemoDataset(): Promise<void> {
+async function seedFinalDemoDataset(
+  savedBridges: Awaited<ReturnType<typeof cleanWipeDevSystem>>
+): Promise<void> {
   console.log("Phase B: Populating clean final demo dataset into aldoha_dev...");
 
   // 1. Seed Roles, Permissions, Settings, Report Templates & Super Admin
   await seedCoreData(prisma);
-
-  await prisma.systemSetting.upsert({
-    where: { key: "saudi_final_retention" },
-    update: { valueJson: { days: 60 } },
-    create: { key: "saudi_final_retention", valueJson: { days: 60 } },
-  });
 
   // 2. Create Management and IT Executive users (strict 3-role model)
   const roles = await prisma.role.findMany();
@@ -710,7 +711,7 @@ async function seedFinalDemoDataset(): Promise<void> {
       joiningDate: "2024-03-01",
       zkDeviceUserId: "ZK-101",
       baseSalary: 24000,
-      allowances: [{ name: "Conveyance & Lab Allowance", amount: 3000 }],
+      allowances: [] as Array<{ name: string; amount: number }>,
     },
     {
       fullName: "Nusrat Jahan",
@@ -720,7 +721,7 @@ async function seedFinalDemoDataset(): Promise<void> {
       joiningDate: "2024-09-15",
       zkDeviceUserId: "ZK-102",
       baseSalary: 16000,
-      allowances: [{ name: "Conveyance", amount: 2000 }],
+      allowances: [] as Array<{ name: string; amount: number }>,
     },
     {
       fullName: "Sabbir Hossain",
@@ -730,7 +731,7 @@ async function seedFinalDemoDataset(): Promise<void> {
       joiningDate: "2025-01-10",
       zkDeviceUserId: "ZK-103",
       baseSalary: 20000,
-      allowances: [{ name: "Radiation Risk Allowance", amount: 2500 }],
+      allowances: [] as Array<{ name: string; amount: number }>,
     },
     {
       fullName: "Abdul Malek",
@@ -740,7 +741,7 @@ async function seedFinalDemoDataset(): Promise<void> {
       joiningDate: "2025-04-01",
       zkDeviceUserId: "ZK-104",
       baseSalary: 12000,
-      allowances: [{ name: "Food Allowance", amount: 1500 }],
+      allowances: [] as Array<{ name: string; amount: number }>,
     },
   ];
 
@@ -879,10 +880,20 @@ async function seedFinalDemoDataset(): Promise<void> {
         mimeType: procPortrait.mimeType,
         sha256Hex: procPortrait.sha256Hex,
         byteSize: procPortrait.byteSize,
-        widthPx: procPortrait.widthPx,
-        heightPx: procPortrait.heightPx,
+        widthPx: procPortrait.widthPx ?? 0,
+        heightPx: procPortrait.heightPx ?? 0,
         capturedAt,
         capturedById: itExecId,
+      },
+    });
+  }
+
+  // Restore any previously registered Windows Bridge workstation pairings
+  for (const br of savedBridges) {
+    await prisma.bridgeInstallation.create({
+      data: {
+        ...br,
+        registeredById: superAdmin.id,
       },
     });
   }
@@ -916,8 +927,8 @@ async function seedFinalDemoDataset(): Promise<void> {
 }
 
 async function main() {
-  await cleanWipeDevSystem();
-  await seedFinalDemoDataset();
+  const savedBridges = await cleanWipeDevSystem();
+  await seedFinalDemoDataset(savedBridges);
 }
 
 main()
