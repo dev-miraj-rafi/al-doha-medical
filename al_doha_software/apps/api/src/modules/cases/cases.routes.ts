@@ -17,6 +17,11 @@ import { prisma } from "../../lib/prisma.js";
 import { requireAuth, requireCsrf } from "../../middleware/auth.js";
 import { HttpError } from "../../middleware/errorHandler.js";
 import { requirePermission } from "../../middleware/rbac.js";
+import {
+  deleteStorageKeyBestEffort,
+  hasStagedFingerprint,
+  promoteStagedFingerprintForCase,
+} from "../attachments/stagedFingerprint.service.js";
 import { recordAudit } from "../audit/audit.service.js";
 
 export const casesRouter = Router();
@@ -86,9 +91,11 @@ casesRouter.get(
       const raw = String(req.query.regNo ?? "");
       const norm = normalizeRegNo(raw);
       if (!norm) {
-        res.json({ found: false });
+        res.json({ found: false, regNo: "", stagedFingerprint: false });
         return;
       }
+
+      const stagedFingerprint = await hasStagedFingerprint(norm);
 
       const rows = await prisma.$queryRaw<Array<{ id: string }>>`
         SELECT id FROM medical_cases
@@ -98,7 +105,7 @@ casesRouter.get(
       `;
       const id = rows[0]?.id;
       if (!id) {
-        res.json({ found: false });
+        res.json({ found: false, regNo: norm, stagedFingerprint });
         return;
       }
 
@@ -112,7 +119,7 @@ casesRouter.get(
         },
       });
       if (!mc) {
-        res.json({ found: false });
+        res.json({ found: false, regNo: norm, stagedFingerprint });
         return;
       }
 
@@ -123,6 +130,8 @@ casesRouter.get(
 
       res.json({
         found: true,
+        regNo: mc.regNo,
+        stagedFingerprint,
         case: {
           id: mc.id,
           regNo: mc.regNo,
@@ -502,6 +511,14 @@ casesRouter.post(
           })),
         });
 
+        const stagedMatch = await promoteStagedFingerprintForCase(tx, {
+          caseId,
+          regNo: regNoTrimmed,
+          actorUserId: req.auth!.id,
+          actorRole: req.auth!.roleCode,
+          ipAddress: req.ip ?? null,
+        });
+
         await recordAudit(
           {
             actorUserId: req.auth!.id,
@@ -513,22 +530,26 @@ casesRouter.post(
               regNo: regNoTrimmed,
               patientId,
               caseStatus: mc.caseStatus,
+              fingerprintAutoMatched: stagedMatch.matched,
             },
             ipAddress: req.ip ?? null,
           },
           tx
         );
 
-        return mc;
+        return { mc, stagedMatch };
       });
 
+      await deleteStorageKeyBestEffort(created.stagedMatch.stagedKeyToDelete);
+
       res.status(201).json({
-        id: created.id,
-        regNo: created.regNo,
-        patientId: created.patientId,
-        caseStatus: created.caseStatus,
-        ageYears: created.ageYears,
-        expiryDate: toIsoDate(created.expiryDate),
+        id: created.mc.id,
+        regNo: created.mc.regNo,
+        patientId: created.mc.patientId,
+        caseStatus: created.mc.caseStatus,
+        ageYears: created.mc.ageYears,
+        expiryDate: toIsoDate(created.mc.expiryDate),
+        fingerprintAutoMatched: created.stagedMatch.matched,
       });
     } catch (err) {
       next(err);
@@ -705,6 +726,14 @@ casesRouter.patch(
           });
         }
 
+        const stagedMatch = await promoteStagedFingerprintForCase(tx, {
+          caseId: id,
+          regNo: mc.regNo,
+          actorUserId: req.auth!.id,
+          actorRole: req.auth!.roleCode,
+          ipAddress: req.ip ?? null,
+        });
+
         await recordAudit(
           {
             actorUserId: req.auth!.id,
@@ -723,22 +752,26 @@ casesRouter.patch(
               regDate: toIsoDate(mc.regDate),
               ageYears: mc.ageYears,
               medicalStatus: mc.medicalStatus,
+              fingerprintAutoMatched: stagedMatch.matched,
             },
             ipAddress: req.ip ?? null,
           },
           tx
         );
 
-        return mc;
+        return { mc, stagedMatch };
       });
 
+      await deleteStorageKeyBestEffort(updated.stagedMatch.stagedKeyToDelete);
+
       res.json({
-        id: updated.id,
-        regNo: updated.regNo,
-        regDate: toIsoDate(updated.regDate),
-        expiryDate: toIsoDate(updated.expiryDate),
-        ageYears: updated.ageYears,
-        caseStatus: updated.caseStatus,
+        id: updated.mc.id,
+        regNo: updated.mc.regNo,
+        regDate: toIsoDate(updated.mc.regDate),
+        expiryDate: toIsoDate(updated.mc.expiryDate),
+        ageYears: updated.mc.ageYears,
+        caseStatus: updated.mc.caseStatus,
+        fingerprintAutoMatched: updated.stagedMatch.matched,
       });
     } catch (err) {
       next(err);

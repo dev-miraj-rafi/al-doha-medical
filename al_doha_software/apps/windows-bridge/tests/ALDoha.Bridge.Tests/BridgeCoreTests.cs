@@ -87,6 +87,25 @@ public sealed class BridgeCoreTests : IDisposable
 
         string tampered = valid[..^2] + "00";
         Assert.False(CaptureTicketVerifier.TryVerify(tampered, secret, DateTimeOffset.UtcNow, out _, out _));
+
+        // Ticket without caseId (for new REG. NO staged fingerprint capture) must verify cleanly
+        string newIdJson = JsonSerializer.Serialize(new
+        {
+            ticketId = "t2",
+            caseId = (string?)null,
+            regNo = "F-26-NEW-01",
+            userId = "u1",
+            installationId = "i1",
+            exp = nowSec + 60,
+        });
+        string newB64 = Convert.ToBase64String(Encoding.UTF8.GetBytes(newIdJson))
+            .TrimEnd('=').Replace('+', '-').Replace('/', '_');
+        string newSig = Convert.ToHexString(
+            HMACSHA256.HashData(Encoding.UTF8.GetBytes(secret), Encoding.UTF8.GetBytes(newB64)))
+            .ToLowerInvariant();
+        Assert.True(CaptureTicketVerifier.TryVerify($"{newB64}.{newSig}", secret, DateTimeOffset.UtcNow, out var stagedPayload, out _));
+        Assert.Null(stagedPayload!.CaseId);
+        Assert.Equal("F-26-NEW-01", stagedPayload.RegNo);
     }
 
     [Fact]

@@ -208,7 +208,28 @@ describe("Phase 3 Windows Bridge Sync API, Idempotency & Tickets", () => {
       .digest("hex");
     expect(sig).toBe(expectedSig);
 
-    // 2. Unmatched regNo returns 404 CASE_NOT_FOUND
+    // 2. Unmatched PHOTO regNo returns 404 CASE_NOT_FOUND
+    const jpg1 = await sharp({
+      create: { width: 300, height: 400, channels: 3, background: { r: 200, g: 200, b: 200 } },
+    })
+      .jpeg()
+      .toBuffer();
+    const jpgSha = crypto.createHash("sha256").update(jpg1).digest("hex");
+    const opUnmatched = generateUuidV7();
+
+    const unmatchedRes = await request(app)
+      .post("/api/bridge/sync/attachment")
+      .set("Authorization", `Bearer ${rawToken}`)
+      .field("operationId", opUnmatched)
+      .field("attachmentType", "PHOTO")
+      .field("source", "BRIDGE_FOLDER")
+      .field("payloadSha256", jpgSha)
+      .field("regNo", "F-26-9999-MISSING")
+      .attach("file", jpg1, "F-26-9999-MISSING.jpg");
+    expect(unmatchedRes.status).toBe(404);
+    expect(unmatchedRes.body.code).toBe("CASE_NOT_FOUND");
+
+    // 2b. Unmatched FINGERPRINT captures by regNo without existing report, stages securely, and auto-matches when report is created later
     const png1 = await sharp({
       create: { width: 300, height: 400, channels: 3, background: { r: 200, g: 200, b: 200 } },
     })
@@ -216,19 +237,85 @@ describe("Phase 3 Windows Bridge Sync API, Idempotency & Tickets", () => {
       .png()
       .toBuffer();
     const sha1 = crypto.createHash("sha256").update(png1).digest("hex");
-    const opUnmatched = generateUuidV7();
 
-    const unmatchedRes = await request(app)
+    const stagedTicketRes = await admin
+      .post("/api/bridge/capture-tickets")
+      .set("x-csrf-token", csrf)
+      .send({ regNo: "f-26-staged-01" });
+    expect(stagedTicketRes.status).toBe(200);
+    expect(stagedTicketRes.body.caseId).toBeNull();
+    expect(stagedTicketRes.body.caseExists).toBe(false);
+    expect(stagedTicketRes.body.regNo).toBe("F-26-STAGED-01");
+    const [sb64, ssig] = String(stagedTicketRes.body.captureTicket).split(".");
+    expect(ssig).toBe(
+      crypto.createHmac("sha256", captureSecret).update(sb64!).digest("hex")
+    );
+
+    const opStaged = generateUuidV7();
+    const stagedUpload = await request(app)
       .post("/api/bridge/sync/attachment")
       .set("Authorization", `Bearer ${rawToken}`)
-      .field("operationId", opUnmatched)
+      .field("operationId", opStaged)
       .field("attachmentType", "FINGERPRINT")
       .field("source", "BRIDGE_SLK20R")
       .field("payloadSha256", sha1)
-      .field("regNo", "F-26-9999-MISSING")
-      .attach("file", png1, "F-26-9999-MISSING.png");
-    expect(unmatchedRes.status).toBe(404);
-    expect(unmatchedRes.body.code).toBe("CASE_NOT_FOUND");
+      .field("regNo", "f-26-staged-01")
+      .attach("file", png1, "F-26-STAGED-01.png");
+    expect(stagedUpload.status).toBe(201);
+    expect(stagedUpload.body.staged).toBe(true);
+    expect(stagedUpload.body.attachmentVersionId).toBeNull();
+    expect(stagedUpload.body.sha256Hex).toBe(sha1);
+
+    // Idempotent retry on staged fingerprint returns 200 replay
+    const stagedReplay = await request(app)
+      .post("/api/bridge/sync/attachment")
+      .set("Authorization", `Bearer ${rawToken}`)
+      .field("operationId", opStaged)
+      .field("attachmentType", "FINGERPRINT")
+      .field("source", "BRIDGE_SLK20R")
+      .field("payloadSha256", sha1)
+      .field("regNo", "F-26-STAGED-01")
+      .attach("file", png1, "F-26-STAGED-01.png");
+    expect(stagedReplay.status).toBe(200);
+    expect(stagedReplay.body.idempotentReplay).toBe(true);
+    expect(stagedReplay.body.staged).toBe(true);
+
+    // Lookup before report exists shows stagedFingerprint: true
+    const lookupBefore = await admin.get("/api/cases/lookup-by-reg-no?regNo=F-26-STAGED-01");
+    expect(lookupBefore.status).toBe(200);
+    expect(lookupBefore.body.found).toBe(false);
+    expect(lookupBefore.body.stagedFingerprint).toBe(true);
+
+    // Create the report later -> auto-attaches staged fingerprint and cleans up staged file
+    const laterCaseRes = await admin
+      .post("/api/cases")
+      .set("x-csrf-token", csrf)
+      .send({
+        regNo: "F-26-STAGED-01",
+        regDate: "2026-12-16",
+        countryId,
+        fullName: "LATER REPORT PATIENT",
+        passportNo: "B90019001",
+        nationality: "BANGLADESHI",
+      });
+    expect(laterCaseRes.status).toBe(201);
+    expect(laterCaseRes.body.fingerprintAutoMatched).toBe(true);
+
+    const laterDetail = await admin.get(`/api/cases/${laterCaseRes.body.id}`);
+    const fpAtt = laterDetail.body.attachments.find(
+      (a: { attachmentType: string }) => a.attachmentType === "FINGERPRINT"
+    );
+    expect(fpAtt.computedStatus).toBe("UPLOADED");
+    expect(fpAtt.activeVersionId).toBeTruthy();
+    const promotedVer = await prisma.attachmentVersion.findUnique({
+      where: { id: fpAtt.activeVersionId },
+    });
+    createdStorageFiles.push(promotedVer!.relativeStorageKey);
+
+    const lookupAfter = await admin.get("/api/cases/lookup-by-reg-no?regNo=F-26-STAGED-01");
+    expect(lookupAfter.status).toBe(200);
+    expect(lookupAfter.body.found).toBe(true);
+    expect(lookupAfter.body.stagedFingerprint).toBe(false);
 
     // 3. Valid PNG upload creates v1
     const op1 = generateUuidV7();

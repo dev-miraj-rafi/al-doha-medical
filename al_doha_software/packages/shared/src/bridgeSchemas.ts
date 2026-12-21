@@ -59,7 +59,12 @@ export const bridgeHeartbeatSchema = z.object({
     .transform((v) => (v === "" || v === undefined ? null : v)),
 });
 
-export const bridgeCaptureTicketRequestSchema = z.object({
-  caseId: z.string().uuid(),
-  installationId: z.string().uuid().optional(),
-});
+export const bridgeCaptureTicketRequestSchema = z
+  .object({
+    caseId: z.string().uuid().optional(),
+    regNo: z.string().trim().min(2).max(60).optional(),
+    installationId: z.string().uuid().optional(),
+  })
+  .refine((v) => Boolean(v.caseId || v.regNo), {
+    message: "Either caseId or regNo is required",
+  });

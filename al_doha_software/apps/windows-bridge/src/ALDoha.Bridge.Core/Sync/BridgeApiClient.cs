@@ -27,7 +27,10 @@ public sealed class SyncAttachmentResponse
     public string OperationId { get; set; } = "";
 
     [JsonPropertyName("attachmentVersionId")]
-    public string AttachmentVersionId { get; set; } = "";
+    public string? AttachmentVersionId { get; set; }
+
+    [JsonPropertyName("staged")]
+    public bool Staged { get; set; }
 
     [JsonPropertyName("sha256Hex")]
     public string Sha256Hex { get; set; } = "";
@@ -38,7 +41,8 @@ public sealed record UploadAttemptResult(
     bool CaseNotFound,
     bool PermanentFailure,
     string? AttachmentVersionId,
-    string? ErrorMessage);
+    string? ErrorMessage,
+    bool Staged = false);
 
 public sealed class BridgeApiClient
 {
@@ -111,7 +115,7 @@ public sealed class BridgeApiClient
             if (body is not null &&
                 string.Equals(body.Sha256Hex, item.Sha256Hex, StringComparison.OrdinalIgnoreCase))
             {
-                return new UploadAttemptResult(true, false, false, body.AttachmentVersionId, null);
+                return new UploadAttemptResult(true, false, false, body.AttachmentVersionId, null, body.Staged);
             }
             return new UploadAttemptResult(false, false, false, null, "Server checksum confirmation mismatch");
         }

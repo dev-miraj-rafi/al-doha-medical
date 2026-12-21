@@ -232,7 +232,7 @@ app.MapPost("/capture-commit", async (
             "PENDING",
             null);
 
-        var (synced, versionId) = await sync.TryUploadSingleAsync(item, ct);
+        var (synced, versionId, staged) = await sync.TryUploadSingleAsync(item, ct);
 
         return Results.Ok(new
         {
@@ -244,6 +244,7 @@ app.MapPost("/capture-commit", async (
             byteSize = pending.Media.Bytes.Length,
             sizeKb = Math.Round(pending.Media.Bytes.Length / 1024.0, 1),
             synced,
+            staged,
             attachmentVersionId = versionId,
         });
     }
@@ -318,7 +319,7 @@ app.MapPost("/capture", async (
             "PENDING",
             null);
 
-        var (synced, versionId) = await sync.TryUploadSingleAsync(item, ct);
+        var (synced, versionId, staged) = await sync.TryUploadSingleAsync(item, ct);
 
         return Results.Ok(new
         {
@@ -332,6 +333,7 @@ app.MapPost("/capture", async (
             byteSize = png.Bytes.Length,
             sizeKb = Math.Round(png.Bytes.Length / 1024.0, 1),
             synced,
+            staged,
             attachmentVersionId = versionId,
             previewBase64Png = Convert.ToBase64String(png.Bytes),
             templatesExtracted = false,
@@ -358,7 +360,7 @@ static string? GetArg(string[] args, string flag)
 
 internal sealed record PendingCapture(
     string PreviewId,
-    string CaseId,
+    string? CaseId,
     string RegNo,
     CompressedMedia Media,
     DateTimeOffset CreatedAt);
@@ -368,7 +370,7 @@ internal sealed class PendingCaptureStore
     private readonly ConcurrentDictionary<string, PendingCapture> _items = new();
     private static readonly TimeSpan Ttl = TimeSpan.FromMinutes(5);
 
-    public string Add(string caseId, string regNo, CompressedMedia media)
+    public string Add(string? caseId, string regNo, CompressedMedia media)
     {
         CleanupExpired();
         while (_items.Count >= 5)

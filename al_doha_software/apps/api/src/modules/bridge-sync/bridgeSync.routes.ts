@@ -22,6 +22,11 @@ import { LocalDiskStorageProvider } from "../../lib/storage.js";
 import { requireAuth, requireCsrf } from "../../middleware/auth.js";
 import { HttpError } from "../../middleware/errorHandler.js";
 import { requirePermission } from "../../middleware/rbac.js";
+import {
+  buildStagedFingerprintKey,
+  deleteStagedFingerprintIfExists,
+  saveStagedFingerprint,
+} from "../attachments/stagedFingerprint.service.js";
 import { recordAudit } from "../audit/audit.service.js";
 import { parseYmdToUtcDate, toDhakaWorkDateYmd } from "../hr/hr.service.js";
 import { hashBridgeToken, requireBridgeAuth } from "./bridgeAuth.js";
@@ -256,12 +261,45 @@ bridgeRouter.post(
   async (req, res, next) => {
     try {
       const body = bridgeCaptureTicketRequestSchema.parse(req.body);
-      const mc = await prisma.medicalCase.findUnique({
-        where: { id: body.caseId },
-        include: { patient: { select: { fullName: true } } },
-      });
-      if (!mc) throw new HttpError(404, "Medical case not found");
-      if (mc.isArchived) throw new HttpError(400, "Cannot capture for archived case");
+      let mc: {
+        id: string;
+        regNo: string;
+        isArchived: boolean;
+        patient: { fullName: string };
+      } | null = null;
+      let resolvedRegNo = "";
+
+      if (body.caseId) {
+        mc = await prisma.medicalCase.findUnique({
+          where: { id: body.caseId },
+          include: { patient: { select: { fullName: true } } },
+        });
+        if (!mc) throw new HttpError(404, "Medical case not found");
+        if (mc.isArchived) throw new HttpError(400, "Cannot capture for archived case");
+        resolvedRegNo = mc.regNo;
+      } else if (body.regNo) {
+        const keyInfo = buildStagedFingerprintKey(body.regNo);
+        if (!keyInfo) {
+          throw new HttpError(
+            400,
+            "Invalid REG. NO format (use letters, numbers, -, _, .)"
+          );
+        }
+        resolvedRegNo = keyInfo.normRegNo;
+        const rows = await prisma.$queryRaw<Array<{ id: string }>>`
+          SELECT id FROM medical_cases
+          WHERE UPPER(TRIM(reg_no)) = ${resolvedRegNo}
+            AND is_archived = false
+          LIMIT 1
+        `;
+        if (rows[0]?.id) {
+          mc = await prisma.medicalCase.findUnique({
+            where: { id: rows[0].id },
+            include: { patient: { select: { fullName: true } } },
+          });
+          if (mc) resolvedRegNo = mc.regNo;
+        }
+      }
 
       const installation = body.installationId
         ? await prisma.bridgeInstallation.findFirst({
@@ -282,8 +320,8 @@ bridgeRouter.post(
       const exp = Math.floor(Date.now() / 1000) + 60;
       const payload = {
         ticketId: generateUuidV7(),
-        caseId: mc.id,
-        regNo: mc.regNo,
+        caseId: mc?.id ?? null,
+        regNo: resolvedRegNo,
         userId: req.auth!.id,
         installationId: installation.id,
         exp,
@@ -298,9 +336,10 @@ bridgeRouter.post(
         captureTicket: `${payloadB64}.${sig}`,
         expiresAt: new Date(exp * 1000).toISOString(),
         installationId: installation.id,
-        caseId: mc.id,
-        regNo: mc.regNo,
-        patientName: mc.patient.fullName,
+        caseId: mc?.id ?? null,
+        regNo: resolvedRegNo,
+        patientName: mc?.patient.fullName ?? null,
+        caseExists: Boolean(mc),
         bridgeUrl: "http://127.0.0.1:47821/capture",
       });
     } catch (err) {
@@ -405,11 +444,12 @@ bridgeRouter.post(
       const existingOp = await prisma.syncOperation.findUnique({
         where: { operationId },
       });
-      if (existingOp && existingOp.status === "COMPLETED" && existingOp.resultEntityId) {
+      if (existingOp && existingOp.status === "COMPLETED") {
         res.status(200).json({
           idempotentReplay: true,
+          staged: existingOp.caseId === null && existingOp.resultEntityId === null,
           operationId,
-          attachmentVersionId: existingOp.resultEntityId,
+          attachmentVersionId: existingOp.resultEntityId ?? null,
           sha256Hex: existingOp.payloadSha256,
         });
         return;
@@ -450,6 +490,69 @@ bridgeRouter.post(
       }
 
       if (!targetCaseId) {
+        if (attachmentType === "FINGERPRINT" && regNoInput) {
+          const keyInfo = buildStagedFingerprintKey(regNoInput);
+          if (!keyInfo) {
+            throw new HttpError(
+              400,
+              "Invalid REG. NO format (use letters, numbers, -, _, .)"
+            );
+          }
+          const saved = await saveStagedFingerprint(keyInfo.normRegNo, req.file.buffer);
+
+          await prisma.$transaction(async (tx) => {
+            await tx.syncOperation.upsert({
+              where: { operationId },
+              update: {
+                caseId: null,
+                payloadSha256: actualSha256,
+                status: "COMPLETED",
+                resultEntityId: null,
+              },
+              create: {
+                operationId,
+                installationId: inst.id,
+                opType: "FINGERPRINT_UPLOAD",
+                caseId: null,
+                payloadSha256: actualSha256,
+                status: "COMPLETED",
+                resultEntityId: null,
+              },
+            });
+
+            await recordAudit(
+              {
+                actorUserId: null,
+                actorRole: `BRIDGE:${inst.workstationName}`,
+                eventType: "FINGERPRINT_STAGED",
+                entityType: "staged_fingerprint",
+                entityId: operationId,
+                afterSummary: {
+                  regNo: saved.normRegNo,
+                  storageKey: saved.storageKey,
+                  byteSize: req.file!.buffer.length,
+                  sha256Hex: actualSha256,
+                  installationId: inst.id,
+                },
+                ipAddress: req.ip ?? null,
+              },
+              tx
+            );
+          });
+
+          res.status(201).json({
+            idempotentReplay: false,
+            staged: true,
+            operationId,
+            regNo: saved.normRegNo,
+            attachmentVersionId: null,
+            versionNo: null,
+            sha256Hex: actualSha256,
+            byteSize: req.file.buffer.length,
+          });
+          return;
+        }
+
         res.status(404).json({
           error: "Medical case not found for provided caseId/regNo",
           code: "CASE_NOT_FOUND",
@@ -598,8 +701,13 @@ bridgeRouter.post(
           return ver;
         });
 
+        if (attachmentType === "FINGERPRINT") {
+          await deleteStagedFingerprintIfExists(mc.regNo);
+        }
+
         res.status(201).json({
           idempotentReplay: false,
+          staged: false,
           operationId,
           attachmentVersionId: created.id,
           versionNo: created.versionNo,

@@ -39,12 +39,12 @@ public sealed class OutboxSyncCoordinator
         _state = state;
     }
 
-    public async Task<(bool Synced, string? VersionId)> TryUploadSingleAsync(
+    public async Task<(bool Synced, string? VersionId, bool Staged)> TryUploadSingleAsync(
         OutboxItem item,
         CancellationToken ct = default)
     {
         var secrets = _secretStore.Load();
-        if (secrets is null) return (false, null);
+        if (secrets is null) return (false, null, false);
 
         try
         {
@@ -55,31 +55,31 @@ public sealed class OutboxSyncCoordinator
                 TryDeleteLocalFile(item.LocalFilePath);
                 _state.LastSyncAt = DateTimeOffset.UtcNow;
                 _state.LastError = null;
-                return (true, res.AttachmentVersionId);
+                return (true, res.AttachmentVersionId, res.Staged);
             }
 
             if (res.CaseNotFound && DateTimeOffset.UtcNow - item.CreatedAt > TimeSpan.FromHours(24))
             {
                 MoveToUnmatched(item);
-                return (false, null);
+                return (false, null, false);
             }
 
             if (res.PermanentFailure)
             {
                 _outbox.MarkFailed(item.OperationId, res.ErrorMessage ?? "Permanent upload failure");
                 _state.LastError = res.ErrorMessage;
-                return (false, null);
+                return (false, null, false);
             }
 
             _outbox.ScheduleRetry(item.OperationId, item.RetryCount, res.ErrorMessage ?? "Retry", res.CaseNotFound);
             _state.LastError = res.ErrorMessage;
-            return (false, null);
+            return (false, null, false);
         }
         catch (Exception ex)
         {
             _outbox.ScheduleRetry(item.OperationId, item.RetryCount, ex.Message, isCaseNotFound: false);
             _state.LastError = ex.Message;
-            return (false, null);
+            return (false, null, false);
         }
     }
 

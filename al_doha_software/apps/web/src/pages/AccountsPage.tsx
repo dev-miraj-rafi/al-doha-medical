@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { PERMISSIONS } from "@aldoha/shared";
 import {
   Banknote,
+  Calculator,
   History,
   LayoutDashboard,
   Pencil,
@@ -502,10 +503,29 @@ export function AccountsPage() {
             </div>
           </Card>
 
-          {/* Highlight Totals: Cash in Hand & Total Reference Due */}
-          <div className="grid gap-4 md:grid-cols-2">
+          {/* Highlight Totals: Daily Expected Collection, Cash in Hand & Total Reference Due */}
+          <div className="grid gap-4 md:grid-cols-3">
+            <Card className="border-sky-200 bg-sky-50/70">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <div className="text-xs font-semibold uppercase tracking-wide text-sky-700">
+                    Daily Expected Collection
+                  </div>
+                  <div className="mt-1 text-3xl font-bold text-sky-950">
+                    {fmtMoney(ov?.daily.totalBilling ?? 0)}
+                  </div>
+                  <div className="mt-1 text-xs text-sky-800">
+                    From {ov?.daily.totalPassengers ?? 0} passenger(s) on {ov?.selectedDate ?? "..."}
+                  </div>
+                </div>
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-sky-600 text-white">
+                  <Calculator className="h-6 w-6" />
+                </div>
+              </div>
+            </Card>
+
             <Card className="border-emerald-200 bg-emerald-50/70">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <div>
                   <div className="text-xs font-semibold uppercase tracking-wide text-emerald-700">
                     Total Cash in Hand
@@ -517,14 +537,14 @@ export function AccountsPage() {
                     All Cash Received minus All Expenses (Cash Only)
                   </div>
                 </div>
-                <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-emerald-600 text-white">
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white">
                   <Wallet className="h-6 w-6" />
                 </div>
               </div>
             </Card>
 
             <Card className="border-amber-200 bg-amber-50/70">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <div>
                   <div className="text-xs font-semibold uppercase tracking-wide text-amber-800">
                     Total Reference Due
@@ -536,7 +556,7 @@ export function AccountsPage() {
                     Total pending balance from all References
                   </div>
                 </div>
-                <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-amber-500 text-white">
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-amber-500 text-white">
                   <Banknote className="h-6 w-6" />
                 </div>
               </div>
@@ -558,9 +578,15 @@ export function AccountsPage() {
             ].map((period) => (
               <Card key={period.title} className="space-y-3">
                 <div className="text-sm font-bold text-ink">{period.title}</div>
-                <div className="grid grid-cols-3 gap-2 text-center">
+                <div className="grid grid-cols-2 gap-2 text-center">
+                  <div className="rounded-lg border border-sky-200/70 bg-sky-50/60 p-2">
+                    <div className="text-[11px] font-medium text-sky-800">Expected Collection</div>
+                    <div className="mt-0.5 text-sm font-bold text-accent">
+                      {fmtMoney(period.data?.totalBilling ?? 0)}
+                    </div>
+                  </div>
                   <div className="rounded-lg bg-surface-alt p-2">
-                    <div className="text-[11px] font-medium text-muted">Collection</div>
+                    <div className="text-[11px] font-medium text-muted">Cash Collected</div>
                     <div className="mt-0.5 text-sm font-bold text-emerald-700">
                       {fmtMoney(period.data?.totalCollection ?? 0)}
                     </div>
@@ -573,7 +599,7 @@ export function AccountsPage() {
                   </div>
                   <div className="rounded-lg bg-surface-alt p-2">
                     <div className="text-[11px] font-medium text-muted">Passengers</div>
-                    <div className="mt-0.5 text-sm font-bold text-accent">
+                    <div className="mt-0.5 text-sm font-bold text-ink">
                       {period.data?.totalPassengers ?? 0}
                     </div>
                   </div>
@@ -583,9 +609,11 @@ export function AccountsPage() {
                     <div className="text-muted">No passenger entries.</div>
                   ) : (
                     (period.data?.passengersByType ?? []).map((t) => (
-                      <div key={t.medicalTypeId} className="flex items-center justify-between">
+                      <div key={t.medicalTypeId} className="flex items-center justify-between gap-2">
                         <span className="text-muted">{t.medicalTypeName}</span>
-                        <span className="font-semibold text-ink">{t.passengers} pax</span>
+                        <span className="font-semibold text-ink">
+                          {t.passengers} pax · {fmtMoney(t.amount)}
+                        </span>
                       </div>
                     ))
                   )}

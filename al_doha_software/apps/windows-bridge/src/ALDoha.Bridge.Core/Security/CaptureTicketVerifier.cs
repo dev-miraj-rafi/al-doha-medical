@@ -11,7 +11,7 @@ public sealed class CaptureTicketPayload
     public string TicketId { get; set; } = "";
 
     [JsonPropertyName("caseId")]
-    public string CaseId { get; set; } = "";
+    public string? CaseId { get; set; }
 
     [JsonPropertyName("regNo")]
     public string RegNo { get; set; } = "";
@@ -69,7 +69,7 @@ public static class CaptureTicketVerifier
         {
             byte[] jsonBytes = Base64UrlDecode(parts[0]);
             payload = JsonSerializer.Deserialize<CaptureTicketPayload>(jsonBytes);
-            if (payload is null || string.IsNullOrWhiteSpace(payload.CaseId) || string.IsNullOrWhiteSpace(payload.RegNo))
+            if (payload is null || string.IsNullOrWhiteSpace(payload.RegNo))
             {
                 error = "Incomplete capture ticket payload";
                 return false;
