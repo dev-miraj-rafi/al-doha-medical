@@ -12,8 +12,8 @@ export function InlineCode128Barcode({ value }: { value: string }) {
         format: "CODE128",
         displayValue: false,
         margin: 0,
-        width: 1.5,
-        height: 20,
+        width: 1.55,
+        height: 22,
         background: "#ffffff",
         lineColor: "#000000",
       });
@@ -25,7 +25,7 @@ export function InlineCode128Barcode({ value }: { value: string }) {
   return (
     <svg
       ref={svgRef}
-      style={{ width: "200px", height: "20px", display: "block" }}
+      style={{ height: "22px", width: "auto", maxWidth: "215px", display: "block" }}
       aria-label={`Barcode ${value}`}
     />
   );
@@ -39,7 +39,7 @@ export function InlineQrCode({ value }: { value: string }) {
     void QRCode.toString(value, {
       type: "svg",
       margin: 0,
-      width: 90,
+      width: 86,
       color: { dark: "#000000", light: "#ffffff" },
     }).then((svg) => {
       if (active) setSvgMarkup(svg);
@@ -51,7 +51,7 @@ export function InlineQrCode({ value }: { value: string }) {
 
   return (
     <div
-      style={{ width: "90px", height: "90px", display: "inline-block" }}
+      style={{ width: "86px", height: "86px", display: "block" }}
       dangerouslySetInnerHTML={{ __html: svgMarkup }}
       aria-label="Report Verification QR Code"
     />

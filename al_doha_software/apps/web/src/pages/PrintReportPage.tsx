@@ -48,29 +48,39 @@ export function PrintReportPage() {
   const effectiveStatus: CaseStatus = status ?? snap?.caseStatus ?? "PENDING";
 
   useEffect(() => {
+    if (!snap) return;
+    const prev = document.title;
+    document.title = `${snap.payload.case.reg_no} - ${REPORT_FORMAT_LABELS[snap.formatCode]}`;
+    return () => {
+      document.title = prev || "AL Doha Medical Center";
+    };
+  }, [snap]);
+
+  useEffect(() => {
     if (!snap || !sheetRef.current) return;
     let active = true;
     setImagesReady(false);
-    const imgs = Array.from(sheetRef.current.querySelectorAll("img"));
-    if (imgs.length === 0) {
-      setImagesReady(true);
-      return;
-    }
-    Promise.all(
-      imgs.map((img) => {
-        if (img.complete) {
-          return typeof img.decode === "function"
-            ? img.decode().catch(() => undefined)
-            : Promise.resolve();
-        }
-        return new Promise<void>((resolve) => {
-          img.addEventListener("load", () => resolve(), { once: true });
-          img.addEventListener("error", () => resolve(), { once: true });
-        });
-      })
-    ).then(() => {
+    const waitForMedia = async () => {
+      // Give inline SVG QR/barcode one frame to mount cleanly
+      await new Promise((r) => requestAnimationFrame(() => r(undefined)));
+      if (!active || !sheetRef.current) return;
+      const imgs = Array.from(sheetRef.current.querySelectorAll("img"));
+      await Promise.all(
+        imgs.map((img) => {
+          if (img.complete) {
+            return typeof img.decode === "function"
+              ? img.decode().catch(() => undefined)
+              : Promise.resolve();
+          }
+          return new Promise<void>((resolve) => {
+            img.addEventListener("load", () => resolve(), { once: true });
+            img.addEventListener("error", () => resolve(), { once: true });
+          });
+        })
+      );
       if (active) setImagesReady(true);
-    });
+    };
+    void waitForMedia();
     return () => {
       active = false;
     };

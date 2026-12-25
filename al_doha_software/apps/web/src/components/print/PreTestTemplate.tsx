@@ -7,276 +7,334 @@ export function PreTestTemplate({ data }: { data: IssuedReportSnapshotV1 }) {
     : null;
 
   return (
-    <div style={{ fontFamily: "Verdana, Geneva, sans-serif", fontSize: "12px", color: "#000" }}>
-      <table width="95%" align="center" style={{ borderCollapse: "collapse", margin: "0 auto" }}>
-        <tbody>
-          <tr>
-            <td align="center">
-              <LetterheadBanner
-                letterheadKey={data.branding.letterhead_key}
-                clinicName={data.branding.clinic_name}
-                clinicAddress={data.branding.clinic_address}
-                width={726}
-                height={142}
-              />
-            </td>
-          </tr>
-        </tbody>
-      </table>
+    <div style={{ fontFamily: "Verdana, Geneva, sans-serif", fontSize: "11.5px", color: "#000" }}>
+      {/* Unified House-82 Letterhead Banner */}
+      <div style={{ marginBottom: "22px" }}>
+        <LetterheadBanner
+          variant="full"
+          letterheadKey={data.branding.letterhead_key}
+          clinicName={data.branding.clinic_name}
+          clinicAddress={data.branding.clinic_address}
+        />
+      </div>
 
-      <div style={{ height: "18px" }} />
-
-      <table width="47%" align="center" style={{ borderCollapse: "collapse", margin: "0 auto" }}>
-        <tbody>
-          <tr>
-            <td align="center" style={{ fontSize: "18px", fontWeight: "bold" }}>
-              MEDICAL EXAMINATION REPORT
-            </td>
-          </tr>
-        </tbody>
-      </table>
-
-      <div style={{ height: "10px" }} />
-
-      <table
-        width="30%"
-        align="center"
-        style={{ border: "1px solid black", borderCollapse: "collapse", margin: "0 auto" }}
+      {/* Title & Country Box */}
+      <div
+        style={{
+          textAlign: "center",
+          fontSize: "18px",
+          fontWeight: 700,
+          marginBottom: "10px",
+          letterSpacing: "0.2px",
+        }}
       >
-        <tbody>
-          <tr>
-            <td align="center" style={{ border: "1px solid black", fontSize: "18px", padding: "2px 8px" }}>
-              <strong>{data.case.country}</strong>
-            </td>
-          </tr>
-        </tbody>
-      </table>
+        MEDICAL EXAMINATION REPORT
+      </div>
 
-      <div style={{ height: "14px" }} />
+      <div style={{ textAlign: "center", marginBottom: "18px" }}>
+        <div
+          style={{
+            display: "inline-block",
+            width: "30%",
+            minWidth: "160px",
+            border: "1px solid #000",
+            fontSize: "17px",
+            fontWeight: 700,
+            padding: "4px 10px",
+            lineHeight: 1.25,
+          }}
+        >
+          {data.case.country}
+        </div>
+      </div>
 
+      {/* Photo + Patient Information Table */}
       <table
-        width="95%"
-        align="center"
-        cellPadding={2}
-        cellSpacing={0}
-        style={{ borderCollapse: "collapse", margin: "0 auto", fontSize: "12px" }}
+        style={{
+          width: "100%",
+          tableLayout: "fixed",
+          borderCollapse: "collapse",
+          fontSize: "11.5px",
+          lineHeight: 1.45,
+        }}
       >
+        <colgroup>
+          <col style={{ width: "26%" }} />
+          <col style={{ width: "14%" }} />
+          <col style={{ width: "10%" }} />
+          <col style={{ width: "4%" }} />
+          <col style={{ width: "23%" }} />
+          <col style={{ width: "23%" }} />
+        </colgroup>
         <tbody>
           <tr>
-            <td width="28%" rowSpan={7} align="center">
+            <td
+              rowSpan={7}
+              style={{
+                textAlign: "center",
+                verticalAlign: "middle",
+                padding: "2px 10px 2px 0",
+              }}
+            >
               {photoSrc ? (
                 <img
                   src={photoSrc}
-                  alt="Photo"
+                  alt="Passenger Photo"
                   width={120}
                   height={140}
-                  style={{ width: "120px", height: "140px", border: "1px solid black", objectFit: "cover" }}
+                  style={{
+                    width: "120px",
+                    height: "140px",
+                    border: "1px solid #000",
+                    objectFit: "cover",
+                    display: "block",
+                    margin: "0 auto",
+                  }}
                 />
               ) : (
-                <div style={{ width: "120px", height: "140px", border: "1px solid black", margin: "0 auto" }} />
+                <div
+                  style={{
+                    width: "120px",
+                    height: "140px",
+                    border: "1px solid #000",
+                    margin: "0 auto",
+                  }}
+                />
               )}
             </td>
-            <td width="15%">Reg No. :</td>
-            <td colSpan={2}>{data.case.reg_no}</td>
-            <td width="25%" align="right">Date of Exam</td>
-            <td width="20%">: {data.case.exam_date || data.case.reg_date}</td>
+            <td style={{ padding: "3px 2px", whiteSpace: "nowrap" }}>Reg No. :</td>
+            <td colSpan={2} style={{ padding: "3px 2px", whiteSpace: "nowrap" }}>
+              {data.case.reg_no}
+            </td>
+            <td style={{ padding: "3px 4px 3px 0", textAlign: "right", whiteSpace: "nowrap" }}>
+              Date of Exam
+            </td>
+            <td style={{ padding: "3px 2px", whiteSpace: "nowrap" }}>
+              : {data.case.exam_date || data.case.reg_date}
+            </td>
           </tr>
           <tr>
-            <td colSpan={2}>Full Name</td>
-            <td width="7%" align="center">:</td>
-            <td colSpan={2}><strong>{data.patient.full_name}</strong></td>
+            <td colSpan={2} style={{ padding: "3px 2px" }}>Full Name</td>
+            <td style={{ padding: "3px 0", textAlign: "center" }}>:</td>
+            <td colSpan={2} style={{ padding: "3px 2px" }}>
+              <strong>{data.patient.full_name}</strong>
+            </td>
           </tr>
           <tr>
-            <td colSpan={2}>Father&apos;s Name</td>
-            <td align="center">:</td>
-            <td colSpan={2}>{data.patient.father_name}</td>
+            <td colSpan={2} style={{ padding: "3px 2px" }}>Father&apos;s Name</td>
+            <td style={{ padding: "3px 0", textAlign: "center" }}>:</td>
+            <td colSpan={2} style={{ padding: "3px 2px" }}>{data.patient.father_name}</td>
           </tr>
           <tr>
-            <td colSpan={2}>Mother&apos;s Name</td>
-            <td align="center">:</td>
-            <td colSpan={2}>{data.patient.mother_name}</td>
+            <td colSpan={2} style={{ padding: "3px 2px" }}>Mother&apos;s Name</td>
+            <td style={{ padding: "3px 0", textAlign: "center" }}>:</td>
+            <td colSpan={2} style={{ padding: "3px 2px" }}>{data.patient.mother_name}</td>
           </tr>
           <tr>
-            <td colSpan={2}>Passport No</td>
-            <td align="center">:</td>
-            <td colSpan={2}>{data.patient.passport_no}</td>
+            <td colSpan={2} style={{ padding: "3px 2px" }}>Passport No</td>
+            <td style={{ padding: "3px 0", textAlign: "center" }}>:</td>
+            <td colSpan={2} style={{ padding: "3px 2px" }}>{data.patient.passport_no}</td>
           </tr>
           <tr>
-            <td colSpan={2}>Date of Birth</td>
-            <td align="center">:</td>
-            <td>{data.patient.dob}</td>
-            <td>Sex : {data.patient.gender}</td>
+            <td colSpan={2} style={{ padding: "3px 2px" }}>Date of Birth</td>
+            <td style={{ padding: "3px 0", textAlign: "center" }}>:</td>
+            <td style={{ padding: "3px 2px" }}>{data.patient.dob}</td>
+            <td style={{ padding: "3px 2px", whiteSpace: "nowrap" }}>
+              Sex : {data.patient.gender}
+            </td>
           </tr>
           <tr>
-            <td colSpan={2}>Agency</td>
-            <td align="center">:</td>
-            <td colSpan={2}>{data.case.agency}</td>
+            <td colSpan={2} style={{ padding: "3px 2px" }}>Agency</td>
+            <td style={{ padding: "3px 0", textAlign: "center" }}>:</td>
+            <td colSpan={2} style={{ padding: "3px 2px" }}>{data.case.agency}</td>
           </tr>
         </tbody>
       </table>
 
-      <div style={{ height: "18px" }} />
-
+      {/* Dual Laboratory Investigations & Physical Examination Table */}
       <table
-        width="95%"
-        align="center"
-        cellPadding={2}
-        cellSpacing={0}
-        style={{ borderCollapse: "collapse", margin: "0 auto", fontSize: "12px" }}
+        style={{
+          width: "100%",
+          tableLayout: "fixed",
+          borderCollapse: "collapse",
+          marginTop: "22px",
+        }}
       >
+        <colgroup>
+          <col style={{ width: "17%" }} />
+          <col style={{ width: "20%" }} />
+          <col style={{ width: "18%" }} />
+          <col style={{ width: "4%" }} />
+          <col style={{ width: "21%" }} />
+          <col style={{ width: "20%" }} />
+        </colgroup>
         <tbody>
           <tr>
-            <td colSpan={3} align="center" style={{ border: "1px solid black", fontWeight: "bold" }}>
+            <td colSpan={3} className="a4-pretest-head">
               LABORATORY INVESTIGATIONS
             </td>
-            <td width="4%">&nbsp;</td>
-            <td colSpan={2} align="center" style={{ border: "1px solid black", fontWeight: "bold" }}>
+            <td>&nbsp;</td>
+            <td colSpan={2} className="a4-pretest-head">
               PHYSICAL EXAMINATION
             </td>
           </tr>
           <tr>
-            <td width="17%" rowSpan={4} align="center" style={{ border: "1px solid black", fontWeight: "bold" }}>
+            <td rowSpan={4} className="a4-pretest-head">
               SEROLOGY
             </td>
-            <td width="20%" style={{ border: "1px solid black", paddingLeft: "4px" }}>HBsAg</td>
-            <td width="19%" style={{ border: "1px solid black", paddingLeft: "4px" }}>{data.vitals_and_lab.hbsag}</td>
+            <td className="a4-pretest-cell">HBsAg</td>
+            <td className="a4-pretest-cell">{data.vitals_and_lab.hbsag}</td>
             <td>&nbsp;</td>
-            <td width="19%" style={{ border: "1px solid black", paddingLeft: "4px" }}>Height</td>
-            <td width="21%" style={{ border: "1px solid black", paddingLeft: "4px" }}>
+            <td className="a4-pretest-cell">Height</td>
+            <td className="a4-pretest-cell">
               {data.vitals_and_lab.height_cm ? `${data.vitals_and_lab.height_cm} cm` : ""}
             </td>
           </tr>
           <tr>
-            <td style={{ border: "1px solid black", paddingLeft: "4px" }}>VDRL</td>
-            <td style={{ border: "1px solid black", paddingLeft: "4px" }}>{data.vitals_and_lab.vdrl}</td>
+            <td className="a4-pretest-cell">VDRL</td>
+            <td className="a4-pretest-cell">{data.vitals_and_lab.vdrl}</td>
             <td>&nbsp;</td>
-            <td style={{ border: "1px solid black", paddingLeft: "4px" }}>Weight</td>
-            <td style={{ border: "1px solid black", paddingLeft: "4px" }}>
+            <td className="a4-pretest-cell">Weight</td>
+            <td className="a4-pretest-cell">
               {data.vitals_and_lab.weight_kg ? `${data.vitals_and_lab.weight_kg} kg` : ""}
             </td>
           </tr>
           <tr>
-            <td style={{ border: "1px solid black", paddingLeft: "4px" }}>TPHA</td>
-            <td style={{ border: "1px solid black", paddingLeft: "4px" }}>{data.vitals_and_lab.tpha}</td>
+            <td className="a4-pretest-cell">TPHA</td>
+            <td className="a4-pretest-cell">{data.vitals_and_lab.tpha}</td>
             <td>&nbsp;</td>
-            <td style={{ border: "1px solid black", paddingLeft: "4px" }}>Pulse</td>
-            <td style={{ border: "1px solid black", paddingLeft: "4px" }}>
+            <td className="a4-pretest-cell">Pulse</td>
+            <td className="a4-pretest-cell">
               {data.vitals_and_lab.pulse_bpm ? `${data.vitals_and_lab.pulse_bpm} bpm` : ""}
             </td>
           </tr>
           <tr>
-            <td style={{ border: "1px solid black", paddingLeft: "4px" }}>Blood Group</td>
-            <td style={{ border: "1px solid black", paddingLeft: "4px" }}>{data.vitals_and_lab.blood_group}</td>
+            <td className="a4-pretest-cell">Blood Group</td>
+            <td className="a4-pretest-cell">{data.vitals_and_lab.blood_group}</td>
             <td>&nbsp;</td>
-            <td style={{ border: "1px solid black", paddingLeft: "4px" }}>Blood Pressure (BP)</td>
-            <td style={{ border: "1px solid black", paddingLeft: "4px" }}>
+            <td className="a4-pretest-cell" style={{ whiteSpace: "nowrap" }}>
+              Blood Pressure (BP)
+            </td>
+            <td className="a4-pretest-cell">
               {data.vitals_and_lab.bp ? `${data.vitals_and_lab.bp} mm of Hg` : ""}
             </td>
           </tr>
           <tr>
-            <td colSpan={3}>&nbsp;</td>
-            <td>&nbsp;</td>
-            <td style={{ border: "1px solid black", paddingLeft: "4px" }}>Heart</td>
-            <td style={{ border: "1px solid black", paddingLeft: "4px" }}>NAD</td>
+            <td colSpan={3} style={{ border: "0px" }}>&nbsp;</td>
+            <td style={{ border: "0px" }}>&nbsp;</td>
+            <td className="a4-pretest-cell">Heart</td>
+            <td className="a4-pretest-cell">NAD</td>
           </tr>
           <tr>
-            <td rowSpan={2} align="center" style={{ border: "1px solid black", fontWeight: "bold" }}>
+            <td rowSpan={2} className="a4-pretest-head">
               BIOCHEMICAL
             </td>
-            <td style={{ border: "1px solid black", paddingLeft: "4px" }}>S. Bilirubin</td>
-            <td style={{ border: "1px solid black", paddingLeft: "4px" }}>
+            <td className="a4-pretest-cell">S. Bilirubin</td>
+            <td className="a4-pretest-cell">
               {data.vitals_and_lab.s_bilirubin ? `${data.vitals_and_lab.s_bilirubin} mg/dl` : ""}
             </td>
             <td>&nbsp;</td>
-            <td style={{ border: "1px solid black", paddingLeft: "4px" }}>Liver</td>
-            <td style={{ border: "1px solid black", paddingLeft: "4px" }}>NORMAL</td>
+            <td className="a4-pretest-cell">Liver</td>
+            <td className="a4-pretest-cell">NORMAL</td>
           </tr>
           <tr>
-            <td style={{ border: "1px solid black", paddingLeft: "4px" }}>Sugar Random</td>
-            <td style={{ border: "1px solid black", paddingLeft: "4px" }}>
+            <td className="a4-pretest-cell">Sugar Random</td>
+            <td className="a4-pretest-cell">
               {data.vitals_and_lab.rbs ? `${data.vitals_and_lab.rbs} mmol/L` : ""}
             </td>
             <td>&nbsp;</td>
-            <td style={{ border: "1px solid black", paddingLeft: "4px" }}>Spleen</td>
-            <td style={{ border: "1px solid black", paddingLeft: "4px" }}>NORMAL</td>
+            <td className="a4-pretest-cell">Spleen</td>
+            <td className="a4-pretest-cell">NORMAL</td>
           </tr>
           <tr>
-            <td colSpan={3}>&nbsp;</td>
-            <td>&nbsp;</td>
-            <td style={{ border: "1px solid black", paddingLeft: "4px" }}>Eye (LT)</td>
-            <td style={{ border: "1px solid black", paddingLeft: "4px" }}>6/6</td>
+            <td colSpan={3} style={{ border: "0px" }}>&nbsp;</td>
+            <td style={{ border: "0px" }}>&nbsp;</td>
+            <td className="a4-pretest-cell">Eye (LT)</td>
+            <td className="a4-pretest-cell">6/6</td>
           </tr>
           <tr>
-            <td rowSpan={3} align="center" style={{ border: "1px solid black", fontWeight: "bold" }}>
+            <td rowSpan={3} className="a4-pretest-head">
               HEMATOLOGY
             </td>
-            <td rowSpan={3} style={{ border: "1px solid black", paddingLeft: "4px" }}>Hemoglobin</td>
-            <td rowSpan={3} style={{ border: "1px solid black", paddingLeft: "4px" }}>
+            <td rowSpan={3} className="a4-pretest-cell">
+              Hemoglobin
+            </td>
+            <td rowSpan={3} className="a4-pretest-cell">
               {data.vitals_and_lab.haemoglobin ? `${data.vitals_and_lab.haemoglobin} mg/dl` : ""}
             </td>
             <td>&nbsp;</td>
-            <td style={{ border: "1px solid black", paddingLeft: "4px" }}>Eye (RT)</td>
-            <td style={{ border: "1px solid black", paddingLeft: "4px" }}>6/6</td>
+            <td className="a4-pretest-cell">Eye (RT)</td>
+            <td className="a4-pretest-cell">6/6</td>
           </tr>
           <tr>
             <td>&nbsp;</td>
-            <td style={{ border: "1px solid black", paddingLeft: "4px" }}>ENT</td>
-            <td style={{ border: "1px solid black", paddingLeft: "4px" }}>NAD</td>
+            <td className="a4-pretest-cell">ENT</td>
+            <td className="a4-pretest-cell">NAD</td>
           </tr>
           <tr>
             <td>&nbsp;</td>
-            <td style={{ border: "1px solid black", paddingLeft: "4px" }}>Skin</td>
-            <td style={{ border: "1px solid black", paddingLeft: "4px" }}>CLEAR</td>
+            <td className="a4-pretest-cell">Skin</td>
+            <td className="a4-pretest-cell">CLEAR</td>
           </tr>
           <tr>
-            <td colSpan={3}>&nbsp;</td>
-            <td>&nbsp;</td>
-            <td style={{ border: "1px solid black", paddingLeft: "4px" }}>Physical Condition</td>
-            <td style={{ border: "1px solid black", paddingLeft: "4px" }}>NORMAL</td>
+            <td colSpan={3} style={{ border: "0px" }}>&nbsp;</td>
+            <td style={{ border: "0px" }}>&nbsp;</td>
+            <td className="a4-pretest-cell">Physical Condition</td>
+            <td className="a4-pretest-cell">NORMAL</td>
           </tr>
           <tr>
-            <td align="center" style={{ border: "1px solid black", fontWeight: "bold" }}>URINE</td>
-            <td style={{ border: "1px solid black", paddingLeft: "4px" }}>Pregnancy Test</td>
-            <td style={{ border: "1px solid black", paddingLeft: "4px" }}>{data.vitals_and_lab.pregnancy}</td>
+            <td className="a4-pretest-head">URINE</td>
+            <td className="a4-pretest-cell">Pregnancy Test</td>
+            <td className="a4-pretest-cell">{data.vitals_and_lab.pregnancy}</td>
             <td>&nbsp;</td>
-            <td style={{ border: "1px solid black", paddingLeft: "4px" }}>Chest P/A View</td>
-            <td style={{ border: "1px solid black", paddingLeft: "4px" }}>{data.vitals_and_lab.chest_xray}</td>
+            <td className="a4-pretest-cell">Chest P/A View</td>
+            <td className="a4-pretest-cell">{data.vitals_and_lab.chest_xray}</td>
           </tr>
         </tbody>
       </table>
 
-      <div style={{ height: "22px" }} />
-
-      <table width="95%" align="center" style={{ borderCollapse: "collapse", margin: "0 auto", fontSize: "12px" }}>
+      {/* Result Summary & Doctor Signature Footer */}
+      <table
+        style={{
+          width: "100%",
+          tableLayout: "fixed",
+          borderCollapse: "collapse",
+          marginTop: "28px",
+          fontSize: "12px",
+        }}
+      >
+        <colgroup>
+          <col style={{ width: "55%" }} />
+          <col style={{ width: "45%" }} />
+        </colgroup>
         <tbody>
           <tr>
-            <td width="10%" height={30}>&nbsp;</td>
-            <td width="29%" align="center" valign="top">This Person is Found Medically,</td>
-            <td width="61%">&nbsp;</td>
-          </tr>
-          <tr>
-            <td height={24}>&nbsp;</td>
-            <td align="center">
+            <td style={{ textAlign: "center", verticalAlign: "top" }}>
+              <div>This Person is Found Medically,</div>
               <div
                 style={{
-                  border: "1px solid black",
+                  border: "1px solid #000",
+                  width: "130px",
+                  margin: "8px auto",
+                  padding: "3px 8px",
                   fontSize: "16px",
-                  fontWeight: "bold",
-                  color: "#030",
-                  width: "55%",
-                  margin: "0 auto",
-                  padding: "2px 6px",
+                  fontWeight: 700,
+                  color: "#003300",
+                  textAlign: "center",
                 }}
               >
                 {data.case.medical_status}
               </div>
+              <div>For the above mentioned tests</div>
             </td>
-            <td>&nbsp;</td>
-          </tr>
-          <tr>
-            <td height={34}>&nbsp;</td>
-            <td align="center" valign="bottom">For the above mentioned tests</td>
-            <td align="right" valign="bottom" style={{ paddingRight: "40px", fontWeight: "bold" }}>
+            <td
+              style={{
+                textAlign: "center",
+                verticalAlign: "bottom",
+                paddingBottom: "4px",
+                fontWeight: 700,
+              }}
+            >
               <u>Doctor&apos;s Signature</u>
             </td>
           </tr>

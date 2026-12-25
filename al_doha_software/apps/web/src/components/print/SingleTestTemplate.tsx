@@ -6,172 +6,217 @@ export function SingleTestTemplate({ data }: { data: IssuedReportSnapshotV1 }) {
 
   return (
     <div style={{ fontFamily: "Verdana, Geneva, sans-serif", fontSize: "12px", color: "#000" }}>
-      <table width="95%" align="center" style={{ borderCollapse: "collapse", margin: "0 auto" }}>
+      {/* Unified House-82 Letterhead Banner */}
+      <div style={{ marginBottom: "38px" }}>
+        <LetterheadBanner
+          variant="full"
+          letterheadKey={data.branding.letterhead_key}
+          clinicName={data.branding.clinic_name}
+          clinicAddress={data.branding.clinic_address}
+        />
+      </div>
+
+      {/* Centered Bordered Title Box */}
+      <div style={{ textAlign: "center", marginBottom: "28px" }}>
+        <span
+          style={{
+            display: "inline-block",
+            border: "1px solid #000",
+            fontSize: "17.5px",
+            fontWeight: 700,
+            padding: "4px 18px",
+            lineHeight: 1.25,
+          }}
+        >
+          MEDICAL CHECK-UP REPORT
+        </span>
+      </div>
+
+      {/* Reg No / Date / Country Box */}
+      <table
+        style={{
+          width: "84%",
+          tableLayout: "fixed",
+          borderCollapse: "collapse",
+          margin: "0 auto",
+        }}
+      >
+        <colgroup>
+          <col style={{ width: "21%" }} />
+          <col style={{ width: "46%" }} />
+          <col style={{ width: "33%" }} />
+        </colgroup>
         <tbody>
           <tr>
-            <td align="center">
-              <LetterheadBanner
-                letterheadKey={data.branding.letterhead_key}
-                clinicName={data.branding.clinic_name}
-                clinicAddress={data.branding.clinic_address}
-                width={726}
-                height={142}
-              />
+            <td className="a4-single-cell">Reg No. :</td>
+            <td className="a4-single-cell">{data.case.reg_no}</td>
+            <td className="a4-single-cell" style={{ whiteSpace: "nowrap" }}>
+              Date : {data.case.exam_date || data.case.reg_date}
+            </td>
+          </tr>
+          <tr>
+            <td className="a4-single-cell">Country Name :</td>
+            <td colSpan={2} className="a4-single-cell">
+              {data.case.country}
             </td>
           </tr>
         </tbody>
       </table>
 
-      <div style={{ height: "28px" }} />
+      {/* Examination Certification */}
+      <div style={{ width: "84%", margin: "24px auto 12px auto", fontSize: "12px" }}>
+        Certified that I have examined
+      </div>
 
+      {/* Patient Information Box */}
       <table
-        width="40%"
-        align="center"
-        style={{ border: "1px solid black", borderCollapse: "collapse", margin: "0 auto" }}
+        style={{
+          width: "84%",
+          tableLayout: "fixed",
+          borderCollapse: "collapse",
+          margin: "0 auto",
+        }}
       >
+        <colgroup>
+          <col style={{ width: "21%" }} />
+          <col style={{ width: "50%" }} />
+          <col style={{ width: "9%" }} />
+          <col style={{ width: "20%" }} />
+        </colgroup>
         <tbody>
           <tr>
-            <td align="center" style={{ border: "1px solid black", fontSize: "18px", fontWeight: "bold", padding: "3px 8px" }}>
-              MEDICAL CHECK-UP REPORT
-            </td>
-          </tr>
-        </tbody>
-      </table>
-
-      <div style={{ height: "20px" }} />
-
-      <table
-        width="80%"
-        align="center"
-        cellPadding={4}
-        cellSpacing={0}
-        style={{ border: "1px solid black", borderCollapse: "collapse", margin: "0 auto", fontSize: "12px" }}
-      >
-        <tbody>
-          <tr>
-            <td width="19%" height={25} style={{ border: "1px solid black" }}>Reg No. :</td>
-            <td width="48%" style={{ border: "1px solid black" }}>{data.case.reg_no}</td>
-            <td width="33%" style={{ border: "1px solid black" }}>Date : {data.case.reg_date}</td>
-          </tr>
-          <tr>
-            <td height={25} style={{ border: "1px solid black" }}>Country Name :</td>
-            <td colSpan={2} style={{ border: "1px solid black" }}>{data.case.country}</td>
-          </tr>
-        </tbody>
-      </table>
-
-      <div style={{ height: "18px" }} />
-
-      <table width="80%" align="center" style={{ borderCollapse: "collapse", margin: "0 auto", fontSize: "12px" }}>
-        <tbody>
-          <tr>
-            <td height={25}>Certified that I have examined</td>
-          </tr>
-        </tbody>
-      </table>
-
-      <div style={{ height: "10px" }} />
-
-      <table
-        width="80%"
-        align="center"
-        cellPadding={4}
-        cellSpacing={0}
-        style={{ border: "1px solid black", borderCollapse: "collapse", margin: "0 auto", fontSize: "12px" }}
-      >
-        <tbody>
-          <tr>
-            <td width="19%" height={25} style={{ border: "1px solid black" }}>Patient Name :</td>
-            <td width="52%" style={{ border: "1px solid black" }}>{data.patient.full_name}</td>
-            <td width="8%" style={{ border: "1px solid black" }}>Age</td>
-            <td width="21%" style={{ border: "1px solid black" }}>
+            <td className="a4-single-cell">Patient Name :</td>
+            <td className="a4-single-cell">{data.patient.full_name}</td>
+            <td className="a4-single-cell">Age</td>
+            <td className="a4-single-cell" style={{ whiteSpace: "nowrap" }}>
               {data.patient.age_years !== null ? `${data.patient.age_years}  Yrs` : ""}
             </td>
           </tr>
           <tr>
-            <td height={25} style={{ border: "1px solid black" }}>Father&apos;s Name :</td>
-            <td style={{ border: "1px solid black" }}>{data.patient.father_name}</td>
-            <td style={{ border: "1px solid black" }}>Sex</td>
-            <td style={{ border: "1px solid black" }}>{data.patient.gender}</td>
+            <td className="a4-single-cell">Father&apos;s Name :</td>
+            <td className="a4-single-cell">{data.patient.father_name}</td>
+            <td className="a4-single-cell">Sex</td>
+            <td className="a4-single-cell">{data.patient.gender}</td>
           </tr>
         </tbody>
       </table>
 
-      <div style={{ height: "16px" }} />
-
-      <table width="80%" align="center" style={{ borderCollapse: "collapse", margin: "0 auto", fontSize: "12px" }}>
-        <tbody>
-          <tr>
-            <td height={24}>Certified that the above mentioned person</td>
-          </tr>
-          <tr>
-            <td height={24}>
-              Having a {data.patient.nationality || "Bangladeshi"} National Passport Holder :{" "}
-              {data.patient.passport_no}
-            </td>
-          </tr>
-          <tr>
-            <td height={24}>Find Him / Her Medically,</td>
-          </tr>
-          <tr>
-            <td height={28} align="center" style={{ fontSize: "14px", fontWeight: "bold" }}>
-              <u>Reports</u>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-
-      <div style={{ height: "10px" }} />
-
-      <table
-        width="69%"
-        align="center"
-        cellPadding={4}
-        cellSpacing={0}
-        style={{ border: "1px solid black", borderCollapse: "collapse", margin: "0 auto", fontSize: "12px" }}
+      {/* Passport Certification & Reports Heading */}
+      <div
+        style={{
+          width: "84%",
+          margin: "24px auto 0 auto",
+          fontSize: "12px",
+          lineHeight: 2.0,
+        }}
       >
+        <div>Certified that the above mentioned person</div>
+        <div>
+          Having a {data.patient.nationality || "Bangladeshi"} National Passport Holder :&nbsp;&nbsp;
+          {data.patient.passport_no}
+        </div>
+        <div>Find Him / Her Medically,</div>
+        <div
+          style={{
+            textAlign: "center",
+            fontSize: "14px",
+            fontWeight: 700,
+            margin: "8px 0 12px 0",
+          }}
+        >
+          <u>Reports</u>
+        </div>
+      </div>
+
+      {/* Results Table */}
+      <table
+        style={{
+          width: "72%",
+          tableLayout: "fixed",
+          borderCollapse: "collapse",
+          margin: "0 auto",
+        }}
+      >
+        <colgroup>
+          <col style={{ width: "14%" }} />
+          <col style={{ width: "49%" }} />
+          <col style={{ width: "37%" }} />
+        </colgroup>
         <tbody>
           <tr>
-            <td width="13%" height={25} align="center" style={{ border: "1px solid black", fontWeight: "bold" }}>
+            <td className="a4-single-cell" style={{ textAlign: "center", fontWeight: 700 }}>
               SL. NO.
             </td>
-            <td width="50%" style={{ border: "1px solid black", fontWeight: "bold" }}>Test Name</td>
-            <td width="37%" style={{ border: "1px solid black", fontWeight: "bold" }}>Result</td>
-          </tr>
-          <tr>
-            <td height={25} align="center" style={{ border: "1px solid black" }}>01</td>
-            <td style={{ border: "1px solid black" }}>{data.single_test.test_name}</td>
-            <td style={{ border: "1px solid black" }}>{data.single_test.result}</td>
-          </tr>
-        </tbody>
-      </table>
-
-      <div style={{ height: "14px" }} />
-
-      <table width="69%" align="center" style={{ borderCollapse: "collapse", margin: "0 auto", fontSize: "12px" }}>
-        <tbody>
-          <tr>
-            <td width="15%" height={25} style={{ fontWeight: "bold" }}>Comments:</td>
-            <td><strong>{data.single_test.comments}</strong></td>
-          </tr>
-        </tbody>
-      </table>
-
-      <div style={{ height: "18px" }} />
-
-      <table width="80%" align="center" style={{ borderCollapse: "collapse", margin: "0 auto", fontSize: "12px" }}>
-        <tbody>
-          <tr>
-            <td width="62%" height={150} valign="top" style={{ fontWeight: "bold" }}>
-              <u>Medicines:</u>
-              <div style={{ marginTop: "6px", fontWeight: "normal", lineHeight: "1.6" }}>
-                {meds.map((m, idx) => (
-                  <div key={idx}>{m}</div>
-                ))}
-              </div>
+            <td className="a4-single-cell" style={{ fontWeight: 700 }}>
+              Test Name
             </td>
-            <td width="38%" align="center" valign="bottom" style={{ fontWeight: "bold", paddingBottom: "18px" }}>
-              <u>Doctor&apos;s Signature</u>
+            <td className="a4-single-cell" style={{ fontWeight: 700 }}>
+              Result
+            </td>
+          </tr>
+          <tr>
+            <td
+              className="a4-single-cell"
+              style={{ textAlign: "center", height: "30px" }}
+            >
+              01
+            </td>
+            <td className="a4-single-cell" style={{ height: "30px" }}>
+              {data.single_test.test_name}
+            </td>
+            <td className="a4-single-cell" style={{ height: "30px" }}>
+              {data.single_test.result}
+            </td>
+          </tr>
+        </tbody>
+      </table>
+
+      {/* Comments */}
+      <div style={{ width: "72%", margin: "16px auto 0 auto", fontSize: "12px" }}>
+        <strong>Comments:</strong>&nbsp;&nbsp;
+        <strong>{data.single_test.comments}</strong>
+      </div>
+
+      {/* Medicines & Doctor's Signature */}
+      <table
+        style={{
+          width: "84%",
+          tableLayout: "fixed",
+          borderCollapse: "collapse",
+          margin: "20px auto 0 auto",
+          fontSize: "12px",
+        }}
+      >
+        <colgroup>
+          <col style={{ width: "62%" }} />
+          <col style={{ width: "38%" }} />
+        </colgroup>
+        <tbody>
+          <tr>
+            <td style={{ verticalAlign: "top", minHeight: "120px" }}>
+              <div>
+                <u>
+                  <strong>Medicines:</strong>
+                </u>
+              </div>
+              {meds.length > 0 && (
+                <div style={{ marginTop: "6px", lineHeight: 1.6 }}>
+                  {meds.map((m, idx) => (
+                    <div key={idx}>{m}</div>
+                  ))}
+                </div>
+              )}
+            </td>
+            <td
+              style={{
+                textAlign: "center",
+                verticalAlign: "top",
+                paddingTop: "52px",
+              }}
+            >
+              <u>
+                <strong>Doctor&apos;s Signature</strong>
+              </u>
             </td>
           </tr>
         </tbody>
