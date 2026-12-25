@@ -23,6 +23,7 @@ import { ProfilePage } from "./pages/ProfilePage";
 import { ReportListPage } from "./pages/ReportListPage";
 import { SaudiFinalCapturePage } from "./pages/SaudiFinalCapturePage";
 import { SaudiFinalPage } from "./pages/SaudiFinalPage";
+import { SaudiFinalReceiptPage } from "./pages/SaudiFinalReceiptPage";
 import { UsersPage } from "./pages/UsersPage";
 
 const queryClient = new QueryClient({
@@ -59,6 +60,14 @@ export function App() {
               element={
                 <ProtectedRoute>
                   <PrintReportPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/saudi-final/receipt/:id"
+              element={
+                <ProtectedRoute>
+                  <SaudiFinalReceiptPage />
                 </ProtectedRoute>
               }
             />

@@ -37,11 +37,19 @@ const upload = multer({
 
 saudiFinalRouter.use(requireAuth, requireCsrf);
 
+function toUtcDate(iso: string): Date {
+  return new Date(`${iso}T00:00:00.000Z`);
+}
+
 function serializeSaudiFinal(r: {
   id: string;
+  recordCode: string | null;
   passengerName: string;
   passportNoRaw: string;
   passportNoNorm: string;
+  dateOfBirth: Date | null;
+  referenceName: string | null;
+  amountPaid: Prisma.Decimal | null;
   mimeType: string;
   byteSize: number;
   widthPx: number;
@@ -51,9 +59,13 @@ function serializeSaudiFinal(r: {
 }) {
   return {
     id: r.id,
+    recordCode: r.recordCode ?? null,
     passengerName: r.passengerName,
     passportNoRaw: r.passportNoRaw,
     passportNoNorm: r.passportNoNorm,
+    dateOfBirth: r.dateOfBirth ? r.dateOfBirth.toISOString().slice(0, 10) : null,
+    referenceName: r.referenceName ?? null,
+    amountPaid: r.amountPaid !== null ? Number(r.amountPaid) : null,
     mimeType: r.mimeType,
     byteSize: r.byteSize,
     widthPx: r.widthPx,
@@ -97,21 +109,38 @@ saudiFinalRouter.get(
       if (search) {
         const norm = normalizePassportNo(search);
         where.OR = [
+          { recordCode: { contains: search, mode: "insensitive" } },
           { passengerName: { contains: search, mode: "insensitive" } },
           { passportNoRaw: { contains: search, mode: "insensitive" } },
+          { referenceName: { contains: search, mode: "insensitive" } },
           ...(norm
             ? [{ passportNoNorm: { contains: norm, mode: "insensitive" as const } }]
             : []),
         ];
       }
 
-      const records = await prisma.saudiFinalRecord.findMany({
-        where,
-        orderBy: { capturedAt: "desc" },
-        take: 500,
-      });
+      const todayDhaka = toDhakaWorkDateYmd(new Date());
+      const todayStart = new Date(`${todayDhaka}T00:00:00+06:00`);
+      const todayEnd = new Date(`${todayDhaka}T23:59:59.999+06:00`);
 
-      res.json({ records: records.map(serializeSaudiFinal) });
+      const [overallTotal, todayTotal, records] = await Promise.all([
+        prisma.saudiFinalRecord.count(),
+        prisma.saudiFinalRecord.count({
+          where: { capturedAt: { gte: todayStart, lte: todayEnd } },
+        }),
+        prisma.saudiFinalRecord.findMany({
+          where,
+          orderBy: { capturedAt: "desc" },
+          take: 500,
+        }),
+      ]);
+
+      res.json({
+        overallTotal,
+        todayTotal,
+        todayDhaka,
+        records: records.map(serializeSaudiFinal),
+      });
     } catch (err) {
       next(err);
     }
@@ -166,9 +195,16 @@ saudiFinalRouter.post(
           const record = await tx.saudiFinalRecord.create({
             data: {
               id: recordId,
+              recordCode: input.recordCode ?? null,
               passengerName: input.passengerName.trim(),
               passportNoRaw,
               passportNoNorm,
+              dateOfBirth: input.dateOfBirth ? toUtcDate(input.dateOfBirth) : null,
+              referenceName: input.referenceName ?? null,
+              amountPaid:
+                input.amountPaid !== undefined && input.amountPaid !== null
+                  ? new Prisma.Decimal(input.amountPaid)
+                  : null,
               storageProvider: "CLOUDFLARE_R2",
               storageKey,
               mimeType: processed.mimeType,
@@ -253,9 +289,20 @@ saudiFinalRouter.put(
           const saved = await tx.saudiFinalRecord.update({
             where: { id: recordId },
             data: {
+              ...(meta.recordCode !== undefined ? { recordCode: meta.recordCode } : {}),
               passengerName: nextName,
               passportNoRaw: nextPassportRaw,
               passportNoNorm: nextPassportNorm,
+              ...(meta.dateOfBirth !== undefined
+                ? { dateOfBirth: meta.dateOfBirth ? toUtcDate(meta.dateOfBirth) : null }
+                : {}),
+              ...(meta.referenceName !== undefined ? { referenceName: meta.referenceName } : {}),
+              ...(meta.amountPaid !== undefined
+                ? {
+                    amountPaid:
+                      meta.amountPaid !== null ? new Prisma.Decimal(meta.amountPaid) : null,
+                  }
+                : {}),
               storageKey: newStorageKey,
               mimeType: processed.mimeType,
               sha256Hex: processed.sha256Hex,
@@ -329,11 +376,22 @@ saudiFinalRouter.patch(
         const saved = await tx.saudiFinalRecord.update({
           where: { id: recordId },
           data: {
+            ...(input.recordCode !== undefined ? { recordCode: input.recordCode } : {}),
             passengerName: input.passengerName
               ? input.passengerName.trim()
               : existing.passengerName,
             passportNoRaw: nextPassportRaw,
             passportNoNorm: nextPassportNorm,
+            ...(input.dateOfBirth !== undefined
+              ? { dateOfBirth: input.dateOfBirth ? toUtcDate(input.dateOfBirth) : null }
+              : {}),
+            ...(input.referenceName !== undefined ? { referenceName: input.referenceName } : {}),
+            ...(input.amountPaid !== undefined
+              ? {
+                  amountPaid:
+                    input.amountPaid !== null ? new Prisma.Decimal(input.amountPaid) : null,
+                }
+              : {}),
           },
         });
 

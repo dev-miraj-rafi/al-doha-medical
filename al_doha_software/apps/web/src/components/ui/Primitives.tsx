@@ -144,17 +144,21 @@ export function Modal({
   open,
   title,
   onClose,
+  maxWidthClass = "max-w-lg",
   children,
 }: {
   open: boolean;
   title: string;
   onClose: () => void;
+  maxWidthClass?: string;
   children: ReactNode;
 }) {
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-3 sm:p-4">
-      <div className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-xl border border-subtle bg-surface shadow-2xl">
+      <div
+        className={`flex max-h-[90vh] w-full ${maxWidthClass} flex-col overflow-hidden rounded-xl border border-subtle bg-surface shadow-2xl`}
+      >
         <div className="flex shrink-0 items-center justify-between border-b border-subtle px-5 py-3.5">
           <h3 className="text-[15px] font-semibold text-ink">{title}</h3>
           <button

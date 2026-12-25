@@ -22,6 +22,8 @@ import { HttpError } from "../../middleware/errorHandler.js";
 import { requirePermission } from "../../middleware/rbac.js";
 import { recordAudit } from "../audit/audit.service.js";
 import {
+  ATTENDANCE_KEEP_MONTHS,
+  buildEmployeeAttendanceCalendar,
   computeAttendanceStats,
   computeMonthDateBounds,
   decToNumber,
@@ -32,6 +34,7 @@ import {
   listCompletedMonths,
   nextEmployeeCode,
   parseYmdToUtcDate,
+  purgeOldAttendanceRecords,
   resolveActiveSalaryStructure,
   syncDraftPayrollItem,
   toDhakaWorkDateYmd,
@@ -40,6 +43,19 @@ import {
 export const hrRouter = Router();
 
 hrRouter.use(requireAuth, requireCsrf);
+
+let lastAutoAttendancePurgeYmd: string | null = null;
+async function maybeAutoPurgeOldAttendance(todayDhaka: string): Promise<void> {
+  if (process.env.NODE_ENV === "test") return;
+  if (lastAutoAttendancePurgeYmd === todayDhaka) return;
+  lastAutoAttendancePurgeYmd = todayDhaka;
+  try {
+    await purgeOldAttendanceRecords(prisma, todayDhaka, ATTENDANCE_KEEP_MONTHS);
+  } catch {
+    // Allow retry on next request if purge fails transiently
+    lastAutoAttendancePurgeYmd = null;
+  }
+}
 
 // ============================================================
 // EMPLOYEES & EFFECTIVE-DATED SALARY STRUCTURES
@@ -136,6 +152,8 @@ hrRouter.get(
     try {
       const todayDhaka = toDhakaWorkDateYmd(new Date());
       const todayDate = parseYmdToUtcDate(todayDhaka);
+
+      void maybeAutoPurgeOldAttendance(todayDhaka);
 
       const employees = await prisma.employee.findMany({
         where: { employmentStatus: "ACTIVE" },
@@ -304,6 +322,7 @@ hrRouter.get(
           zkDeviceUserId: emp.zkDeviceUserId,
         },
         todayDhaka,
+        currentMonth: todayDhaka.slice(0, 7),
         todayStatus: emp.attendanceDaily[0]?.status ?? "ABSENT",
         salary: decToNumber(currentSalaryDec),
         attendance,
@@ -317,8 +336,96 @@ hrRouter.get(
           notes: a.notes,
           hasRepayments: a.repayments.length > 0,
         })),
+        runningSalaryMonth: salaryMonths[0] ?? null,
         salaryMonths,
       });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+hrRouter.get(
+  "/employees/:id/attendance-calendar",
+  requirePermission(PERMISSIONS.HR_VIEW),
+  async (req, res, next) => {
+    try {
+      const empId = String(req.params.id);
+      const rawMonths = typeof req.query.months === "string" ? Number(req.query.months) : ATTENDANCE_KEEP_MONTHS;
+      const months = Number.isFinite(rawMonths)
+        ? Math.max(1, Math.min(ATTENDANCE_KEEP_MONTHS, Math.floor(rawMonths)))
+        : ATTENDANCE_KEEP_MONTHS;
+
+      const emp = await prisma.employee.findUnique({
+        where: { id: empId },
+        select: {
+          id: true,
+          employeeCode: true,
+          fullName: true,
+          designation: true,
+          joiningDate: true,
+        },
+      });
+      if (!emp) throw new HttpError(404, "Employee not found");
+
+      const todayDhaka = toDhakaWorkDateYmd(new Date());
+      const joiningDateYmd = formatUtcDateYmd(emp.joiningDate);
+      const calendar = await buildEmployeeAttendanceCalendar(
+        prisma,
+        emp.id,
+        joiningDateYmd,
+        todayDhaka,
+        months
+      );
+
+      res.json({
+        employee: {
+          id: emp.id,
+          employeeCode: emp.employeeCode,
+          fullName: emp.fullName,
+          designation: emp.designation,
+          joiningDate: joiningDateYmd,
+        },
+        ...calendar,
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+hrRouter.post(
+  "/attendance/purge-old",
+  requirePermission(PERMISSIONS.HR_MANAGE),
+  async (req, res, next) => {
+    try {
+      const rawRef =
+        req.body && typeof req.body === "object" && "referenceDate" in req.body
+          ? String((req.body as { referenceDate?: unknown }).referenceDate ?? "").trim()
+          : "";
+      if (rawRef && !/^\d{4}-\d{2}-\d{2}$/.test(rawRef)) {
+        throw new HttpError(400, "referenceDate must be YYYY-MM-DD");
+      }
+      const refYmd = rawRef || toDhakaWorkDateYmd(new Date());
+
+      const result = await prisma.$transaction(async (tx) => {
+        const purged = await purgeOldAttendanceRecords(tx, refYmd, ATTENDANCE_KEEP_MONTHS);
+        await recordAudit(
+          {
+            actorUserId: req.auth!.id,
+            actorRole: req.auth!.roleCode,
+            eventType: "HR_ATTENDANCE_RETENTION_PURGED",
+            entityType: "attendance_daily",
+            entityId: purged.cutoffMonthYmd,
+            afterSummary: purged,
+            ipAddress: req.ip,
+          },
+          tx
+        );
+        return purged;
+      });
+
+      res.json({ ok: true, ...result });
     } catch (err) {
       next(err);
     }

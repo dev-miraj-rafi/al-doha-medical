@@ -340,4 +340,49 @@ describe("Phase 1 API, RBAC, Security & Master Data", () => {
     expect(redacted.full_name).toBe("[REDACTED]");
     expect(redacted.safeField).toBe("ok");
   });
+
+  it("permanently seeds all 195 unique world countries and disables creating new medical types", async () => {
+    const { agent: admin, res: adminLogin } = await loginAs(ADMIN_USER, ADMIN_PASS);
+    const csrf: string = adminLogin.body.csrfToken;
+
+    const countriesRes = await admin.get("/api/master/countries");
+    expect(countriesRes.status).toBe(200);
+    const countries = countriesRes.body.items as Array<{ name: string; isoCode: string | null }>;
+    expect(countries).toHaveLength(195);
+
+    const names = new Set(countries.map((c) => c.name.toUpperCase()));
+    const isos = new Set(countries.map((c) => c.isoCode?.toUpperCase()).filter(Boolean));
+    expect(names.size).toBe(195);
+    expect(isos.size).toBe(195);
+    expect(names.has("BANGLADESH")).toBe(true);
+    expect(names.has("MALAYSIA")).toBe(true);
+    expect(names.has("SAUDI ARABIA")).toBe(true);
+    expect(names.has("PALESTINE")).toBe(true);
+    expect(names.has("VATICAN CITY")).toBe(true);
+
+    // Creating a new medical type is disabled even for Super Admin
+    const createMt = await admin
+      .post("/api/master/medical-types")
+      .set("x-csrf-token", csrf)
+      .send({ code: "EXTRA_TEST", name: "Extra Test", initialPrice: 500 });
+    expect(createMt.status).toBe(403);
+    expect(createMt.body.code).toBe("MEDICAL_TYPE_CREATION_DISABLED");
+
+    // Updating status & adding a new effective price still work
+    const medTypes = await admin.get("/api/master/medical-types");
+    const testMed = medTypes.body.items.find((m: { code: string }) => m.code === "TEST_MEDICAL");
+    expect(testMed).toBeTruthy();
+
+    const patchMt = await admin
+      .patch(`/api/master/medical-types/${testMed.id}`)
+      .set("x-csrf-token", csrf)
+      .send({ isActive: true });
+    expect(patchMt.status).toBe(200);
+
+    const priceRes = await admin
+      .post(`/api/master/medical-types/${testMed.id}/prices`)
+      .set("x-csrf-token", csrf)
+      .send({ unitPrice: 450, effectiveFrom: "2026-12-26" });
+    expect(priceRes.status).toBe(201);
+  });
 });

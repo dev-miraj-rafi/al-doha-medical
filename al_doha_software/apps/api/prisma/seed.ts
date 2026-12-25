@@ -8,6 +8,7 @@ import {
   ROLE_DISPLAY_NAMES,
   ROLE_PERMISSION_MATRIX,
 } from "@aldoha/shared";
+import { WORLD_COUNTRIES } from "./worldCountries.js";
 
 const prisma = new PrismaClient();
 
@@ -140,21 +141,33 @@ export async function seedCoreData(client: PrismaClient = prisma): Promise<void>
     });
   }
 
-  // 5. Synthetic Sample Master Data (only when empty)
-  const countryCount = await client.country.count();
-  if (countryCount === 0) {
-    const sampleCountries = [
-      { name: "MALAYSIA", isoCode: "MY" },
-      { name: "SAUDI ARABIA", isoCode: "SA" },
-      { name: "QATAR", isoCode: "QA" },
-      { name: "KUWAIT", isoCode: "KW" },
-      { name: "U.A.E", isoCode: "AE" },
-    ];
-    for (const c of sampleCountries) {
-      await client.country.create({
-        data: { id: generateUuidV7(), name: c.name, isoCode: c.isoCode, isActive: true },
-      });
-    }
+  // 5. Permanently Seed All 195 World Countries (idempotent across fresh & existing DBs)
+  const existingCountries = await client.country.findMany({
+    select: { name: true, isoCode: true },
+  });
+  const existingNames = new Set(
+    existingCountries.map((c) => c.name.trim().toUpperCase())
+  );
+  const existingIsos = new Set(
+    existingCountries
+      .map((c) => c.isoCode?.trim().toUpperCase())
+      .filter((v): v is string => Boolean(v))
+  );
+  const missingCountries = WORLD_COUNTRIES.filter(
+    (c) =>
+      !existingNames.has(c.name.toUpperCase()) &&
+      !existingIsos.has(c.isoCode.toUpperCase())
+  );
+  if (missingCountries.length > 0) {
+    await client.country.createMany({
+      data: missingCountries.map((c) => ({
+        id: generateUuidV7(),
+        name: c.name,
+        isoCode: c.isoCode,
+        isActive: true,
+      })),
+      skipDuplicates: true,
+    });
   }
 
   const agencyCount = await client.agency.count();

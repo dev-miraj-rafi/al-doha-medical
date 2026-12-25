@@ -135,79 +135,85 @@ export function PrintReportPage() {
   }
 
   return (
-    <div className="print-shell min-h-screen bg-slate-800 py-4">
-      <div className="no-print mx-auto mb-4 flex max-w-[210mm] flex-wrap items-center justify-between gap-3 rounded-xl border border-subtle bg-surface px-4 py-3 text-sm text-ink shadow-md">
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          onClick={handleCancel}
-        >
-          <X className="h-4 w-4" />
-          Cancel
-        </Button>
+    <div className="print-shell min-h-screen bg-[#eef3fa]">
+      <header className="no-print sticky top-0 z-30 w-full border-b border-blue-200 bg-white/95 shadow-sm backdrop-blur">
+        <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={handleCancel}
+            className="rounded-xl px-4 py-2 text-sm font-semibold"
+          >
+            <X className="h-4 w-4" />
+            Cancel
+          </Button>
 
-        <div className="flex flex-wrap items-center gap-2 text-center">
-          {snap ? (
-            <>
-              <span className="font-semibold text-ink">
-                {REPORT_FORMAT_LABELS[snap.formatCode]}
-              </span>
-              <span className="text-muted">&middot;</span>
-              <span className="font-mono font-semibold text-accent">
-                {snap.payload.case.reg_no}
-              </span>
-              <Badge tone={effectiveStatus === "DELIVERED" ? "success" : "warning"}>
-                {effectiveStatus === "DELIVERED" ? "Delivered" : "Pending"}
-              </Badge>
-            </>
-          ) : (
-            <span className="text-muted">Loading A4 Print View...</span>
-          )}
+          <div className="flex min-w-0 flex-wrap items-center justify-center gap-2.5 text-center">
+            {snap ? (
+              <>
+                <span className="truncate text-base font-bold text-ink">
+                  {snap.payload.patient.full_name}
+                </span>
+                <span className="font-mono text-sm font-semibold text-accent">
+                  {snap.payload.case.reg_no}
+                </span>
+                <span className="hidden text-xs font-medium text-muted sm:inline">
+                  &middot; {REPORT_FORMAT_LABELS[snap.formatCode]}
+                </span>
+                <Badge tone={effectiveStatus === "DELIVERED" ? "success" : "warning"}>
+                  {effectiveStatus === "DELIVERED" ? "Delivered" : "Pending"}
+                </Badge>
+              </>
+            ) : (
+              <span className="text-sm font-medium text-muted">Loading A4 Print View...</span>
+            )}
+          </div>
+
+          <Button
+            type="button"
+            disabled={!snap || !imagesReady || printing}
+            onClick={() => void handlePrint()}
+            className="rounded-xl px-7 py-2.5 text-base font-bold shadow-md"
+          >
+            <Printer className="h-5 w-5" />
+            {printing ? "Preparing..." : !imagesReady && snap ? "Loading..." : "Print"}
+          </Button>
         </div>
+      </header>
 
-        <Button
-          type="button"
-          size="sm"
-          disabled={!snap || !imagesReady || printing}
-          onClick={() => void handlePrint()}
-        >
-          <Printer className="h-4 w-4" />
-          {printing ? "Preparing..." : !imagesReady && snap ? "Loading..." : "Print"}
-        </Button>
+      <div className="px-2 py-6 sm:px-4">
+        {err && (
+          <div className="no-print mx-auto mb-3 max-w-[210mm]">
+            <Alert tone="danger">{err}</Alert>
+          </div>
+        )}
+
+        {snapQ.isError && (
+          <div className="no-print mx-auto max-w-[210mm]">
+            <Alert tone="danger">
+              {snapQ.error instanceof Error ? snapQ.error.message : "Failed to load report"}
+            </Alert>
+          </div>
+        )}
+
+        {snap && (
+          <div ref={sheetRef} className="a4-sheet">
+            {snap.formatCode === "ONLINE_QR" && (
+              <OnlineReportTemplate data={snap.payload} withSign={false} />
+            )}
+            {snap.formatCode === "ONLINE_SIGN" && (
+              <OnlineReportTemplate data={snap.payload} withSign={true} />
+            )}
+            {snap.formatCode === "PRE_TEST" && <PreTestTemplate data={snap.payload} />}
+            {snap.formatCode === "SINGLE_TEST" && (
+              <SingleTestTemplate data={snap.payload} />
+            )}
+            {snap.formatCode === "MONEY_RECEIPT" && (
+              <MoneyReceiptTemplate data={snap.payload} />
+            )}
+          </div>
+        )}
       </div>
-
-      {err && (
-        <div className="no-print mx-auto mb-3 max-w-[210mm]">
-          <Alert tone="danger">{err}</Alert>
-        </div>
-      )}
-
-      {snapQ.isError && (
-        <div className="no-print mx-auto max-w-[210mm]">
-          <Alert tone="danger">
-            {snapQ.error instanceof Error ? snapQ.error.message : "Failed to load report"}
-          </Alert>
-        </div>
-      )}
-
-      {snap && (
-        <div ref={sheetRef} className="a4-sheet">
-          {snap.formatCode === "ONLINE_QR" && (
-            <OnlineReportTemplate data={snap.payload} withSign={false} />
-          )}
-          {snap.formatCode === "ONLINE_SIGN" && (
-            <OnlineReportTemplate data={snap.payload} withSign={true} />
-          )}
-          {snap.formatCode === "PRE_TEST" && <PreTestTemplate data={snap.payload} />}
-          {snap.formatCode === "SINGLE_TEST" && (
-            <SingleTestTemplate data={snap.payload} />
-          )}
-          {snap.formatCode === "MONEY_RECEIPT" && (
-            <MoneyReceiptTemplate data={snap.payload} />
-          )}
-        </div>
-      )}
     </div>
   );
 }

@@ -555,4 +555,202 @@ describe("Phase 6 HR, Present/Absent Attendance & Salary Advance Payroll", () =>
     expect(cashRet.body.advance.remainingBalance).toBe(0);
     expect(cashRet.body.advance.status).toBe("SETTLED");
   });
+
+  it("excludes Fridays from attendance stats, returns 6-month calendar, and purges records older than 6 months", async () => {
+    const { agent: admin, res: adminLogin } = await loginAs(ADMIN_USER, ADMIN_PASS);
+    const adminCsrf: string = adminLogin.body.csrfToken;
+
+    const empRes = await admin
+      .post("/api/hr/employees")
+      .set("x-csrf-token", adminCsrf)
+      .send({
+        fullName: "Mahmudul Hasan",
+        designation: "Lab Technician",
+        joiningDate: "2026-01-01",
+        zkDeviceUserId: "ZK-CAL-1",
+      });
+    expect(empRes.status).toBe(201);
+    const empId: string = empRes.body.employee.id;
+
+    // Register a bridge installation & device so we can seed attendance_logs for purge test
+    const regBridge = await admin
+      .post("/api/bridge/installations")
+      .set("x-csrf-token", adminCsrf)
+      .send({ workstationName: "Purge-PC-1" });
+    const bridgeId: string = regBridge.body.id;
+
+    const device = await prisma.bridgeDevice.create({
+      data: {
+        id: generateUuidV7(),
+        installationId: bridgeId,
+        deviceType: "ZK_ATTENDANCE",
+        status: "ONLINE",
+      },
+    });
+    const opId = generateUuidV7();
+    await prisma.syncOperation.create({
+      data: {
+        operationId: opId,
+        installationId: bridgeId,
+        deviceId: device.id,
+        opType: "ATTENDANCE_BATCH",
+        payloadSha256: "a".repeat(64),
+        status: "COMPLETED",
+      },
+    });
+
+    // Seed Month 1 (Jan 2026) and Month 2 (Feb 2026) daily + raw punch rows
+    await prisma.attendanceDaily.createMany({
+      data: [
+        {
+          id: generateUuidV7(),
+          employeeId: empId,
+          workDate: new Date("2026-01-15T00:00:00.000Z"),
+          status: "PRESENT",
+        },
+        {
+          id: generateUuidV7(),
+          employeeId: empId,
+          workDate: new Date("2026-02-15T00:00:00.000Z"),
+          status: "PRESENT",
+        },
+      ],
+    });
+    await prisma.attendanceLog.createMany({
+      data: [
+        {
+          id: generateUuidV7(),
+          deviceId: device.id,
+          zkDeviceUserId: "ZK-CAL-1",
+          employeeId: empId,
+          punchTime: new Date("2026-01-15T03:00:00.000Z"),
+          syncOperationId: opId,
+        },
+        {
+          id: generateUuidV7(),
+          deviceId: device.id,
+          zkDeviceUserId: "ZK-CAL-1",
+          employeeId: empId,
+          punchTime: new Date("2026-02-15T03:00:00.000Z"),
+          syncOperationId: opId,
+        },
+      ],
+    });
+
+    // 1. Check /detail exposes runningSalaryMonth
+    const detailRes = await admin.get(`/api/hr/employees/${empId}/detail`);
+    expect(detailRes.status).toBe(200);
+    expect(detailRes.body.runningSalaryMonth).toBeTruthy();
+
+    // 2. Check 6-month Attendance Calendar excludes Fridays from workingDays
+    const calRes = await admin.get(`/api/hr/employees/${empId}/attendance-calendar?months=6`);
+    expect(calRes.status).toBe(200);
+    expect(calRes.body.months).toHaveLength(6);
+    const curMonth = calRes.body.months[0];
+    const fridayEntries = curMonth.days.filter((d: { isFriday: boolean }) => d.isFriday);
+    expect(fridayEntries.length).toBeGreaterThanOrEqual(4);
+    expect(fridayEntries.every((d: { status: string }) => d.status === "FRIDAY")).toBe(true);
+    expect(curMonth.workingDays).toBe(curMonth.presentDays + curMonth.absentDays);
+
+    // 3. Rolling 6-month purge on 2026-08-01 (after Month 7 finishes) deletes Jan 2026, keeps Feb 2026
+    const purgeRes = await admin
+      .post("/api/hr/attendance/purge-old")
+      .set("x-csrf-token", adminCsrf)
+      .send({ referenceDate: "2026-08-01" });
+    expect(purgeRes.status).toBe(200);
+    expect(purgeRes.body.cutoffMonthYmd).toBe("2026-02-01");
+    expect(purgeRes.body.deletedDailyCount).toBe(1);
+    expect(purgeRes.body.deletedLogCount).toBe(1);
+
+    const remainingDaily = await prisma.attendanceDaily.findMany({ where: { employeeId: empId } });
+    expect(remainingDaily).toHaveLength(1);
+    expect(remainingDaily[0]!.workDate.toISOString().slice(0, 10)).toBe("2026-02-15");
+
+    const remainingLogs = await prisma.attendanceLog.findMany({ where: { employeeId: empId } });
+    expect(remainingLogs).toHaveLength(1);
+  });
+
+  it("enforces unrestricted multi-PC K40-H once-daily attendance lock and broadcasts markedTodayZkIds", async () => {
+    const { agent: admin, res: adminLogin } = await loginAs(ADMIN_USER, ADMIN_PASS);
+    const adminCsrf: string = adminLogin.body.csrfToken;
+
+    const empRes = await admin
+      .post("/api/hr/employees")
+      .set("x-csrf-token", adminCsrf)
+      .send({
+        fullName: "Rashidul Karim",
+        designation: "Security Officer",
+        joiningDate: "2026-01-01",
+        zkDeviceUserId: "K40-77",
+      });
+    expect(empRes.status).toBe(201);
+    const empId: string = empRes.body.employee.id;
+
+    // Register TWO Bridge PCs (no PC restriction)
+    const pc1 = await admin
+      .post("/api/bridge/installations")
+      .set("x-csrf-token", adminCsrf)
+      .send({ workstationName: "Reception-PC" });
+    const pc2 = await admin
+      .post("/api/bridge/installations")
+      .set("x-csrf-token", adminCsrf)
+      .send({ workstationName: "IT-Room-PC" });
+    const token1: string = pc1.body.rawApiToken;
+    const token2: string = pc2.body.rawApiToken;
+
+    const nowIso = new Date().toISOString();
+
+    // PC-1 sends first punch -> marks employee PRESENT and closes today
+    const syncPc1 = await request(app)
+      .post("/api/bridge/sync/attendance-batch")
+      .set("Authorization", `Bearer ${token1}`)
+      .send({
+        operationId: generateUuidV7(),
+        deviceModel: "ZKTeco K40-H",
+        punches: [{ zkDeviceUserId: "K40-77", punchTime: nowIso, deviceEventId: "EV-PC1" }],
+      });
+    expect(syncPc1.status).toBe(201);
+    expect(syncPc1.body.insertedLogs).toBe(1);
+    expect(syncPc1.body.daysMarkedPresent).toBe(1);
+    expect(syncPc1.body.markedTodayZkIds).toContain("K40-77");
+
+    // PC-2 heartbeat receives markedTodayZkIds containing "K40-77"
+    const hbPc2 = await request(app)
+      .post("/api/bridge/heartbeat")
+      .set("Authorization", `Bearer ${token2}`)
+      .send({ bridgeVersion: "1.0.0", slk20rConnected: false, attendanceConnected: true });
+    expect(hbPc2.status).toBe(200);
+    expect(hbPc2.body.markedTodayZkIds).toContain("K40-77");
+
+    // PC-2 re-sends exact same punch timestamp -> 0 duplicate logs, 0 new daily marks, skipped cleanly
+    const syncPc2Same = await request(app)
+      .post("/api/bridge/sync/attendance-batch")
+      .set("Authorization", `Bearer ${token2}`)
+      .send({
+        operationId: generateUuidV7(),
+        deviceModel: "ZKTeco K40-H",
+        punches: [{ zkDeviceUserId: "K40-77", punchTime: nowIso, deviceEventId: "EV-PC2-DUP" }],
+      });
+    expect(syncPc2Same.status).toBe(201);
+    expect(syncPc2Same.body.insertedLogs).toBe(0);
+    expect(syncPc2Same.body.daysMarkedPresent).toBe(0);
+    expect(syncPc2Same.body.alreadyMarkedTodaySkipped).toBe(1);
+
+    // PC-2 sends a later punch on same Dhaka date -> daily remains closed (1 row total)
+    const laterIso = new Date(Date.now() + 60_000).toISOString();
+    const syncPc2Later = await request(app)
+      .post("/api/bridge/sync/attendance-batch")
+      .set("Authorization", `Bearer ${token2}`)
+      .send({
+        operationId: generateUuidV7(),
+        deviceModel: "ZKTeco K40-H",
+        punches: [{ zkDeviceUserId: "K40-77", punchTime: laterIso, deviceEventId: "EV-PC2-LATER" }],
+      });
+    expect(syncPc2Later.status).toBe(201);
+    expect(syncPc2Later.body.daysMarkedPresent).toBe(0);
+    expect(syncPc2Later.body.alreadyMarkedTodaySkipped).toBe(1);
+
+    const dailyCount = await prisma.attendanceDaily.count({ where: { employeeId: empId } });
+    expect(dailyCount).toBe(1);
+  });
 });

@@ -61,6 +61,7 @@ builder.Services.AddSingleton(secretStore);
 builder.Services.AddSingleton(new OutboxStore(paths.DbPath));
 builder.Services.AddSingleton<WatchedFolderIntake>();
 builder.Services.AddSingleton<Slk20rCaptureAdapter>();
+builder.Services.AddSingleton<OnceDailyAttendanceCache>();
 builder.Services.AddSingleton<BridgeRuntimeState>();
 builder.Services.AddSingleton<PendingCaptureStore>();
 builder.Services.AddHttpClient<BridgeApiClient>(client => client.Timeout = TimeSpan.FromSeconds(25));

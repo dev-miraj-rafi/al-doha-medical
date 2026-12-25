@@ -11,11 +11,38 @@ public sealed class HeartbeatResponse
     [JsonPropertyName("ok")]
     public bool Ok { get; set; }
 
+    [JsonPropertyName("todayDhaka")]
+    public string? TodayDhaka { get; set; }
+
+    [JsonPropertyName("markedTodayZkIds")]
+    public List<string>? MarkedTodayZkIds { get; set; }
+
     [JsonPropertyName("watchedPhotoDir")]
     public string? WatchedPhotoDir { get; set; }
 
     [JsonPropertyName("watchedXrayDir")]
     public string? WatchedXrayDir { get; set; }
+}
+
+public sealed class SyncAttendanceBatchResponse
+{
+    [JsonPropertyName("idempotentReplay")]
+    public bool IdempotentReplay { get; set; }
+
+    [JsonPropertyName("operationId")]
+    public string OperationId { get; set; } = "";
+
+    [JsonPropertyName("daysMarkedPresent")]
+    public int DaysMarkedPresent { get; set; }
+
+    [JsonPropertyName("alreadyMarkedTodaySkipped")]
+    public int AlreadyMarkedTodaySkipped { get; set; }
+
+    [JsonPropertyName("todayDhaka")]
+    public string? TodayDhaka { get; set; }
+
+    [JsonPropertyName("markedTodayZkIds")]
+    public List<string>? MarkedTodayZkIds { get; set; }
 }
 
 public sealed class SyncAttachmentResponse
@@ -131,5 +158,38 @@ public sealed class BridgeApiClient
         }
 
         return new UploadAttemptResult(false, false, false, null, $"HTTP {(int)res.StatusCode}: {msg}");
+    }
+
+    public async Task<SyncAttendanceBatchResponse?> SyncAttendanceBatchAsync(
+        string apiBaseUrl,
+        string apiToken,
+        string operationId,
+        string? deviceModel,
+        string? serialNumber,
+        IReadOnlyList<ALDoha.Bridge.Core.Hardware.AttendancePunchEvent> punches,
+        CancellationToken ct = default)
+    {
+        var payload = new
+        {
+            operationId,
+            deviceModel,
+            serialNumber,
+            punches = punches.Select(p => new
+            {
+                zkDeviceUserId = p.ZkDeviceUserId,
+                punchTime = p.PunchTime.ToUniversalTime().ToString("O"),
+                deviceEventId = p.DeviceEventId,
+            }),
+        };
+
+        using var req = new HttpRequestMessage(
+            HttpMethod.Post,
+            $"{apiBaseUrl.TrimEnd('/')}/api/bridge/sync/attendance-batch");
+        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiToken);
+        req.Content = JsonContent.Create(payload);
+
+        using var res = await _http.SendAsync(req, ct);
+        if (!res.IsSuccessStatusCode) return null;
+        return await res.Content.ReadFromJsonAsync<SyncAttendanceBatchResponse>(cancellationToken: ct);
     }
 }

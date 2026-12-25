@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using ALDoha.Bridge.Core.Hardware;
 using ALDoha.Bridge.Core.Imaging;
 using ALDoha.Bridge.Core.Models;
 using ALDoha.Bridge.Core.Security;
@@ -222,5 +223,39 @@ public sealed class BridgeCoreTests : IDisposable
         intake.Resume();
         Assert.True(await intake.ProcessFileSafeAsync("PHOTO", pausedFile, skipDebounce: true));
         Assert.Equal(2, outbox.GetPendingCount());
+    }
+
+    [Fact]
+    public void OnceDailyAttendanceCache_ClosesMarkedUsersInDhakaTzAndResetsNextDay()
+    {
+        var cache = new OnceDailyAttendanceCache();
+
+        // 2026-12-16T18:30:00Z is 2026-12-17 00:30:00+06:00 (Asia/Dhaka)
+        var dec17Early = new DateTimeOffset(2026, 12, 16, 18, 30, 0, TimeSpan.Zero);
+        var dec17Later = new DateTimeOffset(2026, 12, 17, 4, 0, 0, TimeSpan.Zero);
+        var dec18Morning = new DateTimeOffset(2026, 12, 18, 3, 0, 0, TimeSpan.Zero);
+
+        Assert.Equal("2026-12-17", OnceDailyAttendanceCache.ToDhakaDate(dec17Early));
+
+        // Server reports user "101" already closed on 2026-12-17
+        cache.UpdateFromServer("2026-12-17", new[] { "101" });
+        Assert.True(cache.IsMarked("101", dec17Early));
+        Assert.False(cache.IsMarked("102", dec17Early));
+
+        var filtered = cache.FilterUnmarkedPunches(new[]
+        {
+            new AttendancePunchEvent("101", dec17Early, "EV-1"),   // skipped (server closed)
+            new AttendancePunchEvent("102", dec17Later, "EV-2"),   // duplicate later punch for 102
+            new AttendancePunchEvent("102", dec17Early, "EV-3"),   // kept (earliest punch for 102)
+        });
+
+        Assert.Single(filtered);
+        Assert.Equal("102", filtered[0].ZkDeviceUserId);
+        Assert.Equal("EV-3", filtered[0].DeviceEventId);
+
+        // Next Dhaka day resets the cache cleanly
+        cache.UpdateFromServer("2026-12-18", Array.Empty<string>());
+        Assert.False(cache.IsMarked("101", dec18Morning));
+        Assert.Equal(0, cache.MarkedCount);
     }
 }

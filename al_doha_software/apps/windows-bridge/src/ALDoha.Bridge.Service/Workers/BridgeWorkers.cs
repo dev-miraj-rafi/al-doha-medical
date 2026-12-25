@@ -143,6 +143,7 @@ public sealed class BridgeBackgroundWorker : BackgroundService
     private readonly OutboxStore _outbox;
     private readonly WatchedFolderIntake _intake;
     private readonly Slk20rCaptureAdapter _slk20r;
+    private readonly OnceDailyAttendanceCache _attendanceCache;
     private readonly BridgeApiClient _api;
     private readonly OutboxSyncCoordinator _sync;
     private readonly BridgeRuntimeState _state;
@@ -154,6 +155,7 @@ public sealed class BridgeBackgroundWorker : BackgroundService
         OutboxStore outbox,
         WatchedFolderIntake intake,
         Slk20rCaptureAdapter slk20r,
+        OnceDailyAttendanceCache attendanceCache,
         BridgeApiClient api,
         OutboxSyncCoordinator sync,
         BridgeRuntimeState state)
@@ -164,6 +166,7 @@ public sealed class BridgeBackgroundWorker : BackgroundService
         _outbox = outbox;
         _intake = intake;
         _slk20r = slk20r;
+        _attendanceCache = attendanceCache;
         _api = api;
         _sync = sync;
         _state = state;
@@ -231,6 +234,11 @@ public sealed class BridgeBackgroundWorker : BackgroundService
 
         if (res is not null)
         {
+            if (!string.IsNullOrWhiteSpace(res.TodayDhaka))
+            {
+                _attendanceCache.UpdateFromServer(res.TodayDhaka, res.MarkedTodayZkIds);
+            }
+
             bool changed =
                 !string.Equals(_config.WatchedPhotoDir, res.WatchedPhotoDir, StringComparison.OrdinalIgnoreCase) ||
                 !string.Equals(_config.WatchedXrayDir, res.WatchedXrayDir, StringComparison.OrdinalIgnoreCase);

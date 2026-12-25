@@ -55,6 +55,33 @@ function sanitizeFilename(name: string | undefined): string {
   return name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 120);
 }
 
+async function getMarkedTodayZkIds(
+  tx: Parameters<Parameters<typeof prisma.$transaction>[0]>[0] | typeof prisma,
+  todayDhakaYmd: string
+): Promise<string[]> {
+  const workDate = parseYmdToUtcDate(todayDhakaYmd);
+  const rows = await tx.attendanceDaily.findMany({
+    where: {
+      workDate,
+      status: "PRESENT",
+      employee: {
+        employmentStatus: "ACTIVE",
+        zkDeviceUserId: { not: null },
+      },
+    },
+    select: {
+      employee: { select: { zkDeviceUserId: true } },
+    },
+  });
+
+  const ids = new Set<string>();
+  for (const r of rows) {
+    const zkId = r.employee.zkDeviceUserId?.trim();
+    if (zkId) ids.add(zkId);
+  }
+  return [...ids].sort();
+}
+
 // =========================================================
 // Staff / Admin Endpoints (Session Cookie + CSRF + RBAC)
 // =========================================================
@@ -405,9 +432,14 @@ bridgeRouter.post("/heartbeat", requireBridgeAuth, async (req, res, next) => {
       }
     });
 
+    const todayDhaka = toDhakaWorkDateYmd(now);
+    const markedTodayZkIds = await getMarkedTodayZkIds(prisma, todayDhaka);
+
     res.json({
       ok: true,
       serverTime: now.toISOString(),
+      todayDhaka,
+      markedTodayZkIds,
       watchedPhotoDir: inst.watchedPhotoDir,
       watchedXrayDir: inst.watchedXrayDir,
     });
@@ -739,10 +771,14 @@ bridgeRouter.post(
         where: { operationId: input.operationId },
       });
       if (existingOp && existingOp.status === "COMPLETED") {
+        const todayDhaka = toDhakaWorkDateYmd(new Date());
+        const markedTodayZkIds = await getMarkedTodayZkIds(prisma, todayDhaka);
         res.status(200).json({
           idempotentReplay: true,
           operationId: input.operationId,
           deviceId: existingOp.deviceId,
+          todayDhaka,
+          markedTodayZkIds,
         });
         return;
       }
@@ -816,10 +852,35 @@ bridgeRouter.post(
           syncOperationId: input.operationId,
         }));
 
-        const inserted = await tx.attendanceLog.createMany({
-          data: logRows,
-          skipDuplicates: true,
+        // Cross-PC log deduplication: skip punches already recorded for the same (zkDeviceUserId, punchTime) by ANY Bridge PC
+        const uniquePunchTimes = [...new Set(logRows.map((r) => r.punchTime.getTime()))].map(
+          (ms) => new Date(ms)
+        );
+        const existingLogs = await tx.attendanceLog.findMany({
+          where: {
+            zkDeviceUserId: { in: zkIds },
+            punchTime: { in: uniquePunchTimes },
+          },
+          select: { zkDeviceUserId: true, punchTime: true },
         });
+        const existingLogKeys = new Set(
+          existingLogs.map((l) => `${l.zkDeviceUserId}|${l.punchTime.toISOString()}`)
+        );
+        const seenInBatch = new Set<string>();
+        const filteredLogRows = logRows.filter((r) => {
+          const key = `${r.zkDeviceUserId}|${r.punchTime.toISOString()}`;
+          if (existingLogKeys.has(key) || seenInBatch.has(key)) return false;
+          seenInBatch.add(key);
+          return true;
+        });
+
+        const inserted =
+          filteredLogRows.length > 0
+            ? await tx.attendanceLog.createMany({
+                data: filteredLogRows,
+                skipDuplicates: true,
+              })
+            : { count: 0 };
 
         // Deduplicate (employeeId, workDateYmd) pairs across punches
         const presentPairs = new Map<string, { employeeId: string; workDateYmd: string }>();
@@ -835,6 +896,7 @@ bridgeRouter.post(
         }
 
         let daysMarkedPresent = 0;
+        let alreadyMarkedTodaySkipped = 0;
         let skippedManualCorrections = 0;
 
         for (const pair of presentPairs.values()) {
@@ -848,18 +910,29 @@ bridgeRouter.post(
             skippedManualCorrections += 1;
             continue;
           }
+          if (existingDaily?.status === "PRESENT") {
+            alreadyMarkedTodaySkipped += 1;
+            continue;
+          }
           if (!existingDaily) {
-            await tx.attendanceDaily.create({
-              data: {
-                id: generateUuidV7(),
-                employeeId: pair.employeeId,
-                workDate,
-                status: "PRESENT",
-                isManuallyCorrected: false,
-              },
+            const createdDaily = await tx.attendanceDaily.createMany({
+              data: [
+                {
+                  id: generateUuidV7(),
+                  employeeId: pair.employeeId,
+                  workDate,
+                  status: "PRESENT",
+                  isManuallyCorrected: false,
+                },
+              ],
+              skipDuplicates: true,
             });
-            daysMarkedPresent += 1;
-          } else if (existingDaily.status !== "PRESENT") {
+            if (createdDaily.count > 0) {
+              daysMarkedPresent += 1;
+            } else {
+              alreadyMarkedTodaySkipped += 1;
+            }
+          } else {
             await tx.attendanceDaily.update({
               where: { id: existingDaily.id },
               data: { status: "PRESENT" },
@@ -867,6 +940,9 @@ bridgeRouter.post(
             daysMarkedPresent += 1;
           }
         }
+
+        const todayDhaka = toDhakaWorkDateYmd(now);
+        const markedTodayZkIds = await getMarkedTodayZkIds(tx, todayDhaka);
 
         await tx.syncOperation.update({
           where: { operationId: input.operationId },
@@ -885,6 +961,7 @@ bridgeRouter.post(
               totalPunches: input.punches.length,
               insertedLogs: inserted.count,
               daysMarkedPresent,
+              alreadyMarkedTodaySkipped,
               unmappedCount: unmappedDeviceUsers.size,
             },
             ipAddress: req.ip ?? null,
@@ -897,8 +974,11 @@ bridgeRouter.post(
           insertedLogs: inserted.count,
           duplicateLogsSkipped: input.punches.length - inserted.count,
           daysMarkedPresent,
+          alreadyMarkedTodaySkipped,
           skippedManualCorrections,
           unmappedDeviceUsers: [...unmappedDeviceUsers],
+          todayDhaka,
+          markedTodayZkIds,
         };
       });
 

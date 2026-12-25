@@ -11,6 +11,7 @@ import {
 import { Pencil, Plus, Printer, RotateCcw, Search } from "lucide-react";
 import { apiFetch } from "../lib/api";
 import { useAuth } from "../lib/authContext";
+import { isoToShortDotDate } from "../lib/dateFormat";
 import { Alert, Badge, Button, Card } from "../components/ui/Primitives";
 
 interface ReportRow {
@@ -63,7 +64,12 @@ export function ReportListPage() {
       if (q.trim()) p.set("q", q.trim());
       if (caseStatus) p.set("caseStatus", caseStatus);
       if (date) p.set("date", date);
-      return apiFetch<{ total: number; items: ReportRow[] }>(`/api/cases?${p.toString()}`);
+      return apiFetch<{
+        total: number;
+        overallTotal?: number;
+        todayTotal?: number;
+        items: ReportRow[];
+      }>(`/api/cases?${p.toString()}`);
     },
   });
 
@@ -95,20 +101,34 @@ export function ReportListPage() {
   }
 
   const rows = casesQ.data?.items ?? [];
+  const totalCount = casesQ.data?.overallTotal ?? casesQ.data?.total;
+  const todayCount = casesQ.data?.todayTotal;
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <h1 className="text-xl font-bold text-ink">Reports</h1>
-          <span className="rounded-full border border-subtle bg-surface px-2.5 py-0.5 text-xs font-semibold text-muted">
-            {casesQ.data ? `${casesQ.data.total} total` : "..."}
-          </span>
+    <div className="space-y-5">
+      {/* Header + Clear Total/Today Stats + Prominent Add Patient */}
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center gap-3 sm:gap-4">
+          <h1 className="text-3xl font-extrabold tracking-tight text-ink">Reports</h1>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="inline-flex items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-1.5 text-sm font-semibold text-blue-800">
+              <span>Total:</span>
+              <strong className="text-base font-extrabold text-blue-950">
+                {totalCount ?? "..."}
+              </strong>
+            </span>
+            <span className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-1.5 text-sm font-semibold text-emerald-800">
+              <span>Today:</span>
+              <strong className="text-base font-extrabold text-emerald-950">
+                {todayCount ?? "..."}
+              </strong>
+            </span>
+          </div>
         </div>
         {hasPermission(PERMISSIONS.CASE_CREATE) && (
-          <Link to="/patients/new">
-            <Button>
-              <Plus className="h-4 w-4" />
+          <Link to="/patients/new" className="w-full sm:w-auto">
+            <Button className="w-full min-w-[190px] rounded-xl px-7 py-3 text-base font-bold shadow-sm sm:w-auto">
+              <Plus className="h-5 w-5" />
               Add Patient
             </Button>
           </Link>
@@ -117,17 +137,17 @@ export function ReportListPage() {
 
       {err && <Alert tone="danger">{err}</Alert>}
 
-      {/* Single-line Filter Bar: Search, Status, Date */}
+      {/* Taller Single-Line Filter Bar: Search, Status, Date */}
       <Card>
         <div className="flex flex-col gap-3 md:flex-row md:items-center">
           <div className="relative min-w-0 flex-1">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-muted" />
             <input
               type="search"
               value={q}
               onChange={(e) => setQ(e.target.value)}
               placeholder="Search by ID, Name, or Passport..."
-              className="w-full rounded-lg border border-subtle bg-surface py-2 pl-9 pr-3 text-sm text-ink outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/20"
+              className="h-12 w-full rounded-xl border border-subtle bg-surface pl-11 pr-4 text-[15px] text-ink outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/20"
             />
           </div>
 
@@ -135,7 +155,7 @@ export function ReportListPage() {
             aria-label="Status Filter"
             value={caseStatus}
             onChange={(e) => setCaseStatus(e.target.value as "" | CaseStatus)}
-            className="w-full rounded-lg border border-subtle bg-surface px-3 py-2 text-sm text-ink outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/20 md:w-44"
+            className="h-12 w-full rounded-xl border border-subtle bg-surface px-3.5 text-sm font-medium text-ink outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/20 md:w-44"
           >
             <option value="">All Statuses</option>
             <option value="PENDING">Pending</option>
@@ -147,39 +167,38 @@ export function ReportListPage() {
             aria-label="Date Filter"
             value={date}
             onChange={(e) => setDate(e.target.value)}
-            className="w-full rounded-lg border border-subtle bg-surface px-3 py-2 text-sm text-ink outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/20 md:w-44"
+            className="h-12 w-full rounded-xl border border-subtle bg-surface px-3.5 text-sm font-medium text-ink outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/20 md:w-44"
           />
 
           <Button
             type="button"
             variant="secondary"
-            size="sm"
             disabled={!hasFilters}
             onClick={() => {
               setQ("");
               setCaseStatus("");
               setDate("");
             }}
-            className="shrink-0"
+            className="h-12 shrink-0 rounded-xl px-4 text-sm font-semibold"
           >
-            <RotateCcw className="h-3.5 w-3.5" />
+            <RotateCcw className="h-4 w-4" />
             Reset
           </Button>
         </div>
       </Card>
 
-      {/* Desktop 6-Column Table */}
-      <Card className="hidden overflow-hidden p-0 md:block">
+      {/* Desktop 6-Column Table (lg+) */}
+      <Card className="hidden overflow-hidden p-0 lg:block">
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-left text-sm">
-            <thead className="border-b border-subtle bg-surface-alt text-xs font-semibold uppercase tracking-wide text-muted">
+            <thead className="border-b-2 border-blue-200 bg-blue-50/90 text-[13px] font-extrabold uppercase tracking-wider text-[#0f3460]">
               <tr>
-                <th className="whitespace-nowrap px-4 py-3">ID</th>
-                <th className="px-4 py-3">Name</th>
-                <th className="whitespace-nowrap px-4 py-3">Passport</th>
-                <th className="whitespace-nowrap px-4 py-3">Report Date</th>
-                <th className="whitespace-nowrap px-4 py-3">Status</th>
-                <th className="whitespace-nowrap px-4 py-3 text-right">Action</th>
+                <th className="whitespace-nowrap px-4 py-3.5">ID</th>
+                <th className="px-4 py-3.5">Name</th>
+                <th className="whitespace-nowrap px-4 py-3.5">Passport</th>
+                <th className="whitespace-nowrap px-4 py-3.5">Report Date</th>
+                <th className="whitespace-nowrap px-4 py-3.5">Status</th>
+                <th className="whitespace-nowrap px-4 py-3.5 text-right">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-subtle">
@@ -201,37 +220,37 @@ export function ReportListPage() {
                 const selectedFormat = formatByRow[r.id] ?? defaultFormat;
                 const isDelivered = r.caseStatus === "DELIVERED";
                 return (
-                  <tr
-                    key={r.id}
-                    className="transition-colors hover:bg-surface-alt/60"
-                  >
-                    <td className="whitespace-nowrap px-4 py-3 font-mono font-semibold text-accent">
+                  <tr key={r.id} className="transition-colors hover:bg-surface-alt/60">
+                    <td className="whitespace-nowrap px-4 py-3.5 font-mono text-[14px] font-bold text-accent">
                       {r.regNo}
                     </td>
-                    <td className="px-4 py-3 font-medium text-ink">
+                    <td className="px-4 py-3.5 text-[14px] font-semibold text-ink">
                       {r.patientName}
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3 font-mono text-ink">
+                    <td className="whitespace-nowrap px-4 py-3.5 font-mono text-[14px] font-medium text-ink">
                       {r.passportNo}
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-muted">
-                      {r.reportDate}
+                    <td className="whitespace-nowrap px-4 py-3.5 font-mono text-[13.5px] font-medium text-muted">
+                      {isoToShortDotDate(r.reportDate)}
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3">
+                    <td className="whitespace-nowrap px-4 py-3.5">
                       <Badge tone={isDelivered ? "success" : "warning"}>
                         {isDelivered ? "Delivered" : "Pending"}
                       </Badge>
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3">
-                      <div className="flex items-center justify-end gap-2">
+                    <td className="whitespace-nowrap px-4 py-3.5">
+                      <div className="flex items-center justify-end gap-2.5">
                         <Link to={`/reports/${r.id}/edit`}>
-                          <Button size="sm" variant="secondary">
-                            <Pencil className="h-3.5 w-3.5" />
+                          <Button
+                            variant="secondary"
+                            className="rounded-lg px-3.5 py-2 text-sm font-semibold"
+                          >
+                            <Pencil className="h-4 w-4" />
                             Edit
                           </Button>
                         </Link>
                         {allowedFormats.length > 0 && (
-                          <div className="flex items-center overflow-hidden rounded-lg border border-accent/30 bg-surface">
+                          <div className="flex items-center overflow-hidden rounded-lg border border-accent/40 bg-surface shadow-sm">
                             <select
                               aria-label={`Print format for ${r.regNo}`}
                               value={selectedFormat}
@@ -241,7 +260,7 @@ export function ReportListPage() {
                                   [r.id]: e.target.value as ReportFormatCode,
                                 }))
                               }
-                              className="bg-surface px-2 py-1.5 text-xs font-medium text-ink outline-none"
+                              className="bg-surface px-2.5 py-2 text-sm font-medium text-ink outline-none"
                             >
                               {allowedFormats.map((code) => (
                                 <option key={code} value={code}>
@@ -253,9 +272,9 @@ export function ReportListPage() {
                               type="button"
                               disabled={printingRowId === r.id}
                               onClick={() => void handlePrint(r)}
-                              className="inline-flex items-center gap-1.5 bg-accent px-3 py-1.5 text-xs font-semibold text-accent-fg transition hover:bg-accent-hover disabled:opacity-50"
+                              className="inline-flex items-center gap-1.5 bg-accent px-4 py-2 text-sm font-semibold text-accent-fg transition hover:bg-accent-hover disabled:opacity-50"
                             >
-                              <Printer className="h-3.5 w-3.5" />
+                              <Printer className="h-4 w-4" />
                               {printingRowId === r.id ? "..." : "Print"}
                             </button>
                           </div>
@@ -270,13 +289,17 @@ export function ReportListPage() {
         </div>
       </Card>
 
-      {/* Mobile Responsive Card List */}
-      <div className="space-y-3 md:hidden">
+      {/* Mobile & Tablet Responsive Card List (< lg) */}
+      <div className="grid gap-3 sm:grid-cols-2 lg:hidden">
         {casesQ.isLoading && (
-          <Card className="py-6 text-center text-sm text-muted">Loading reports...</Card>
+          <Card className="py-6 text-center text-sm text-muted sm:col-span-2">
+            Loading reports...
+          </Card>
         )}
         {!casesQ.isLoading && rows.length === 0 && (
-          <Card className="py-6 text-center text-sm text-muted">No reports found.</Card>
+          <Card className="py-6 text-center text-sm text-muted sm:col-span-2">
+            No reports found.
+          </Card>
         )}
         {rows.map((r) => {
           const selectedFormat = formatByRow[r.id] ?? defaultFormat;
@@ -285,30 +308,31 @@ export function ReportListPage() {
             <Card key={r.id} className="space-y-3">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <div className="font-mono text-sm font-bold text-accent">{r.regNo}</div>
-                  <div className="truncate text-sm font-semibold text-ink">{r.patientName}</div>
+                  <div className="font-mono text-base font-bold text-accent">{r.regNo}</div>
+                  <div className="truncate text-[15px] font-semibold text-ink">{r.patientName}</div>
                 </div>
                 <Badge tone={isDelivered ? "success" : "warning"}>
                   {isDelivered ? "Delivered" : "Pending"}
                 </Badge>
               </div>
-              <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
+              <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted">
                 <span>
                   Passport: <strong className="font-mono text-ink">{r.passportNo}</strong>
                 </span>
                 <span>
-                  Date: <strong className="text-ink">{r.reportDate}</strong>
+                  Date:{" "}
+                  <strong className="font-mono text-ink">{isoToShortDotDate(r.reportDate)}</strong>
                 </span>
               </div>
               <div className="flex flex-wrap items-center gap-2 pt-1">
                 <Link to={`/reports/${r.id}/edit`}>
-                  <Button size="sm" variant="secondary">
-                    <Pencil className="h-3.5 w-3.5" />
+                  <Button variant="secondary" className="rounded-lg px-3.5 py-2 text-sm font-semibold">
+                    <Pencil className="h-4 w-4" />
                     Edit
                   </Button>
                 </Link>
                 {allowedFormats.length > 0 && (
-                  <div className="flex flex-1 items-center overflow-hidden rounded-lg border border-accent/30 bg-surface">
+                  <div className="flex flex-1 items-center overflow-hidden rounded-lg border border-accent/40 bg-surface shadow-sm">
                     <select
                       aria-label={`Print format for ${r.regNo}`}
                       value={selectedFormat}
@@ -318,7 +342,7 @@ export function ReportListPage() {
                           [r.id]: e.target.value as ReportFormatCode,
                         }))
                       }
-                      className="min-w-0 flex-1 bg-surface px-2 py-1.5 text-xs font-medium text-ink outline-none"
+                      className="min-w-0 flex-1 bg-surface px-2.5 py-2 text-sm font-medium text-ink outline-none"
                     >
                       {allowedFormats.map((code) => (
                         <option key={code} value={code}>
@@ -330,9 +354,9 @@ export function ReportListPage() {
                       type="button"
                       disabled={printingRowId === r.id}
                       onClick={() => void handlePrint(r)}
-                      className="inline-flex shrink-0 items-center gap-1.5 bg-accent px-3 py-1.5 text-xs font-semibold text-accent-fg transition hover:bg-accent-hover disabled:opacity-50"
+                      className="inline-flex shrink-0 items-center gap-1.5 bg-accent px-4 py-2 text-sm font-semibold text-accent-fg transition hover:bg-accent-hover disabled:opacity-50"
                     >
-                      <Printer className="h-3.5 w-3.5" />
+                      <Printer className="h-4 w-4" />
                       {printingRowId === r.id ? "..." : "Print"}
                     </button>
                   </div>

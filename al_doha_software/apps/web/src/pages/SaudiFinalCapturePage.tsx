@@ -6,18 +6,29 @@ import {
   Camera,
   Check,
   Grid,
+  Printer,
   RefreshCw,
   RotateCcw,
   Upload,
 } from "lucide-react";
 import { apiFetch } from "../lib/api";
+import {
+  isoToDotDate,
+  isoToShortDotDate,
+  parseTypedDotDate,
+  todayDhakaIso,
+} from "../lib/dateFormat";
 import { Alert, Button, Card, Input } from "../components/ui/Primitives";
 
 interface RecordPrefill {
   record: {
     id: string;
+    recordCode: string | null;
     passengerName: string;
     passportNoRaw: string;
+    dateOfBirth: string | null;
+    referenceName: string | null;
+    amountPaid: number | null;
   };
 }
 
@@ -27,8 +38,14 @@ export function SaudiFinalCapturePage() {
   const [searchParams] = useSearchParams();
   const retakeId = searchParams.get("retakeId");
 
-  const [passportNo, setPassportNo] = useState("");
+  const [recordCode, setRecordCode] = useState("");
   const [passengerName, setPassengerName] = useState("");
+  const [passportNo, setPassportNo] = useState("");
+  const [dobInput, setDobInput] = useState("");
+  const [referenceName, setReferenceName] = useState("");
+  const [amountPaid, setAmountPaid] = useState("");
+  const autoDateIso = todayDhakaIso();
+
   const [step, setStep] = useState<"FORM" | "CAMERA">("FORM");
   const [gridOn, setGridOn] = useState(true);
   const [facingMode, setFacingMode] = useState<"environment" | "user">("environment");
@@ -50,8 +67,13 @@ export function SaudiFinalCapturePage() {
 
   useEffect(() => {
     if (!prefillQ.data?.record) return;
-    setPassportNo(prefillQ.data.record.passportNoRaw);
-    setPassengerName(prefillQ.data.record.passengerName);
+    const r = prefillQ.data.record;
+    setRecordCode(r.recordCode ?? "");
+    setPassportNo(r.passportNoRaw);
+    setPassengerName(r.passengerName);
+    setDobInput(isoToDotDate(r.dateOfBirth));
+    setReferenceName(r.referenceName ?? "");
+    setAmountPaid(r.amountPaid !== null ? String(r.amountPaid) : "");
     setStep("CAMERA");
   }, [prefillQ.data]);
 
@@ -70,7 +92,7 @@ export function SaudiFinalCapturePage() {
     setErr(null);
     stopCamera();
     if (!navigator.mediaDevices?.getUserMedia) {
-      setErr("Camera not available in this browser. Use Choose Photo below.");
+      setErr("Camera not available in this browser. Use Upload Photo button.");
       return;
     }
     try {
@@ -91,8 +113,8 @@ export function SaudiFinalCapturePage() {
     } catch (e) {
       setErr(
         e instanceof Error
-          ? `Could not open camera: ${e.message}. You can choose a photo below.`
-          : "Could not open camera. You can choose a photo below."
+          ? `Could not open camera: ${e.message}. Use Upload Photo button.`
+          : "Could not open camera. Use Upload Photo button."
       );
     }
   }
@@ -123,6 +145,17 @@ export function SaudiFinalCapturePage() {
     if (passengerName.trim().length < 2) {
       setErr("Enter Passenger Name (at least 2 characters).");
       return;
+    }
+    if (dobInput.trim() && !parseTypedDotDate(dobInput)) {
+      setErr("Enter Date of Birth in dd.mm.yy or dd.mm.yyyy format.");
+      return;
+    }
+    if (amountPaid.trim()) {
+      const n = Number(amountPaid);
+      if (!Number.isFinite(n) || n < 0) {
+        setErr("Enter a valid non-negative Amount Paid.");
+        return;
+      }
     }
     setStep("CAMERA");
   }
@@ -183,30 +216,57 @@ export function SaudiFinalCapturePage() {
     void startCamera(facingMode);
   }
 
-  async function handleSave() {
+  async function saveRecord(openReceipt: boolean) {
     if (!capturedBlob) return;
     setErr(null);
+    const dobIso = dobInput.trim() ? parseTypedDotDate(dobInput) : null;
+    if (dobInput.trim() && !dobIso) {
+      setErr("Enter Date of Birth in dd.mm.yy or dd.mm.yyyy format.");
+      return;
+    }
+
+    let receiptTab: Window | null = null;
+    if (openReceipt) {
+      receiptTab = window.open("", "_blank");
+    }
+
     setSaving(true);
     try {
       const fd = new FormData();
+      fd.append("recordCode", recordCode.trim());
       fd.append("passengerName", passengerName.trim());
       fd.append("passportNo", passportNo.trim());
+      fd.append("dateOfBirth", dobIso ?? "");
+      fd.append("referenceName", referenceName.trim());
+      if (amountPaid.trim()) {
+        fd.append("amountPaid", amountPaid.trim());
+      }
       fd.append("photo", capturedBlob, "saudi_final.jpg");
 
-      if (retakeId) {
-        await apiFetch(`/api/saudi-final/records/${retakeId}/photo`, {
-          method: "PUT",
-          body: fd,
-        });
-      } else {
-        await apiFetch("/api/saudi-final/records", {
-          method: "POST",
-          body: fd,
-        });
-      }
+      const res = retakeId
+        ? await apiFetch<{ record: { id: string } }>(`/api/saudi-final/records/${retakeId}/photo`, {
+            method: "PUT",
+            body: fd,
+          })
+        : await apiFetch<{ record: { id: string } }>("/api/saudi-final/records", {
+            method: "POST",
+            body: fd,
+          });
+
       await qc.invalidateQueries({ queryKey: ["saudi-final"] });
+
+      if (openReceipt) {
+        const receiptUrl = `/saudi-final/receipt/${res.record.id}`;
+        if (receiptTab && !receiptTab.closed) {
+          receiptTab.location.href = receiptUrl;
+        } else {
+          window.open(receiptUrl, "_blank");
+        }
+      }
+
       navigate("/saudi-final", { replace: true });
     } catch (e) {
+      if (receiptTab && !receiptTab.closed) receiptTab.close();
       setErr(e instanceof Error ? e.message : "Failed to save photo");
     } finally {
       setSaving(false);
@@ -214,209 +274,314 @@ export function SaudiFinalCapturePage() {
   }
 
   return (
-    <div className="mx-auto max-w-2xl space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-xl font-bold text-ink">
-          {retakeId ? "Retake Saudi Final Photo" : "Take Saudi Final Photo"}
-        </h1>
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          onClick={() => {
-            stopCamera();
-            navigate("/saudi-final");
-          }}
-        >
-          <ArrowLeft className="h-4 w-4" />
-          Back
-        </Button>
-      </div>
-
-      {err && <Alert tone="danger">{err}</Alert>}
-
-      {/* Step 1: Enter Passport and Name */}
+    <div className="mx-auto max-w-3xl space-y-4">
       {step === "FORM" && (
-        <Card className="p-6">
-          <form onSubmit={handleContinueToCamera} className="space-y-4">
-            <Input
-              label="Passport Number *"
-              value={passportNo}
-              onChange={(e) => setPassportNo(e.target.value)}
-              placeholder="e.g. A12345678"
-              autoFocus
-              required
-            />
-            <Input
-              label="Passenger Name *"
-              value={passengerName}
-              onChange={(e) => setPassengerName(e.target.value)}
-              placeholder="Full name"
-              required
-            />
-            <div className="pt-2">
-              <Button type="submit" className="w-full py-3 text-base">
-                <Camera className="h-5 w-5" />
-                Open Camera
-              </Button>
-            </div>
-          </form>
-        </Card>
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h1 className="text-2xl font-extrabold text-ink">
+              {retakeId ? "Retake Saudi Final Photo" : "New Saudi Final Entry"}
+            </h1>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                stopCamera();
+                navigate("/saudi-final");
+              }}
+            >
+              <ArrowLeft className="h-4 w-4" />
+              Back
+            </Button>
+          </div>
+
+          {err && <Alert tone="danger">{err}</Alert>}
+
+          <Card className="p-5 sm:p-6">
+            <form onSubmit={handleContinueToCamera} className="space-y-4">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Input
+                  label="ID"
+                  value={recordCode}
+                  onChange={(e) => setRecordCode(e.target.value)}
+                  placeholder="e.g. SF-101"
+                  autoFocus
+                />
+                <div className="space-y-1.5 text-sm">
+                  <span className="font-medium text-ink">Date (Auto)</span>
+                  <div className="rounded-lg border border-subtle bg-surface-alt px-3.5 py-2.5 font-mono text-sm font-semibold text-muted">
+                    {isoToShortDotDate(autoDateIso)}
+                  </div>
+                </div>
+                <Input
+                  label="Passenger Name *"
+                  value={passengerName}
+                  onChange={(e) => setPassengerName(e.target.value)}
+                  placeholder="Full name"
+                  required
+                />
+                <Input
+                  label="Passport Number *"
+                  value={passportNo}
+                  onChange={(e) => setPassportNo(e.target.value)}
+                  placeholder="e.g. A12345678"
+                  className="font-mono uppercase"
+                  required
+                />
+                <div className="space-y-1.5 text-sm">
+                  <span className="font-medium text-ink">Date of Birth</span>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={dobInput}
+                    onChange={(e) => setDobInput(e.target.value)}
+                    placeholder="dd.mm.yyyy (e.g. 10.05.1995)"
+                    className="w-full rounded-lg border border-subtle bg-surface px-3.5 py-2.5 font-mono text-sm text-ink outline-none focus:border-accent focus:ring-2 focus:ring-accent/20"
+                  />
+                  {dobInput.trim().length > 0 && !parseTypedDotDate(dobInput) && (
+                    <span className="block text-xs text-danger">
+                      Use dd.mm.yy or dd.mm.yyyy format
+                    </span>
+                  )}
+                </div>
+                <Input
+                  label="REF"
+                  value={referenceName}
+                  onChange={(e) => setReferenceName(e.target.value)}
+                  placeholder="Reference name"
+                />
+                <Input
+                  label="Amount Paid"
+                  type="text"
+                  inputMode="decimal"
+                  value={amountPaid}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    if (v === "" || /^\d*\.?\d*$/.test(v)) setAmountPaid(v);
+                  }}
+                  onWheel={(e) => e.currentTarget.blur()}
+                  placeholder="e.g. 400"
+                  className="font-mono"
+                />
+              </div>
+
+              <div className="pt-2">
+                <Button type="submit" className="w-full rounded-xl py-3.5 text-base font-bold">
+                  <Camera className="h-5 w-5" />
+                  Open Camera
+                </Button>
+              </div>
+            </form>
+          </Card>
+        </>
       )}
 
-      {/* Step 2: Centered Camera Box (NOT Fullscreen) with Framing Grid On/Off */}
-      {step === "CAMERA" && (
+      {/* Windows Camera-Style Fullscreen Viewfinder (Full-Frame Grid ONLY — Zero Circle) */}
+      {step === "CAMERA" && !capturedBlob && (
+        <div className="fixed inset-0 z-50 flex flex-col bg-black lg:flex-row">
+          <div className="relative flex flex-1 items-center justify-center overflow-hidden bg-black">
+            <video
+              ref={videoRef}
+              autoPlay
+              playsInline
+              muted
+              className={`h-full w-full object-cover ${
+                facingMode === "user" ? "-scale-x-100" : ""
+              }`}
+            />
+
+            {/* Full-Frame 3x3 Camera Grid ONLY (no circular overlay) */}
+            {gridOn && (
+              <div className="pointer-events-none absolute inset-0">
+                <div className="absolute inset-y-0 left-1/3 border-l border-white/55" />
+                <div className="absolute inset-y-0 left-2/3 border-l border-white/55" />
+                <div className="absolute inset-x-0 top-1/3 border-t border-white/55" />
+                <div className="absolute inset-x-0 top-2/3 border-t border-white/55" />
+              </div>
+            )}
+
+            {/* Minimal Passenger Tag */}
+            <div className="pointer-events-none absolute left-4 top-4 rounded-lg bg-black/60 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur-sm">
+              {recordCode ? `${recordCode} · ` : ""}
+              {passengerName} · <span className="font-mono">{passportNo}</span>
+            </div>
+
+            {err && (
+              <div className="absolute inset-x-4 bottom-4 rounded-lg bg-red-600/90 px-4 py-2 text-center text-sm font-medium text-white">
+                {err}
+              </div>
+            )}
+          </div>
+
+          {/* Right-Side Controls Bar (Windows Camera Style) */}
+          <div className="flex shrink-0 items-center justify-around gap-3 border-t border-white/15 bg-neutral-950 px-4 py-4 text-white lg:w-32 lg:flex-col lg:justify-center lg:gap-7 lg:border-l lg:border-t-0">
+            <button
+              type="button"
+              onClick={() => {
+                stopCamera();
+                if (retakeId) {
+                  navigate("/saudi-final");
+                } else {
+                  setStep("FORM");
+                }
+              }}
+              className="flex flex-col items-center gap-1 rounded-xl p-2 text-xs font-medium text-white/80 transition hover:bg-white/10 hover:text-white"
+            >
+              <ArrowLeft className="h-5 w-5" />
+              <span>{retakeId ? "Cancel" : "Back"}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setGridOn((v) => !v)}
+              className={`flex flex-col items-center gap-1 rounded-xl p-2 text-xs font-semibold transition ${
+                gridOn ? "bg-sky-600 text-white" : "text-white/75 hover:bg-white/10"
+              }`}
+            >
+              <Grid className="h-5 w-5" />
+              <span>Grid {gridOn ? "ON" : "OFF"}</span>
+            </button>
+
+            {/* Big Windows Camera Shutter Button */}
+            <button
+              type="button"
+              aria-label="Take Photo"
+              disabled={!cameraActive}
+              onClick={handleTakePhoto}
+              className="flex h-20 w-20 items-center justify-center rounded-full border-4 border-white bg-white/15 shadow-lg transition hover:scale-105 active:scale-95 disabled:opacity-40"
+            >
+              <span className="h-14 w-14 rounded-full bg-white" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() =>
+                setFacingMode((m) => (m === "environment" ? "user" : "environment"))
+              }
+              className="flex flex-col items-center gap-1 rounded-xl p-2 text-xs font-medium text-white/80 transition hover:bg-white/10 hover:text-white"
+            >
+              <RefreshCw className="h-5 w-5" />
+              <span>Flip</span>
+            </button>
+
+            <label className="flex cursor-pointer flex-col items-center gap-1 rounded-xl p-2 text-xs font-medium text-white/80 transition hover:bg-white/10 hover:text-white">
+              <Upload className="h-5 w-5" />
+              <span>File</span>
+              <input
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={handleFileFallback}
+              />
+            </label>
+          </div>
+        </div>
+      )}
+
+      {/* Preview + Save / Save & Print A5 Money Receipt / Retake */}
+      {step === "CAMERA" && capturedBlob && previewUrl && (
         <div className="space-y-4">
-          <Card className="p-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="min-w-0">
-                <div className="truncate text-base font-bold text-ink">
-                  {passengerName || "..."}
+          <div className="flex items-center justify-between gap-2">
+            <h1 className="text-2xl font-extrabold text-ink">Photo Preview</h1>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                stopCamera();
+                navigate("/saudi-final");
+              }}
+            >
+              <ArrowLeft className="h-4 w-4" />
+              Back to List
+            </Button>
+          </div>
+
+          {err && <Alert tone="danger">{err}</Alert>}
+
+          <Card className="p-4 sm:p-6">
+            <div className="grid gap-6 md:grid-cols-[1.2fr_1fr]">
+              <div className="overflow-hidden rounded-xl border border-subtle bg-slate-900">
+                <img
+                  src={previewUrl}
+                  alt="Captured Saudi Final preview"
+                  className="max-h-[65vh] w-full object-contain"
+                />
+              </div>
+
+              <div className="flex flex-col justify-between gap-5">
+                <div className="space-y-2 rounded-xl border border-subtle bg-surface-alt/60 p-4 text-sm">
+                  <div className="flex justify-between gap-2">
+                    <span className="text-muted">ID</span>
+                    <strong className="font-mono text-ink">{recordCode || "—"}</strong>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <span className="text-muted">Name</span>
+                    <strong className="text-right text-ink">{passengerName}</strong>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <span className="text-muted">Passport</span>
+                    <strong className="font-mono text-accent">{passportNo}</strong>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <span className="text-muted">DOB</span>
+                    <strong className="font-mono text-ink">{dobInput || "—"}</strong>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <span className="text-muted">REF</span>
+                    <strong className="text-right text-ink">{referenceName || "—"}</strong>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <span className="text-muted">Date</span>
+                    <strong className="font-mono text-ink">
+                      {isoToShortDotDate(autoDateIso)}
+                    </strong>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <span className="text-muted">Amount Paid</span>
+                    <strong className="font-mono text-ink">
+                      {amountPaid ? `${amountPaid} /=` : "—"}
+                    </strong>
+                  </div>
                 </div>
-                <div className="font-mono text-sm font-semibold text-accent">
-                  {passportNo || "..."}
+
+                <div className="flex flex-col gap-3">
+                  <Button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => void saveRecord(false)}
+                    className="w-full rounded-xl bg-emerald-600 py-3 text-base font-bold text-white hover:bg-emerald-700"
+                  >
+                    <Check className="h-5 w-5" />
+                    {saving ? "Saving..." : "Save Photo"}
+                  </Button>
+
+                  <Button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => void saveRecord(true)}
+                    className="w-full rounded-xl py-3 text-base font-bold"
+                  >
+                    <Printer className="h-5 w-5" />
+                    Save &amp; Money Receipt (A5)
+                  </Button>
+
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    disabled={saving}
+                    onClick={handleRetake}
+                    className="w-full rounded-xl border-red-200 bg-red-50 py-3 text-base font-bold text-red-700 hover:bg-red-100"
+                  >
+                    <RotateCcw className="h-5 w-5" />
+                    Retake
+                  </Button>
                 </div>
               </div>
-              {!retakeId && (
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => {
-                    stopCamera();
-                    setStep("FORM");
-                  }}
-                >
-                  Edit Info
-                </Button>
-              )}
             </div>
-          </Card>
-
-          <Card className="mx-auto max-w-xl p-3 sm:p-4">
-            {/* Toolbar above box */}
-            {!capturedBlob && (
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <button
-                  type="button"
-                  onClick={() => setGridOn((v) => !v)}
-                  className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
-                    gridOn
-                      ? "border-accent bg-accent text-accent-fg"
-                      : "border-subtle bg-surface-alt text-ink hover:border-accent"
-                  }`}
-                >
-                  <Grid className="h-3.5 w-3.5" />
-                  Framing Grid: {gridOn ? "ON" : "OFF"}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() =>
-                    setFacingMode((m) => (m === "environment" ? "user" : "environment"))
-                  }
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-subtle bg-surface-alt px-3 py-1.5 text-xs font-semibold text-ink transition hover:border-accent"
-                >
-                  <RefreshCw className="h-3.5 w-3.5" />
-                  Switch Camera
-                </button>
-              </div>
-            )}
-
-            {/* Large Centered Camera / Preview Box */}
-            <div className="relative mx-auto aspect-[3/4] w-full overflow-hidden rounded-xl border-2 border-subtle bg-slate-900 sm:aspect-[4/3]">
-              {!capturedBlob ? (
-                <>
-                  <video
-                    ref={videoRef}
-                    autoPlay
-                    playsInline
-                    muted
-                    className={`h-full w-full object-cover ${
-                      facingMode === "user" ? "-scale-x-100" : ""
-                    }`}
-                  />
-
-                  {/* Framing Grid Overlay (Rule of Thirds + Portrait Oval) */}
-                  {gridOn && (
-                    <div className="pointer-events-none absolute inset-0">
-                      <div className="absolute inset-y-0 left-1/3 border-l border-white/50" />
-                      <div className="absolute inset-y-0 left-2/3 border-l border-white/50" />
-                      <div className="absolute inset-x-0 top-1/3 border-t border-white/50" />
-                      <div className="absolute inset-x-0 top-2/3 border-t border-white/50" />
-                      <div className="absolute left-1/2 top-1/2 h-[66%] w-[52%] -translate-x-1/2 -translate-y-[54%] rounded-[50%] border-2 border-dashed border-sky-300/90 shadow-[0_0_0_9999px_rgba(15,23,42,0.18)]" />
-                    </div>
-                  )}
-
-                  {!cameraActive && (
-                    <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-slate-900/80 p-4 text-center text-sm text-white/90">
-                      <Camera className="h-8 w-8 opacity-70" />
-                      <span>Starting camera...</span>
-                    </div>
-                  )}
-                </>
-              ) : (
-                previewUrl && (
-                  <img
-                    src={previewUrl}
-                    alt="Captured passenger preview"
-                    className="h-full w-full object-contain bg-slate-950"
-                  />
-                )
-              )}
-              <canvas ref={canvasRef} className="hidden" />
-            </div>
-
-            {/* Action Buttons Below Box */}
-            {!capturedBlob ? (
-              <div className="mt-4 flex flex-col gap-2.5 sm:flex-row">
-                <Button
-                  type="button"
-                  disabled={!cameraActive}
-                  onClick={handleTakePhoto}
-                  className="flex-1 py-3 text-base"
-                >
-                  <Camera className="h-5 w-5" />
-                  Take Photo
-                </Button>
-                <label className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-subtle bg-surface-alt px-4 py-2.5 text-sm font-semibold text-ink transition hover:border-accent">
-                  <Upload className="h-4 w-4" />
-                  Choose Photo
-                  <input
-                    type="file"
-                    accept="image/*"
-                    capture="environment"
-                    className="hidden"
-                    onChange={handleFileFallback}
-                  />
-                </label>
-              </div>
-            ) : (
-              <div className="mt-4 flex items-center justify-between gap-3">
-                <Button
-                  type="button"
-                  variant="secondary"
-                  disabled={saving}
-                  onClick={handleRetake}
-                  className="flex-1 py-3 text-base"
-                >
-                  <RotateCcw className="h-4 w-4" />
-                  Retake
-                </Button>
-                <Button
-                  type="button"
-                  disabled={saving}
-                  onClick={() => void handleSave()}
-                  className="flex-1 py-3 text-base"
-                >
-                  <Check className="h-5 w-5" />
-                  {saving ? "Saving..." : "Save"}
-                </Button>
-              </div>
-            )}
           </Card>
         </div>
       )}
+
+      <canvas ref={canvasRef} className="hidden" />
     </div>
   );
 }

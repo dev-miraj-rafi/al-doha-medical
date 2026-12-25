@@ -305,6 +305,29 @@ describe("Phase 5 Simple Accounts Rebuild (Dhaka TZ, Cash-Only via Reference, Fu
     expect(refAHist.body.collections).toHaveLength(1);
     expect(refAHist.body.entries).toHaveLength(1);
 
+    // Overview includes per-reference todayPassengers and todayCollection
+    const refAOv = ov3.body.references.find((r: { referenceId: string }) => r.referenceId === refA.id);
+    expect(refAOv.todayPassengers).toBe(12);
+    expect(refAOv.todayCollection).toBe(3000);
+
+    // History tab API across month, year, and date modes
+    const histMonth = await admin.get("/api/accounts/history?mode=month&month=2026-12");
+    expect(histMonth.status).toBe(200);
+    expect(histMonth.body.overall.totalPassengers).toBe(12);
+    expect(histMonth.body.overall.totalDue).toBe(1800);
+    expect(histMonth.body.overall.totalCashInHand).toBe(2800);
+    expect(histMonth.body.period.profit).toBe(2800);
+    expect(histMonth.body.period.expectedProfit).toBe(4600);
+
+    const histYear = await admin.get("/api/accounts/history?mode=year&year=2026");
+    expect(histYear.status).toBe(200);
+    expect(histYear.body.period.totalPassengers).toBe(12);
+    expect(histYear.body.period.profit).toBe(2800);
+
+    const histDate = await admin.get("/api/accounts/history?mode=date&date=2026-12-20");
+    expect(histDate.status).toBe(200);
+    expect(histDate.body.period.totalPassengers).toBe(12);
+
     // Audit logs recorded for create/edit/delete
     const delAudit = await prisma.auditLog.findFirst({
       where: { eventType: "ACCOUNT_ENTRY_DELETED", entityId: e2.body.entry.id },

@@ -198,11 +198,27 @@ const MONTH_NAMES = [
   "July", "August", "September", "October", "November", "December",
 ];
 
-function diffDaysInclusive(startYmd: string, endYmd: string): number {
+export const ATTENDANCE_KEEP_MONTHS = 6;
+
+export function isFridayUtcDate(d: Date): boolean {
+  return d.getUTCDay() === 5;
+}
+
+export function isFridayYmd(ymd: string): boolean {
+  return isFridayUtcDate(parseYmdToUtcDate(ymd));
+}
+
+export function countWorkingDaysExcludingFridays(startYmd: string, endYmd: string): number {
   const s = parseYmdToUtcDate(startYmd).getTime();
   const e = parseYmdToUtcDate(endYmd).getTime();
   if (e < s) return 0;
-  return Math.floor((e - s) / 86_400_000) + 1;
+  let count = 0;
+  for (let ms = s; ms <= e; ms += 86_400_000) {
+    if (new Date(ms).getUTCDay() !== 5) {
+      count += 1;
+    }
+  }
+  return count;
 }
 
 export async function computeAttendanceStats(
@@ -213,46 +229,237 @@ export async function computeAttendanceStats(
 ) {
   const monthStartYmd = `${todayDhakaYmd.slice(0, 7)}-01`;
   const effectiveMonthStart = joiningDateYmd > monthStartYmd ? joiningDateYmd : monthStartYmd;
-  const monthTotalDays = Math.max(1, diffDaysInclusive(effectiveMonthStart, todayDhakaYmd));
-  const overallTotalDays = Math.max(1, diffDaysInclusive(joiningDateYmd, todayDhakaYmd));
+  const monthWorkingDays = countWorkingDaysExcludingFridays(effectiveMonthStart, todayDhakaYmd);
+  const overallWorkingDays = countWorkingDaysExcludingFridays(joiningDateYmd, todayDhakaYmd);
 
-  const [monthPresent, overallPresent] = await Promise.all([
-    tx.attendanceDaily.count({
-      where: {
-        employeeId,
-        workDate: {
-          gte: parseYmdToUtcDate(effectiveMonthStart),
-          lte: parseYmdToUtcDate(todayDhakaYmd),
-        },
-        status: "PRESENT",
+  const presentRows = await tx.attendanceDaily.findMany({
+    where: {
+      employeeId,
+      workDate: {
+        gte: parseYmdToUtcDate(joiningDateYmd),
+        lte: parseYmdToUtcDate(todayDhakaYmd),
       },
-    }),
-    tx.attendanceDaily.count({
-      where: {
-        employeeId,
-        workDate: {
-          gte: parseYmdToUtcDate(joiningDateYmd),
-          lte: parseYmdToUtcDate(todayDhakaYmd),
-        },
-        status: "PRESENT",
-      },
-    }),
-  ]);
+      status: "PRESENT",
+    },
+    select: { workDate: true },
+  });
 
-  const monthPct = Math.min(100, Math.round((monthPresent / monthTotalDays) * 100));
-  const overallPct = Math.min(100, Math.round((overallPresent / overallTotalDays) * 100));
+  let monthPresent = 0;
+  let overallPresent = 0;
+  for (const r of presentRows) {
+    if (isFridayUtcDate(r.workDate)) continue;
+    overallPresent += 1;
+    if (formatUtcDateYmd(r.workDate) >= effectiveMonthStart) {
+      monthPresent += 1;
+    }
+  }
+
+  const monthPct =
+    monthWorkingDays > 0 ? Math.min(100, Math.round((monthPresent / monthWorkingDays) * 100)) : 0;
+  const overallPct =
+    overallWorkingDays > 0
+      ? Math.min(100, Math.round((overallPresent / overallWorkingDays) * 100))
+      : 0;
 
   return {
     thisMonth: {
       presentDays: monthPresent,
-      totalDays: monthTotalDays,
+      totalDays: monthWorkingDays,
       percentage: monthPct,
     },
     overall: {
       presentDays: overallPresent,
-      totalDays: overallTotalDays,
+      totalDays: overallWorkingDays,
       percentage: overallPct,
     },
+  };
+}
+
+export function computeAttendanceRetentionCutoff(
+  referenceYmd: string,
+  keepMonths: number = ATTENDANCE_KEEP_MONTHS
+): { cutoffMonthYmd: string; cutoffWorkDate: Date; cutoffPunchUtc: Date } {
+  const year = Number(referenceYmd.slice(0, 4));
+  const month = Number(referenceYmd.slice(5, 7));
+  const totalMonths = year * 12 + (month - 1) - keepMonths;
+  const targetYear = Math.floor(totalMonths / 12);
+  const targetMonth = (totalMonths % 12) + 1;
+  const cutoffMonthYmd = `${String(targetYear).padStart(4, "0")}-${String(targetMonth).padStart(2, "0")}-01`;
+  return {
+    cutoffMonthYmd,
+    cutoffWorkDate: parseYmdToUtcDate(cutoffMonthYmd),
+    cutoffPunchUtc: new Date(`${cutoffMonthYmd}T00:00:00+06:00`),
+  };
+}
+
+export async function purgeOldAttendanceRecords(
+  tx: HrDbClient,
+  referenceYmd?: string,
+  keepMonths: number = ATTENDANCE_KEEP_MONTHS
+): Promise<{
+  cutoffMonthYmd: string;
+  keepMonths: number;
+  deletedDailyCount: number;
+  deletedLogCount: number;
+}> {
+  const ref = referenceYmd ?? toDhakaWorkDateYmd(new Date());
+  const { cutoffMonthYmd, cutoffWorkDate, cutoffPunchUtc } =
+    computeAttendanceRetentionCutoff(ref, keepMonths);
+
+  const [dailyRes, logRes] = await Promise.all([
+    tx.attendanceDaily.deleteMany({
+      where: { workDate: { lt: cutoffWorkDate } },
+    }),
+    tx.attendanceLog.deleteMany({
+      where: { punchTime: { lt: cutoffPunchUtc } },
+    }),
+  ]);
+
+  return {
+    cutoffMonthYmd,
+    keepMonths,
+    deletedDailyCount: dailyRes.count,
+    deletedLogCount: logRes.count,
+  };
+}
+
+export type CalendarDayStatus =
+  | "PRESENT"
+  | "ABSENT"
+  | "FRIDAY"
+  | "FUTURE"
+  | "BEFORE_JOINING";
+
+export interface AttendanceCalendarDay {
+  date: string;
+  day: number;
+  weekday: number;
+  isFriday: boolean;
+  status: CalendarDayStatus;
+}
+
+export interface AttendanceCalendarMonth {
+  year: number;
+  month: number;
+  label: string;
+  shortLabel: string;
+  leadingEmptySlots: number;
+  workingDays: number;
+  presentDays: number;
+  absentDays: number;
+  fridayCount: number;
+  percentage: number;
+  days: AttendanceCalendarDay[];
+}
+
+export async function buildEmployeeAttendanceCalendar(
+  tx: HrDbClient,
+  employeeId: string,
+  joiningDateYmd: string,
+  todayDhakaYmd: string,
+  months: number = ATTENDANCE_KEEP_MONTHS
+): Promise<{
+  todayDhaka: string;
+  keepMonths: number;
+  months: AttendanceCalendarMonth[];
+}> {
+  const clampedMonths = Math.max(1, Math.min(ATTENDANCE_KEEP_MONTHS, months));
+  const curY = Number(todayDhakaYmd.slice(0, 4));
+  const curM = Number(todayDhakaYmd.slice(5, 7));
+  const curIdx = curY * 12 + (curM - 1);
+
+  const periodList: Array<{ year: number; month: number }> = [];
+  for (let i = 0; i < clampedMonths; i += 1) {
+    const idx = curIdx - i;
+    periodList.push({
+      year: Math.floor(idx / 12),
+      month: (idx % 12) + 1,
+    });
+  }
+
+  const oldest = periodList[periodList.length - 1]!;
+  const newest = periodList[0]!;
+  const { startDate: rangeStart } = computeMonthDateBounds(oldest.year, oldest.month);
+  const { endDate: rangeEnd } = computeMonthDateBounds(newest.year, newest.month);
+
+  const rows = await tx.attendanceDaily.findMany({
+    where: {
+      employeeId,
+      workDate: { gte: rangeStart, lte: rangeEnd },
+    },
+    select: { workDate: true, status: true },
+  });
+
+  const statusMap = new Map<string, "PRESENT" | "ABSENT">();
+  for (const r of rows) {
+    statusMap.set(formatUtcDateYmd(r.workDate), r.status);
+  }
+
+  const builtMonths: AttendanceCalendarMonth[] = periodList.map(({ year, month }) => {
+    const { startDate, totalCalendarDays } = computeMonthDateBounds(year, month);
+    const leadingEmptySlots = startDate.getUTCDay();
+    const days: AttendanceCalendarDay[] = [];
+    let workingDays = 0;
+    let presentDays = 0;
+    let absentDays = 0;
+    let fridayCount = 0;
+
+    const ymPrefix = `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}`;
+    for (let day = 1; day <= totalCalendarDays; day += 1) {
+      const dateStr = `${ymPrefix}-${String(day).padStart(2, "0")}`;
+      const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
+      const isFriday = weekday === 5;
+      let status: CalendarDayStatus;
+
+      if (isFriday) {
+        status = "FRIDAY";
+        fridayCount += 1;
+      } else if (dateStr > todayDhakaYmd) {
+        status = "FUTURE";
+      } else if (dateStr < joiningDateYmd) {
+        status = "BEFORE_JOINING";
+      } else {
+        workingDays += 1;
+        if (statusMap.get(dateStr) === "PRESENT") {
+          status = "PRESENT";
+          presentDays += 1;
+        } else {
+          status = "ABSENT";
+          absentDays += 1;
+        }
+      }
+
+      days.push({
+        date: dateStr,
+        day,
+        weekday,
+        isFriday,
+        status,
+      });
+    }
+
+    const percentage =
+      workingDays > 0 ? Math.min(100, Math.round((presentDays / workingDays) * 100)) : 0;
+
+    return {
+      year,
+      month,
+      label: `${MONTH_NAMES[month - 1]} ${year}`,
+      shortLabel: `${MONTH_NAMES[month - 1]!.slice(0, 3)} ${String(year).slice(2)}`,
+      leadingEmptySlots,
+      workingDays,
+      presentDays,
+      absentDays,
+      fridayCount,
+      percentage,
+      days,
+    };
+  });
+
+  return {
+    todayDhaka: todayDhakaYmd,
+    keepMonths: clampedMonths,
+    months: builtMonths,
   };
 }
 

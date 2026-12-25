@@ -1,18 +1,6 @@
 import { useState } from "react";
 import { NavLink, Outlet } from "react-router-dom";
-import {
-  Activity,
-  Camera,
-  FileSpreadsheet,
-  LayoutDashboard,
-  LogOut,
-  Menu,
-  ShieldAlert,
-  UserCheck,
-  UserCircle,
-  Wallet,
-  X,
-} from "lucide-react";
+import { LogOut, Menu, X } from "lucide-react";
 import { PERMISSIONS, type PermissionCode } from "@aldoha/shared";
 import { useAuth } from "../../lib/authContext";
 import { Badge } from "../ui/Primitives";
@@ -20,7 +8,6 @@ import { Badge } from "../ui/Primitives";
 interface NavItem {
   to: string;
   label: string;
-  icon: typeof LayoutDashboard;
   end?: boolean;
   perm?: PermissionCode;
   anyPerms?: PermissionCode[];
@@ -28,26 +15,18 @@ interface NavItem {
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true, perm: PERMISSIONS.DASHBOARD_VIEW },
-  { to: "/reports", label: "Report", icon: FileSpreadsheet, perm: PERMISSIONS.CASE_VIEW },
+  { to: "/", label: "Dashboard", end: true, perm: PERMISSIONS.DASHBOARD_VIEW },
+  { to: "/reports", label: "Report", perm: PERMISSIONS.CASE_VIEW },
   {
     to: "/saudi-final",
     label: "Saudi Final",
-    icon: Camera,
     anyPerms: [PERMISSIONS.SAUDI_FINAL_CAPTURE, PERMISSIONS.SAUDI_FINAL_MANAGE],
   },
-  { to: "/accounts", label: "Accounts", icon: Wallet, perm: PERMISSIONS.ACCOUNTS_VIEW },
-  { to: "/hr", label: "HR", icon: UserCheck, perm: PERMISSIONS.HR_VIEW },
-  { to: "/profile", label: "Profile", icon: UserCircle },
-  { to: "/admin-control", label: "Admin Control", icon: ShieldAlert, superAdminOnly: true },
+  { to: "/accounts", label: "Accounts", perm: PERMISSIONS.ACCOUNTS_VIEW },
+  { to: "/hr", label: "HR", perm: PERMISSIONS.HR_VIEW },
+  { to: "/profile", label: "Profile" },
+  { to: "/admin-control", label: "Admin Control", superAdminOnly: true },
 ];
-
-function getInitials(fullName: string): string {
-  const parts = fullName.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return "AD";
-  if (parts.length === 1) return parts[0]!.slice(0, 2).toUpperCase();
-  return `${parts[0]![0] ?? ""}${parts[parts.length - 1]![0] ?? ""}`.toUpperCase();
-}
 
 function getDhakaDateLabel(): string {
   try {
@@ -76,77 +55,70 @@ export function AppLayout() {
     return true;
   });
 
-  const initials = getInitials(user.fullName);
   const dhakaDate = getDhakaDateLabel();
 
   function renderSidebarContent(isMobileDrawer: boolean) {
     return (
       <div className="flex h-full flex-col">
-        {/* Brand Header */}
-        <div className="flex h-16 shrink-0 items-center justify-between border-b border-white/10 px-5">
-          <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-fg shadow-sm">
-              <Activity className="h-5 w-5" />
-            </div>
-            <div>
-              <div className="text-[15px] font-bold leading-tight text-white">AL Doha Medical</div>
-              <div className="text-xs text-blue-200/75">Center System</div>
-            </div>
-          </div>
+        {/* Official Logo Above Clinic Name */}
+        <div className="relative flex shrink-0 flex-col items-center justify-center border-b border-blue-200/80 px-5 py-5">
           {isMobileDrawer && (
             <button
               type="button"
               aria-label="Close navigation menu"
               onClick={() => setMobileMenuOpen(false)}
-              className="rounded-lg p-1.5 text-blue-100/80 hover:bg-white/10 hover:text-white"
+              className="absolute right-3 top-3 rounded-lg p-1.5 text-[#102a4c]/70 hover:bg-blue-200/60 hover:text-[#0b1f3a]"
             >
               <X className="h-5 w-5" />
             </button>
           )}
+          <img
+            src="/logo-aldoha.png"
+            alt="AL Doha Medical Center"
+            className="h-16 w-16 rounded-full bg-white object-contain p-0.5 shadow-sm ring-2 ring-blue-200/90"
+          />
+          <div className="mt-2.5 text-center text-[15px] font-extrabold leading-tight tracking-tight text-[#0f3460]">
+            AL DOHA MEDICAL CENTER
+          </div>
         </div>
 
-        {/* Navigation Links (Strictly 7 Items) */}
-        <nav className="flex-1 space-y-1.5 overflow-y-auto px-3 py-5">
-          {visibleNav.map((item) => {
-            const Icon = item.icon;
-            return (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                end={item.end}
-                onClick={() => setMobileMenuOpen(false)}
-                className={({ isActive }) =>
-                  `flex items-center gap-3 rounded-lg px-3.5 py-2.5 text-[15px] font-medium transition-colors ${
-                    item.superAdminOnly
-                      ? "mt-3 border border-cyan-400/35 bg-slate-950/60 text-cyan-300 hover:border-cyan-400 hover:bg-slate-900"
-                      : isActive
-                        ? "bg-accent text-accent-fg shadow-sm"
-                        : "text-blue-100/85 hover:bg-white/10 hover:text-white"
-                  }`
-                }
-              >
-                <Icon className="h-5 w-5 shrink-0" />
-                <span>{item.label}</span>
-              </NavLink>
-            );
-          })}
+        {/* Navigation Links (Strictly 7 Items — No Icons, Larger Crisp Text) */}
+        <nav className="flex-1 space-y-1.5 overflow-y-auto px-3.5 py-5">
+          {visibleNav.map((item) => (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              end={item.end}
+              onClick={() => setMobileMenuOpen(false)}
+              className={({ isActive }) =>
+                `block rounded-xl px-4 py-3 text-[17px] font-semibold tracking-tight transition-colors ${
+                  item.superAdminOnly
+                    ? "mt-3 border border-cyan-500/40 bg-[#0d1422] text-cyan-300 shadow-sm hover:bg-[#152036]"
+                    : isActive
+                      ? "bg-accent text-white shadow-sm"
+                      : "text-[#102a4c] hover:bg-blue-200/60 hover:text-[#0b1f3a]"
+                }`
+              }
+            >
+              {item.label}
+            </NavLink>
+          ))}
         </nav>
 
-        {/* Pinned Bottom User Info & Logout */}
-        <div className="shrink-0 border-t border-white/10 p-3.5">
-          <div className="flex items-center gap-3 rounded-xl bg-white/5 px-3 py-2.5">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent/90 text-sm font-bold text-white">
-              {initials}
+        {/* Pinned Colorful Bottom User Card (Zero Initials) & Logout */}
+        <div className="shrink-0 border-t border-blue-200/80 p-3.5">
+          <div className="rounded-xl bg-gradient-to-r from-[#1d63dc] via-[#1976d2] to-[#0284c7] px-4 py-3 text-white shadow-md">
+            <div className="truncate text-[15px] font-bold leading-snug text-white">
+              {user!.fullName}
             </div>
-            <div className="min-w-0 flex-1">
-              <div className="truncate text-sm font-semibold text-white">{user!.fullName}</div>
-              <div className="truncate text-xs text-blue-200/80">{user!.roleName}</div>
-            </div>
+            <span className="mt-1 inline-block rounded-full bg-white/20 px-2.5 py-0.5 text-xs font-semibold text-white">
+              {user!.roleName}
+            </span>
           </div>
           <button
             type="button"
             onClick={() => void logout()}
-            className="mt-2.5 flex w-full items-center justify-center gap-2 rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-sm font-medium text-blue-100 transition-colors hover:bg-red-500/20 hover:border-red-400/40 hover:text-white"
+            className="mt-2.5 flex w-full items-center justify-center gap-2 rounded-xl border border-red-200 bg-white px-3 py-2.5 text-sm font-semibold text-red-600 shadow-sm transition-colors hover:border-red-600 hover:bg-red-600 hover:text-white"
           >
             <LogOut className="h-4 w-4" />
             <span>Logout</span>
@@ -160,7 +132,7 @@ export function AppLayout() {
     <div className="min-h-screen bg-app text-ink">
       {/* Desktop Fixed Non-Scrolling Left Sidebar */}
       <aside
-        className="hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:flex lg:w-64 lg:flex-col shadow-lg"
+        className="hidden border-r border-blue-200/80 shadow-md lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:flex lg:w-64 lg:flex-col"
         style={{ backgroundColor: "var(--bg-sidebar)", color: "var(--text-sidebar)" }}
       >
         {renderSidebarContent(false)}
@@ -175,7 +147,7 @@ export function AppLayout() {
             aria-hidden="true"
           />
           <aside
-            className="relative z-10 flex w-72 max-w-[85vw] flex-col shadow-2xl"
+            className="relative z-10 flex w-72 max-w-[85vw] flex-col border-r border-blue-200/80 shadow-2xl"
             style={{ backgroundColor: "var(--bg-sidebar)", color: "var(--text-sidebar)" }}
           >
             {renderSidebarContent(true)}
@@ -197,8 +169,12 @@ export function AppLayout() {
               <Menu className="h-5 w-5" />
             </button>
             <div className="flex items-center gap-2">
-              <Activity className="h-5 w-5 text-accent" />
-              <span className="text-sm font-bold text-ink">AL Doha Medical</span>
+              <img
+                src="/logo-aldoha.png"
+                alt="AL Doha Medical Center"
+                className="h-8 w-8 rounded-full bg-white object-contain ring-1 ring-blue-200"
+              />
+              <span className="text-sm font-bold text-[#0f3460]">AL DOHA MEDICAL CENTER</span>
             </div>
           </div>
           <Badge tone="info">{user.roleName}</Badge>

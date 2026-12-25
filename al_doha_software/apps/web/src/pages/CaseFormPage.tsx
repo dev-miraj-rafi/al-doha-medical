@@ -21,9 +21,10 @@ import {
   type CaseStatus,
   type ReportFormatCode,
 } from "@aldoha/shared";
-import { ArrowLeft, Fingerprint, Printer, Save } from "lucide-react";
+import { ArrowLeft, FileScan, Fingerprint, Image, Printer, Save } from "lucide-react";
 import { apiFetch } from "../lib/api";
 import { useAuth } from "../lib/authContext";
+import { isoToDotDate, parseTypedDotDate, todayDhakaIso } from "../lib/dateFormat";
 import { Alert, Badge, Button, Card } from "../components/ui/Primitives";
 
 interface FormState {
@@ -86,17 +87,13 @@ interface FormState {
   medicine4: string;
 }
 
-function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
-}
-
 function emptyForm(): FormState {
-  const reg = todayIso();
+  const regIso = todayDhakaIso();
   return {
     existingPatientId: "",
     regNo: "",
-    regDate: reg,
-    expiryDate: calculateExpiryDate(reg),
+    regDate: isoToDotDate(regIso),
+    expiryDate: isoToDotDate(calculateExpiryDate(regIso)),
     countryId: "",
     agencyId: "",
     companyName: "",
@@ -302,8 +299,8 @@ export function CaseFormPage() {
     setForm({
       existingPatientId: c.patient.id,
       regNo: c.regNo,
-      regDate: c.regDate,
-      expiryDate: c.expiryDate ?? "",
+      regDate: isoToDotDate(c.regDate),
+      expiryDate: isoToDotDate(c.expiryDate),
       countryId: c.countryId,
       agencyId: c.agencyId ?? "",
       companyName: c.companyName ?? "",
@@ -311,12 +308,12 @@ export function CaseFormPage() {
       fatherName: c.patient.fatherName ?? "",
       motherName: c.patient.motherName ?? "",
       passportNo: c.passport.passportNo,
-      dateOfBirth: c.patient.dateOfBirth ?? "",
+      dateOfBirth: isoToDotDate(c.patient.dateOfBirth),
       ageYears: c.ageYears !== null ? String(c.ageYears) : "",
       maritalStatus: c.patient.maritalStatus,
       religion: c.patient.religion ?? "",
       nationality: c.patient.nationality,
-      passportIssueDate: c.passport.issueDate ?? "",
+      passportIssueDate: isoToDotDate(c.passport.issueDate),
       passportIssuePlace: c.passport.issuePlace ?? "",
       gender: c.patient.gender,
       heightCm: ex?.heightCm ?? "",
@@ -411,27 +408,28 @@ export function CaseFormPage() {
   function updateField<K extends keyof FormState>(key: K, val: FormState[K]) {
     setForm((prev) => {
       const next = { ...prev, [key]: val };
-      if (key === "regDate" && /^\d{4}-\d{2}-\d{2}$/.test(val)) {
+      const regIso = parseTypedDotDate(next.regDate);
+      const dobIso = parseTypedDotDate(next.dateOfBirth);
+
+      if (key === "regDate" && regIso) {
         try {
-          next.expiryDate = calculateExpiryDate(val);
+          next.expiryDate = isoToDotDate(calculateExpiryDate(regIso));
         } catch {
           // ignore partial/invalid date
         }
-        if (/^\d{4}-\d{2}-\d{2}$/.test(next.dateOfBirth)) {
+        if (dobIso) {
           try {
-            next.ageYears = String(calculateAgeAtRegDate(next.dateOfBirth, val));
+            next.ageYears = String(calculateAgeAtRegDate(dobIso, regIso));
           } catch {
             // ignore
           }
         }
       }
-      if (key === "dateOfBirth" && /^\d{4}-\d{2}-\d{2}$/.test(val)) {
-        if (/^\d{4}-\d{2}-\d{2}$/.test(next.regDate)) {
-          try {
-            next.ageYears = String(calculateAgeAtRegDate(val, next.regDate));
-          } catch {
-            // ignore
-          }
+      if (key === "dateOfBirth" && dobIso && regIso) {
+        try {
+          next.ageYears = String(calculateAgeAtRegDate(dobIso, regIso));
+        } catch {
+          // ignore
         }
       }
       return next;
@@ -442,9 +440,10 @@ export function CaseFormPage() {
     if (!dupPatient) return;
     setForm((prev) => {
       let nextAge = prev.ageYears;
-      if (dupPatient.dateOfBirth && /^\d{4}-\d{2}-\d{2}$/.test(prev.regDate)) {
+      const regIso = parseTypedDotDate(prev.regDate);
+      if (dupPatient.dateOfBirth && regIso) {
         try {
-          nextAge = String(calculateAgeAtRegDate(dupPatient.dateOfBirth, prev.regDate));
+          nextAge = String(calculateAgeAtRegDate(dupPatient.dateOfBirth, regIso));
         } catch {
           // ignore
         }
@@ -455,14 +454,14 @@ export function CaseFormPage() {
         fullName: dupPatient.fullName,
         fatherName: dupPatient.fatherName ?? "",
         motherName: dupPatient.motherName ?? "",
-        dateOfBirth: dupPatient.dateOfBirth ?? "",
+        dateOfBirth: isoToDotDate(dupPatient.dateOfBirth),
         ageYears: nextAge,
         gender: dupPatient.gender,
         maritalStatus: dupPatient.maritalStatus,
         religion: dupPatient.religion ?? "",
         nationality: dupPatient.nationality,
         passportNo: dupPatient.passportNo,
-        passportIssueDate: dupPatient.passportIssueDate ?? "",
+        passportIssueDate: isoToDotDate(dupPatient.passportIssueDate),
         passportIssuePlace: dupPatient.passportIssuePlace ?? "",
       };
     });
@@ -472,10 +471,38 @@ export function CaseFormPage() {
   async function saveCase() {
     setErr(null);
     setSavedNotice(null);
+
+    const regIso = parseTypedDotDate(form.regDate);
+    if (!regIso) {
+      setErr("Enter a valid Report Date in dd.mm.yyyy or dd.mm.yy format (e.g. 12.10.2027).");
+      return;
+    }
+    const dobIso = form.dateOfBirth.trim() ? parseTypedDotDate(form.dateOfBirth) : null;
+    if (form.dateOfBirth.trim() && !dobIso) {
+      setErr("Enter a valid Date of Birth in dd.mm.yyyy or dd.mm.yy format.");
+      return;
+    }
+    const issueIso = form.passportIssueDate.trim()
+      ? parseTypedDotDate(form.passportIssueDate)
+      : null;
+    if (form.passportIssueDate.trim() && !issueIso) {
+      setErr("Enter a valid Issue Date in dd.mm.yyyy or dd.mm.yy format.");
+      return;
+    }
+    const expiryIso = form.expiryDate.trim() ? parseTypedDotDate(form.expiryDate) : null;
+    if (form.expiryDate.trim() && !expiryIso) {
+      setErr("Enter a valid Expiry Date in dd.mm.yyyy or dd.mm.yy format.");
+      return;
+    }
+
     setSubmitting(true);
     try {
       const payload = {
         ...form,
+        regDate: regIso,
+        dateOfBirth: dobIso,
+        passportIssueDate: issueIso,
+        expiryDate: expiryIso,
         existingPatientId: form.existingPatientId || null,
         agencyId: form.agencyId || null,
         ageYears: form.ageYears === "" ? null : Number(form.ageYears),
@@ -613,62 +640,80 @@ export function CaseFormPage() {
         </div>
       </div>
 
-      {/* Non-Blocking Live Attachment Status Strip (Done / Not Available) */}
-      <Card>
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-2.5 text-xs">
-          <div className="flex items-center gap-2">
-            <span className="font-semibold text-ink">Photo:</span>
-            <Badge tone={photoDone ? "success" : "neutral"}>
-              {photoDone ? "Done" : "Not Available"}
-            </Badge>
-            {isEdit && hasPermission(PERMISSIONS.ATTACHMENT_UPLOAD) && (
-              <label className="cursor-pointer rounded-md border border-subtle bg-surface-alt px-2 py-0.5 text-[11px] font-semibold text-accent transition hover:border-accent hover:bg-app">
-                Change
-                <input
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  onChange={(e) => void handleQuickUpload("PHOTO", e)}
-                />
-              </label>
-            )}
+      {/* Spacious 3-Column Attachment Cards (Photo, Fingerprint, X-Ray) */}
+      <div className="grid gap-4 sm:grid-cols-3">
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-subtle bg-surface p-4 shadow-sm">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-accent">
+              <Image className="h-5 w-5" />
+            </div>
+            <div className="space-y-1">
+              <div className="text-sm font-bold text-ink">Photo</div>
+              <Badge tone={photoDone ? "success" : "neutral"}>
+                {photoDone ? "Done" : "Not Available"}
+              </Badge>
+            </div>
           </div>
-
-          <div className="flex items-center gap-2">
-            <span className="font-semibold text-ink">Fingerprint:</span>
-            <Badge tone={fingerDone ? "success" : "neutral"}>
-              {fingerDone ? "Done" : "Not Available"}
-            </Badge>
-            {isEdit && (
-              <Link
-                to="/"
-                className="inline-flex items-center gap-1 rounded-md border border-subtle bg-surface-alt px-2 py-0.5 text-[11px] font-semibold text-accent transition hover:border-accent hover:bg-app"
-              >
-                <Fingerprint className="h-3 w-3" />
-                Change
-              </Link>
-            )}
-          </div>
-
-          <div className="flex items-center gap-2">
-            <span className="font-semibold text-ink">X-Ray:</span>
-            <Badge tone={xrayDone ? "success" : "neutral"}>
-              {xrayDone ? "Done" : "Not Available"}
-            </Badge>
-            {isEdit && hasPermission(PERMISSIONS.ATTACHMENT_VERIFY) && (
-              <label className="cursor-pointer rounded-md border border-subtle bg-surface-alt px-2 py-0.5 text-[11px] font-semibold text-accent transition hover:border-accent hover:bg-app">
-                Change
-                <input
-                  type="file"
-                  accept="image/*,.pdf"
-                  className="hidden"
-                  onChange={(e) => void handleQuickUpload("XRAY", e)}
-                />
-              </label>
-            )}
-          </div>
+          {isEdit && hasPermission(PERMISSIONS.ATTACHMENT_UPLOAD) && (
+            <label className="cursor-pointer rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-accent transition hover:bg-blue-100">
+              Change
+              <input
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => void handleQuickUpload("PHOTO", e)}
+              />
+            </label>
+          )}
         </div>
-      </Card>
+
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-subtle bg-surface p-4 shadow-sm">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700">
+              <Fingerprint className="h-5 w-5" />
+            </div>
+            <div className="space-y-1">
+              <div className="text-sm font-bold text-ink">Fingerprint</div>
+              <Badge tone={fingerDone ? "success" : "neutral"}>
+                {fingerDone ? "Done" : "Not Available"}
+              </Badge>
+            </div>
+          </div>
+          {isEdit && (
+            <Link
+              to="/"
+              className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-100"
+            >
+              Change
+            </Link>
+          )}
+        </div>
+
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-subtle bg-surface p-4 shadow-sm">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-indigo-700">
+              <FileScan className="h-5 w-5" />
+            </div>
+            <div className="space-y-1">
+              <div className="text-sm font-bold text-ink">X-Ray</div>
+              <Badge tone={xrayDone ? "success" : "neutral"}>
+                {xrayDone ? "Done" : "Not Available"}
+              </Badge>
+            </div>
+          </div>
+          {isEdit && hasPermission(PERMISSIONS.ATTACHMENT_VERIFY) && (
+            <label className="cursor-pointer rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100">
+              Change
+              <input
+                type="file"
+                accept="image/*,.pdf"
+                className="hidden"
+                onChange={(e) => void handleQuickUpload("XRAY", e)}
+              />
+            </label>
+          )}
+        </div>
+      </div>
 
       {dupPatient && (
         <Alert tone="info">
@@ -724,13 +769,22 @@ export function CaseFormPage() {
 
             <div className="grid grid-cols-[155px_1fr] items-center gap-2">
               <label className={labelCls}>REG. DATE * :</label>
-              <input
-                type="date"
-                className={inputCls}
-                value={form.regDate}
-                onChange={(e) => updateField("regDate", e.target.value)}
-                required
-              />
+              <div>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  className={`${inputCls} font-mono`}
+                  value={form.regDate}
+                  onChange={(e) => updateField("regDate", e.target.value)}
+                  placeholder="dd.mm.yy (e.g. 12.10.2027)"
+                  required
+                />
+                {form.regDate.trim().length > 0 && !parseTypedDotDate(form.regDate) && (
+                  <div className="mt-0.5 text-[11px] font-medium text-danger">
+                    Use dd.mm.yy or dd.mm.yyyy format
+                  </div>
+                )}
+              </div>
             </div>
 
             {/* Row 2: COUNTRY NAME | FULL NAME */}
@@ -793,12 +847,21 @@ export function CaseFormPage() {
 
             <div className="grid grid-cols-[155px_1fr] items-center gap-2">
               <label className={labelCls}>DATE OF BIRTH :</label>
-              <input
-                type="date"
-                className={inputCls}
-                value={form.dateOfBirth}
-                onChange={(e) => updateField("dateOfBirth", e.target.value)}
-              />
+              <div>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  className={`${inputCls} font-mono`}
+                  value={form.dateOfBirth}
+                  onChange={(e) => updateField("dateOfBirth", e.target.value)}
+                  placeholder="dd.mm.yyyy (e.g. 20.01.2006)"
+                />
+                {form.dateOfBirth.trim().length > 0 && !parseTypedDotDate(form.dateOfBirth) && (
+                  <div className="mt-0.5 text-[11px] font-medium text-danger">
+                    Use dd.mm.yy or dd.mm.yyyy format
+                  </div>
+                )}
+              </div>
             </div>
 
             {/* Row 5: AGE | MARITAL STATUS */}
@@ -810,7 +873,8 @@ export function CaseFormPage() {
                   className={inputCls}
                   value={form.ageYears}
                   onChange={(e) => updateField("ageYears", e.target.value)}
-                  readOnly={Boolean(form.dateOfBirth)}
+                  onWheel={(e) => e.currentTarget.blur()}
+                  readOnly={Boolean(parseTypedDotDate(form.dateOfBirth))}
                 />
                 <span className="text-xs text-muted">Yrs</span>
               </div>
@@ -854,12 +918,22 @@ export function CaseFormPage() {
             {/* Row 7: ISSUE DATE | ISSUE PLACE */}
             <div className="grid grid-cols-[155px_1fr] items-center gap-2">
               <label className={labelCls}>ISSUE DATE :</label>
-              <input
-                type="date"
-                className={inputCls}
-                value={form.passportIssueDate}
-                onChange={(e) => updateField("passportIssueDate", e.target.value)}
-              />
+              <div>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  className={`${inputCls} font-mono`}
+                  value={form.passportIssueDate}
+                  onChange={(e) => updateField("passportIssueDate", e.target.value)}
+                  placeholder="dd.mm.yyyy (e.g. 05.07.2026)"
+                />
+                {form.passportIssueDate.trim().length > 0 &&
+                  !parseTypedDotDate(form.passportIssueDate) && (
+                    <div className="mt-0.5 text-[11px] font-medium text-danger">
+                      Use dd.mm.yy or dd.mm.yyyy format
+                    </div>
+                  )}
+              </div>
             </div>
 
             <div className="grid grid-cols-[155px_1fr] items-center gap-2">
@@ -1241,12 +1315,21 @@ export function CaseFormPage() {
 
             <div className="grid grid-cols-[155px_1fr] items-center gap-2">
               <label className={labelCls}>EXPIRY DATE :</label>
-              <input
-                type="date"
-                className={inputCls}
-                value={form.expiryDate}
-                onChange={(e) => updateField("expiryDate", e.target.value)}
-              />
+              <div>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  className={`${inputCls} font-mono`}
+                  value={form.expiryDate}
+                  onChange={(e) => updateField("expiryDate", e.target.value)}
+                  placeholder="dd.mm.yyyy (auto +90 days)"
+                />
+                {form.expiryDate.trim().length > 0 && !parseTypedDotDate(form.expiryDate) && (
+                  <div className="mt-0.5 text-[11px] font-medium text-danger">
+                    Use dd.mm.yy or dd.mm.yyyy format
+                  </div>
+                )}
+              </div>
             </div>
 
             {/* Row 23: STATUS | REMARKS */}

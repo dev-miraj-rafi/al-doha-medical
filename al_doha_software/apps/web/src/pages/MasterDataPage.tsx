@@ -20,13 +20,11 @@ export function MasterDataPage() {
 
   const [countryName, setCountryName] = useState("");
   const [countryIso, setCountryIso] = useState("");
+  const [countrySearch, setCountrySearch] = useState("");
   const [agencyName, setAgencyName] = useState("");
   const [agencyRl, setAgencyRl] = useState("");
   const [refName, setRefName] = useState("");
   const [refPhone, setRefPhone] = useState("");
-  const [mtCode, setMtCode] = useState("");
-  const [mtName, setMtName] = useState("");
-  const [mtPrice, setMtPrice] = useState("");
 
   const [priceTarget, setPriceTarget] = useState<{ id: string; name: string } | null>(null);
   const [newUnitPrice, setNewUnitPrice] = useState("");
@@ -138,26 +136,6 @@ export function MasterDataPage() {
     onError: (e: Error) => setErr(e.message),
   });
 
-  const addMedType = useMutation({
-    mutationFn: () =>
-      apiFetch("/api/master/medical-types", {
-        method: "POST",
-        body: JSON.stringify({
-          code: mtCode,
-          name: mtName,
-          initialPrice: mtPrice ? Number(mtPrice) : undefined,
-        }),
-      }),
-    onSuccess: () => {
-      setErr(null);
-      setMtCode("");
-      setMtName("");
-      setMtPrice("");
-      void qc.invalidateQueries({ queryKey: ["master", "medical-types"] });
-    },
-    onError: (e: Error) => setErr(e.message),
-  });
-
   const addPrice = useMutation({
     mutationFn: () =>
       apiFetch(`/api/master/medical-types/${priceTarget!.id}/prices`, {
@@ -214,41 +192,71 @@ export function MasterDataPage() {
 
       {err && <Alert tone="danger">{err}</Alert>}
 
-      {tab === "countries" && (
-        <Card title="Destination Countries">
-          {canManageMaster && (
-            <form
-              onSubmit={handleForm(() => addCountry.mutate())}
-              className="mb-4 flex flex-wrap items-end gap-2"
-            >
-              <Input
-                label="Country Name"
-                value={countryName}
-                onChange={(e) => setCountryName(e.target.value)}
-                required
-              />
-              <Input
-                label="ISO Code"
-                value={countryIso}
-                onChange={(e) => setCountryIso(e.target.value)}
-              />
-              <Button type="submit">Add Country</Button>
-            </form>
-          )}
-          <div className="divide-y divide-subtle text-sm">
-            {(countriesQ.data?.items ?? []).map((c) => (
-              <div key={c.id} className="flex items-center justify-between py-2">
-                <span>
-                  {c.name} {c.isoCode ? `(${c.isoCode})` : ""}
-                </span>
-                <Badge tone={c.isActive ? "success" : "danger"}>
-                  {c.isActive ? "Active" : "Inactive"}
-                </Badge>
+      {tab === "countries" && (() => {
+        const allCountries = countriesQ.data?.items ?? [];
+        const needle = countrySearch.trim().toLowerCase();
+        const filteredCountries = needle
+          ? allCountries.filter(
+              (c) =>
+                c.name.toLowerCase().includes(needle) ||
+                (c.isoCode?.toLowerCase().includes(needle) ?? false)
+            )
+          : allCountries;
+
+        return (
+          <Card title={`Destination Countries (${allCountries.length} Countries)`}>
+            {canManageMaster && (
+              <form
+                onSubmit={handleForm(() => addCountry.mutate())}
+                className="mb-4 flex flex-wrap items-end gap-2"
+              >
+                <Input
+                  label="Country Name"
+                  value={countryName}
+                  onChange={(e) => setCountryName(e.target.value)}
+                  required
+                />
+                <Input
+                  label="ISO Code"
+                  value={countryIso}
+                  onChange={(e) => setCountryIso(e.target.value)}
+                />
+                <Button type="submit">Add Country</Button>
+              </form>
+            )}
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div className="w-full max-w-sm">
+                <Input
+                  label="Search Countries"
+                  placeholder="Search by name or ISO code..."
+                  value={countrySearch}
+                  onChange={(e) => setCountrySearch(e.target.value)}
+                />
               </div>
-            ))}
-          </div>
-        </Card>
-      )}
+              <Badge tone="neutral">
+                Showing {filteredCountries.length} of {allCountries.length}
+              </Badge>
+            </div>
+            <div className="max-h-[55vh] divide-y divide-subtle overflow-y-auto pr-1 text-sm">
+              {filteredCountries.map((c) => (
+                <div key={c.id} className="flex items-center justify-between py-2">
+                  <span>
+                    {c.name} {c.isoCode ? `(${c.isoCode})` : ""}
+                  </span>
+                  <Badge tone={c.isActive ? "success" : "danger"}>
+                    {c.isActive ? "Active" : "Inactive"}
+                  </Badge>
+                </div>
+              ))}
+              {filteredCountries.length === 0 && (
+                <div className="py-6 text-center text-xs text-muted">
+                  No matching countries found.
+                </div>
+              )}
+            </div>
+          </Card>
+        );
+      })()}
 
       {tab === "agencies" && (
         <Card title="Agencies (Printed on Reports)">
@@ -329,35 +337,9 @@ export function MasterDataPage() {
 
       {tab === "medicalTypes" && (
         <Card title="Medical Types">
-          {canManageMaster && (
-            <form
-              onSubmit={handleForm(() => addMedType.mutate())}
-              className="mb-4 flex flex-wrap items-end gap-2"
-            >
-              <Input
-                label="Code (e.g. ADVANCE_TEST)"
-                value={mtCode}
-                onChange={(e) => setMtCode(e.target.value.toUpperCase())}
-                required
-              />
-              <Input
-                label="Name"
-                value={mtName}
-                onChange={(e) => setMtName(e.target.value)}
-                required
-              />
-              {canManagePrices && (
-                <Input
-                  label="Initial Price"
-                  type="number"
-                  step="0.01"
-                  value={mtPrice}
-                  onChange={(e) => setMtPrice(e.target.value)}
-                />
-              )}
-              <Button type="submit">Add Medical Type</Button>
-            </form>
-          )}
+          <p className="mb-3 text-xs text-muted">
+            System-defined medical types. Super Admin manages effective prices and status.
+          </p>
           <div className="divide-y divide-subtle text-sm">
             {(medTypesQ.data?.items ?? []).map((mt) => (
               <div key={mt.id} className="flex items-center justify-between py-2.5">
@@ -403,10 +385,18 @@ export function MasterDataPage() {
             >
               <Input
                 label="New Unit Price"
-                type="number"
-                step="0.01"
+                type="text"
+                inputMode="decimal"
+                placeholder="e.g. 500"
                 value={newUnitPrice}
-                onChange={(e) => setNewUnitPrice(e.target.value)}
+                onWheel={(e) => e.currentTarget.blur()}
+                onChange={(e) => {
+                  const cleaned = e.target.value.replace(/[^0-9.]/g, "");
+                  const parts = cleaned.split(".");
+                  setNewUnitPrice(
+                    parts.length <= 1 ? cleaned : `${parts[0]}.${parts.slice(1).join("").slice(0, 2)}`
+                  );
+                }}
                 required
               />
               <Input

@@ -186,8 +186,20 @@ casesRouter.get(
       }
 
       const skip = (q.page - 1) * q.pageSize;
-      const [total, rows] = await Promise.all([
+      const todayDhaka = new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Asia/Dhaka",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      }).format(new Date());
+      const todayUtc = toUtcDate(todayDhaka);
+
+      const [total, overallTotal, todayTotal, rows] = await Promise.all([
         prisma.medicalCase.count({ where }),
+        prisma.medicalCase.count({ where: { isArchived: false } }),
+        prisma.medicalCase.count({
+          where: { isArchived: false, regDate: todayUtc },
+        }),
         prisma.medicalCase.findMany({
           where,
           orderBy: [{ regDate: "desc" }, { createdAt: "desc" }],
@@ -210,6 +222,8 @@ casesRouter.get(
 
       res.json({
         total,
+        overallTotal,
+        todayTotal,
         page: q.page,
         pageSize: q.pageSize,
         items: rows.map((mc) => {

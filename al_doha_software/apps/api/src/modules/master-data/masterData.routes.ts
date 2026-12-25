@@ -6,12 +6,10 @@ import {
   countryUpdateSchema,
   generateUuidV7,
   medicalPriceCreateSchema,
-  medicalTypeCreateSchema,
   medicalTypeUpdateSchema,
   PERMISSIONS,
   referenceCreateSchema,
   referenceUpdateSchema,
-  systemSettingUpdateSchema,
 } from "@aldoha/shared";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../../lib/prisma.js";
@@ -417,61 +415,14 @@ masterDataRouter.get(
 masterDataRouter.post(
   "/medical-types",
   requirePermission(PERMISSIONS.MASTER_MANAGE),
-  async (req, res, next) => {
-    try {
-      const body = medicalTypeCreateSchema.parse(req.body);
-      const id = generateUuidV7();
-
-      const created = await prisma.$transaction(async (tx) => {
-        const mt = await tx.medicalType.create({
-          data: {
-            id,
-            code: body.code.trim(),
-            name: body.name.trim(),
-            defaultCountryId: body.defaultCountryId ?? null,
-          },
-        });
-
-        if (body.initialPrice !== undefined) {
-          const effFrom = body.effectiveFrom
-            ? new Date(`${body.effectiveFrom}T00:00:00.000Z`)
-            : new Date(new Date().toISOString().slice(0, 10) + "T00:00:00.000Z");
-
-          await tx.medicalPriceHistory.create({
-            data: {
-              id: generateUuidV7(),
-              medicalTypeId: mt.id,
-              unitPrice: new Prisma.Decimal(body.initialPrice.toFixed(2)),
-              effectiveFrom: effFrom,
-              createdById: req.auth!.id,
-            },
-          });
-        }
-
-        await recordAudit(
-          {
-            actorUserId: req.auth!.id,
-            actorRole: req.auth!.roleCode,
-            eventType: "MEDICAL_TYPE_CREATED",
-            entityType: "medical_type",
-            entityId: mt.id,
-            afterSummary: {
-              code: mt.code,
-              name: mt.name,
-              initialPrice: body.initialPrice ?? null,
-            },
-            ipAddress: req.ip ?? null,
-          },
-          tx
-        );
-
-        return mt;
-      });
-
-      res.status(201).json(created);
-    } catch (err) {
-      next(err);
-    }
+  async (_req, _res, next) => {
+    next(
+      new HttpError(
+        403,
+        "Creating new medical types is disabled. Only prices and active status can be updated.",
+        "MEDICAL_TYPE_CREATION_DISABLED"
+      )
+    );
   }
 );
 

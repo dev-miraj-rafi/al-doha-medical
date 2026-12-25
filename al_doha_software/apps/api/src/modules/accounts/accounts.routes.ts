@@ -21,6 +21,7 @@ import {
   toDhakaWorkDateYmd,
 } from "../hr/hr.service.js";
 import {
+  computeAccountsHistory,
   computeAccountsOverview,
   computeReferenceDueList,
   decToNumber,
@@ -124,6 +125,33 @@ accountsRouter.get(
 
       const overview = await computeAccountsOverview(prisma, rawDate, todayDhaka);
       res.json(overview);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+accountsRouter.get(
+  "/history",
+  requirePermission(PERMISSIONS.ACCOUNTS_VIEW),
+  async (req, res, next) => {
+    try {
+      const todayDhaka = toDhakaWorkDateYmd(new Date());
+      const rawMode = String(req.query.mode ?? "month").toLowerCase();
+      const mode: "year" | "month" | "date" =
+        rawMode === "year" || rawMode === "date" ? rawMode : "month";
+      const year = req.query.year ? Number(req.query.year) : undefined;
+      const month = typeof req.query.month === "string" ? req.query.month.trim() : undefined;
+      const date = typeof req.query.date === "string" ? req.query.date.trim() : undefined;
+
+      const history = await computeAccountsHistory(prisma, {
+        mode,
+        year,
+        month,
+        date,
+        todayDhaka,
+      });
+      res.json(history);
     } catch (err) {
       next(err);
     }

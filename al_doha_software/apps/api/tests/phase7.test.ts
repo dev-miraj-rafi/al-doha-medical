@@ -141,19 +141,30 @@ describe("Phase 4 Isolated Saudi Final (Capture, Retake, Mobile Share & Rolling 
     const capRes = await itExec
       .post("/api/saudi-final/records")
       .set("x-csrf-token", itCsrf)
+      .field("recordCode", "SF-101")
       .field("passengerName", "Tariq Mahmud")
       .field("passportNo", "EB0112233")
+      .field("dateOfBirth", "1995-05-10")
+      .field("referenceName", "KARIM TRAVELS")
+      .field("amountPaid", "400")
       .attach("photo", sampleJpg, { filename: "cam.jpg", contentType: "image/jpeg" });
     expect(capRes.status).toBe(201);
     const recId: string = capRes.body.record.id;
     expect(capRes.body.record.shareFilename).toBe("Tariq_Mahmud_EB0112233.jpg");
+    expect(capRes.body.record.recordCode).toBe("SF-101");
+    expect(capRes.body.record.dateOfBirth).toBe("1995-05-10");
+    expect(capRes.body.record.referenceName).toBe("KARIM TRAVELS");
+    expect(capRes.body.record.amountPaid).toBe(400);
     expect(capRes.body.record.patientId).toBeUndefined();
     expect(capRes.body.record.referenceId).toBeUndefined();
 
     const dbRec = await prisma.saudiFinalRecord.findUniqueOrThrow({ where: { id: recId } });
     createdR2Files.push(dbRec.storageKey);
 
-    expect((await itExec.get("/api/saudi-final/records")).status).toBe(200);
+    const listRes = await itExec.get("/api/saudi-final/records");
+    expect(listRes.status).toBe(200);
+    expect(listRes.body.overallTotal).toBe(1);
+    expect(listRes.body.todayTotal).toBe(1);
     expect((await itExec.get(`/api/saudi-final/records/${recId}/photo`)).status).toBe(200);
 
     // IT Executive CANNOT PATCH metadata or run manual purge
