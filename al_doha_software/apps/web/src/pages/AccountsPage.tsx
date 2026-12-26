@@ -6,13 +6,16 @@ import {
   Banknote,
   Calculator,
   CalendarDays,
+  ChevronRight,
   History,
   LayoutDashboard,
   Pencil,
   PlusCircle,
   Receipt,
+  Search,
   Trash2,
   TrendingUp,
+  Users,
   Wallet,
 } from "lucide-react";
 import { apiFetch } from "../lib/api";
@@ -30,6 +33,8 @@ import {
 
 type AccountsTab = "OVERVIEW" | "ADD" | "COLLECTION" | "EXPENSE" | "HISTORY";
 type HistoryMode = "year" | "month" | "date";
+type RefFilter = "ALL" | "HAS_DUE" | "CLEARED";
+type HistoryRefFilter = "ALL" | "ACTIVE" | "HAS_DUE";
 
 const EXPENSE_PRESETS = [
   "Snacks / Tea & Coffee",
@@ -189,6 +194,19 @@ function fmtMoney(n: number): string {
   })}`;
 }
 
+function fmtCount(n: number): string {
+  return Number(n || 0).toLocaleString("en-US");
+}
+
+function getInitials(name: string): string {
+  return name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() ?? "")
+    .join("");
+}
+
 function sanitizeWholePositive(raw: string): string {
   return raw.replace(/\D/g, "");
 }
@@ -208,13 +226,19 @@ export function AccountsPage() {
 
   const [tab, setTab] = useState<AccountsTab>("OVERVIEW");
   const [selectedDate, setSelectedDate] = useState<string>("");
+  const [refFilter, setRefFilter] = useState<RefFilter>("ALL");
+  const [dailyDetailsOpen, setDailyDetailsOpen] = useState(false);
   const [notice, setNotice] = useState<{ tone: "success" | "danger"; text: string } | null>(null);
 
-  // Add Accounts form (keyboard-only positive integer)
+  // History Reference Checkout filters
+  const [histRefFilter, setHistRefFilter] = useState<HistoryRefFilter>("ALL");
+  const [histRefSearch, setHistRefSearch] = useState("");
+
+  // Add Accounts form (keyboard-only positive integer — starts blank)
   const [entryDate, setEntryDate] = useState("");
   const [entryRefId, setEntryRefId] = useState("");
   const [entryTypeId, setEntryTypeId] = useState("");
-  const [entryCount, setEntryCount] = useState("1");
+  const [entryCount, setEntryCount] = useState("");
   const [entrySaving, setEntrySaving] = useState(false);
 
   // Cash Collection form (keyboard-only positive number)
@@ -237,7 +261,19 @@ export function AccountsPage() {
   const [historyDate, setHistoryDate] = useState<string>("");
 
   // Modals
-  const [historyRefId, setHistoryRefId] = useState<string | null>(null);
+  const [historyRefModal, setHistoryRefModal] = useState<{
+    referenceId: string;
+    scope: "ALL_TIME" | "PERIOD";
+    modeLabel?: string;
+    periodDisplay?: string;
+    startDate?: string;
+    endDate?: string;
+    periodStats?: {
+      passengers: number;
+      billing: number;
+      collection: number;
+    };
+  } | null>(null);
   const [editingEntry, setEditingEntry] = useState<{
     item: AccountEntryItem;
     countText: string;
@@ -297,10 +333,12 @@ export function AccountsPage() {
   });
 
   const refHistoryQ = useQuery({
-    queryKey: ["accounts", "ref-history", historyRefId],
-    enabled: Boolean(historyRefId),
+    queryKey: ["accounts", "ref-history", historyRefModal?.referenceId ?? null],
+    enabled: Boolean(historyRefModal?.referenceId),
     queryFn: () =>
-      apiFetch<RefHistoryResponse>(`/api/accounts/references/${historyRefId}/history`),
+      apiFetch<RefHistoryResponse>(
+        `/api/accounts/references/${historyRefModal!.referenceId}/history`
+      ),
   });
 
   // Sync default Asia/Dhaka date once loaded
@@ -371,7 +409,7 @@ export function AccountsPage() {
           passengerCount: count,
         }),
       });
-      setEntryCount("1");
+      setEntryCount("");
       await refreshAll();
       flash("success", "Saved! Totals updated.");
     } catch (err) {
@@ -558,6 +596,57 @@ export function AccountsPage() {
   const refs = optionsQ.data?.references ?? [];
   const medTypes = optionsQ.data?.medicalTypes ?? [];
 
+  const allOverviewRefs = ov?.references ?? [];
+  const dueCount = useMemo(
+    () => allOverviewRefs.filter((r) => r.due > 0).length,
+    [allOverviewRefs]
+  );
+  const clearedCount = allOverviewRefs.length - dueCount;
+  const filteredOverviewRefs = useMemo(() => {
+    if (refFilter === "HAS_DUE") return allOverviewRefs.filter((r) => r.due > 0);
+    if (refFilter === "CLEARED") return allOverviewRefs.filter((r) => r.due <= 0);
+    return allOverviewRefs;
+  }, [allOverviewRefs, refFilter]);
+
+  const allHistoryRefs = hist?.references ?? [];
+  const activeHistoryRefCount = useMemo(
+    () =>
+      allHistoryRefs.filter((r) => r.passengers > 0 || r.billing > 0 || r.collection > 0).length,
+    [allHistoryRefs]
+  );
+  const dueHistoryRefCount = useMemo(
+    () => allHistoryRefs.filter((r) => r.currentDue > 0).length,
+    [allHistoryRefs]
+  );
+
+  const filteredHistoryRefs = useMemo(() => {
+    const q = histRefSearch.trim().toLowerCase();
+    return allHistoryRefs.filter((r) => {
+      if (
+        histRefFilter === "ACTIVE" &&
+        r.passengers === 0 &&
+        r.billing === 0 &&
+        r.collection === 0
+      ) {
+        return false;
+      }
+      if (histRefFilter === "HAS_DUE" && r.currentDue <= 0) {
+        return false;
+      }
+      if (q && !r.name.toLowerCase().includes(q)) {
+        return false;
+      }
+      return true;
+    });
+  }, [allHistoryRefs, histRefFilter, histRefSearch]);
+
+  const historyModeLabel =
+    historyMode === "year" ? "Year" : historyMode === "month" ? "Month" : "Date";
+  const historyPeriodDisplay =
+    historyMode === "date" && hist?.selectedValue
+      ? isoToShortDotDate(hist.selectedValue)
+      : (hist?.label ?? "");
+
   const tabs: Array<{ id: AccountsTab; label: string; icon: typeof LayoutDashboard }> = [
     { id: "OVERVIEW", label: "Overview", icon: LayoutDashboard },
     { id: "ADD", label: "Add Accounts", icon: PlusCircle },
@@ -569,59 +658,82 @@ export function AccountsPage() {
   const currentYearNum = Number((ov?.todayDhaka ?? "2026").slice(0, 4));
   const yearOptions = Array.from({ length: 6 }, (_, i) => String(currentYearNum - i));
 
+  // Breakdown bar scale for History tab
+  const breakdownBase = Math.max(
+    hist?.period.totalBilling ?? 0,
+    hist?.period.totalCollection ?? 0,
+    hist?.period.totalExpense ?? 0,
+    1
+  );
+
   return (
     <div className="space-y-5">
-      {/* Header Row */}
+      {/* Compact Header Row: Accounts Title + Dhaka Date */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="font-headline text-[24px] font-normal leading-8 tracking-tight text-ink">
-          Accounts
-        </h1>
+        <h1 className="font-headline text-[24px] leading-8 text-ink">Accounts</h1>
         <Badge tone="neutral">
           Dhaka Date: {ov?.todayDhaka ? isoToShortDotDate(ov.todayDhaka) : "..."}
         </Badge>
       </div>
 
-      {/* Unified 38px Responsive 5-Tab Bar */}
-      <div className="grid grid-cols-2 gap-2 border-b border-subtle pb-3 sm:flex sm:flex-wrap">
-        {tabs.map((t, idx) => {
-          const Icon = t.icon;
-          const active = tab === t.id;
-          const spanLastOnMobile = idx === tabs.length - 1 ? "col-span-2 sm:col-span-1" : "";
-          return (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => {
-                setTab(t.id);
-                setNotice(null);
-              }}
-              className={`inline-flex h-[38px] items-center justify-center gap-2 whitespace-nowrap rounded-lg px-4 text-sm font-semibold transition-colors duration-100 ${spanLastOnMobile} ${
-                active
-                  ? "bg-accent text-accent-fg shadow-[0_1px_2px_rgba(0,65,162,0.18)]"
-                  : "border border-subtle bg-surface text-ink hover:bg-surface-alt"
-              }`}
-            >
-              <Icon className="h-4 w-4 shrink-0" />
-              <span>{t.label}</span>
-            </button>
-          );
-        })}
+      {/* Same-Row Feature Tabs + Bigger Highlighted Total Cash Now Box on the Right */}
+      <div className="flex flex-col gap-3 border-b border-subtle pb-3.5 xl:flex-row xl:items-center xl:justify-between">
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
+          {tabs.map((t, idx) => {
+            const Icon = t.icon;
+            const active = tab === t.id;
+            const spanLastOnMobile = idx === tabs.length - 1 ? "col-span-2 sm:col-span-1" : "";
+            return (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => {
+                  setTab(t.id);
+                  setNotice(null);
+                }}
+                className={`inline-flex h-[40px] items-center justify-center gap-2 whitespace-nowrap rounded-lg px-4 text-sm font-semibold transition-all duration-150 active:scale-[0.98] ${spanLastOnMobile} ${
+                  active
+                    ? "bg-accent text-accent-fg shadow-[0_2px_8px_rgba(0,71,171,0.24)]"
+                    : "border border-subtle bg-surface text-ink hover:bg-surface-alt"
+                }`}
+              >
+                <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{t.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex shrink-0 items-center justify-between gap-4 rounded-xl border-2 border-[#6EE7B7] bg-[#ECFDF5] px-5 py-2.5 shadow-[0_4px_14px_-4px_rgba(5,122,85,0.22)]">
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#057A55] text-white shadow-sm">
+              <Wallet className="h-5 w-5" aria-hidden="true" />
+            </span>
+            <span className="text-xs font-extrabold uppercase tracking-[0.06em] text-[#065F46]">
+              Total Cash Now
+            </span>
+          </div>
+          <strong className="whitespace-nowrap font-sans text-[22px] font-extrabold leading-none tracking-[-0.02em] text-[#065F46] tabular-nums sm:text-[24px]">
+            {fmtMoney(ov?.totalCashInHand ?? 0)}
+          </strong>
+        </div>
       </div>
 
       {notice && <Alert tone={notice.tone}>{notice.text}</Alert>}
 
-      {/* ===================== 1. OVERVIEW (Clean White Cards + Semantic Accents) ===================== */}
+      {/* ===================== 1. OVERVIEW (Clean Hero Cards + Easy-Check Reference Cards) ===================== */}
       {tab === "OVERVIEW" && (
-        <div className="space-y-5">
+        <div className="space-y-6">
           {/* Date Selector Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-subtle bg-surface px-4 py-3 shadow-[0_1px_2px_rgba(25,27,35,0.04)]">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-subtle bg-surface px-4 py-3 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
             <span className="text-sm font-semibold text-ink">Showing Daily Overview For</span>
             <div className="flex items-center gap-2">
               <input
                 type="date"
+                aria-label="Overview Date"
                 value={selectedDate}
                 onChange={(e) => setSelectedDate(e.target.value)}
-                className="h-[38px] rounded-lg border border-subtle bg-surface px-3 text-sm text-ink tabular-nums outline-none transition-colors duration-100 focus:border-accent focus:ring-2 focus:ring-accent/20"
+                className="h-[38px] rounded-lg border border-subtle bg-surface px-3 text-sm text-ink tabular-nums outline-none transition-colors duration-150 focus:border-accent focus:ring-2 focus:ring-accent/20"
               />
               {ov && selectedDate !== ov.todayDhaka && (
                 <Button
@@ -635,176 +747,249 @@ export function AccountsPage() {
             </div>
           </div>
 
-          {/* 3 Top Metric Cards with 4px Semantic Top Accent Bars */}
-          <div className="grid gap-4 lg:grid-cols-3">
-            {/* 1. Daily Passenger Collection (Medical Blue) */}
-            <div className="flex flex-col justify-between overflow-hidden rounded-xl border border-subtle bg-surface shadow-[0_1px_2px_rgba(25,27,35,0.04)]">
-              <div className="h-1 w-full bg-accent" aria-hidden="true" />
-              <div className="flex flex-1 flex-col justify-between p-5">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <div className="text-xs font-semibold tracking-[0.01em] text-accent">
-                      Daily Passenger Collection
-                    </div>
-                    <div className="mt-1.5 font-headline text-[30px] font-normal leading-9 tracking-tight text-accent tabular-nums">
-                      {fmtMoney(ov?.daily.totalBilling ?? 0)}
-                    </div>
-                    <div className="mt-1 text-xs font-medium text-muted tabular-nums">
-                      Total Passengers:{" "}
-                      <strong className="font-semibold text-ink">
-                        {ov?.daily.totalPassengers ?? 0}
-                      </strong>
-                    </div>
+          {/* Top 3 Equal-Height Full-Box Gradient Hero Cards (Clean — No Total Cash / Ref Due Footer Strips) */}
+          <section aria-label="Daily Financial Summary" className="grid gap-4 lg:grid-cols-3">
+            {/* 1. Today Bill — Medical Blue Gradient */}
+            <div className="relative flex min-h-[148px] flex-col justify-between overflow-hidden rounded-2xl bg-gradient-to-br from-[#003580] via-[#0047AB] to-[#1D6CE0] p-5 text-white shadow-[0_12px_28px_-10px_rgba(0,71,171,0.5)]">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -right-8 -top-8 h-28 w-28 rounded-full bg-white/10"
+              />
+              <div className="relative flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold uppercase tracking-[0.06em] text-blue-100/90">
+                    Today Bill
                   </div>
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-subtle bg-surface-alt text-accent">
-                    <Calculator className="h-5 w-5" />
+                  <div className="mt-2 font-headline text-[30px] leading-9 text-white tabular-nums">
+                    {fmtMoney(ov?.daily.totalBilling ?? 0)}
                   </div>
                 </div>
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-white/25 bg-white/15 backdrop-blur-sm">
+                  <Calculator className="h-5 w-5 text-white" aria-hidden="true" />
+                </div>
+              </div>
 
-                <div className="mt-4 space-y-1.5 border-t border-subtle pt-3 text-xs">
-                  {(ov?.daily.passengersByType ?? []).length === 0 ? (
-                    <div className="text-muted">No passenger entries today.</div>
-                  ) : (
-                    (ov?.daily.passengersByType ?? []).map((t) => (
-                      <div
-                        key={t.medicalTypeId}
-                        className="flex items-center justify-between gap-2 rounded-lg border border-subtle/60 bg-surface-alt px-3 py-1.5"
+              <div className="relative mt-4 flex items-center justify-between gap-2 pt-1">
+                <div className="text-xs font-medium text-blue-50 tabular-nums">
+                  Today Passengers:{" "}
+                  <strong className="ml-1 text-sm font-bold text-white">
+                    {fmtCount(ov?.daily.totalPassengers ?? 0)}
+                  </strong>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDailyDetailsOpen(true)}
+                  className="inline-flex h-7 shrink-0 items-center gap-1 rounded-lg bg-white px-2.5 text-xs font-bold text-[#0047AB] shadow-sm transition-colors duration-150 hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80"
+                >
+                  <span>Details</span>
+                  <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+
+            {/* 2. Today Cash Collection — Clinical Emerald Gradient */}
+            <div className="relative flex min-h-[148px] flex-col justify-between overflow-hidden rounded-2xl bg-gradient-to-br from-[#045E41] via-[#057A55] to-[#0E9F6E] p-5 text-white shadow-[0_12px_28px_-10px_rgba(5,122,85,0.48)]">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -right-8 -top-8 h-28 w-28 rounded-full bg-white/10"
+              />
+              <div className="relative flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold uppercase tracking-[0.06em] text-emerald-100/90">
+                    Today Cash Collection
+                  </div>
+                  <div className="mt-2 font-headline text-[30px] leading-9 text-white tabular-nums">
+                    {fmtMoney(ov?.daily.totalCollection ?? 0)}
+                  </div>
+                </div>
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-white/25 bg-white/15 backdrop-blur-sm">
+                  <Wallet className="h-5 w-5 text-white" aria-hidden="true" />
+                </div>
+              </div>
+
+              <div className="relative mt-4 text-xs font-medium text-emerald-100/85 tabular-nums">
+                Cash received · {selectedDate ? isoToShortDotDate(selectedDate) : "..."}
+              </div>
+            </div>
+
+            {/* 3. Today Expense — Clinical Crimson Gradient */}
+            <div className="relative flex min-h-[148px] flex-col justify-between overflow-hidden rounded-2xl bg-gradient-to-br from-[#991B1B] via-[#B91C1C] to-[#DC2626] p-5 text-white shadow-[0_12px_28px_-10px_rgba(185,28,28,0.48)]">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -right-8 -top-8 h-28 w-28 rounded-full bg-white/10"
+              />
+              <div className="relative flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold uppercase tracking-[0.06em] text-red-100/90">
+                    Today Expense
+                  </div>
+                  <div className="mt-2 font-headline text-[30px] leading-9 text-white tabular-nums">
+                    {fmtMoney(ov?.daily.totalExpense ?? 0)}
+                  </div>
+                </div>
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-white/25 bg-white/15 backdrop-blur-sm">
+                  <Receipt className="h-5 w-5 text-white" aria-hidden="true" />
+                </div>
+              </div>
+
+              <div className="relative mt-4 text-xs font-medium text-red-100/85 tabular-nums">
+                Expenses recorded · {selectedDate ? isoToShortDotDate(selectedDate) : "..."}
+              </div>
+            </div>
+          </section>
+
+          {/* Clearly Separated References Section — Simplified 4-Metric Easy-Check Cards */}
+          <section
+            aria-label="References Directory"
+            className="space-y-4 border-t border-subtle pt-5"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <h2 className="font-headline text-[18px] leading-6 text-ink">References</h2>
+                <Badge tone="neutral">{allOverviewRefs.length}</Badge>
+                <Badge tone="info" dot={false}>
+                  {selectedDate
+                    ? selectedDate === ov?.todayDhaka
+                      ? `Today · ${isoToShortDotDate(selectedDate)}`
+                      : `Date · ${isoToShortDotDate(selectedDate)}`
+                    : "..."}
+                </Badge>
+              </div>
+
+              <div role="group" aria-label="Filter references" className="flex flex-wrap gap-1.5">
+                {(
+                  [
+                    { id: "ALL", label: "All", count: allOverviewRefs.length },
+                    { id: "HAS_DUE", label: "Has Due", count: dueCount },
+                    { id: "CLEARED", label: "Cleared", count: clearedCount },
+                  ] as const
+                ).map((pill) => {
+                  const active = refFilter === pill.id;
+                  return (
+                    <button
+                      key={pill.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setRefFilter(pill.id)}
+                      className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-colors duration-150 ${
+                        active
+                          ? "border-accent bg-accent text-white shadow-sm"
+                          : "border-subtle bg-surface text-muted hover:bg-surface-alt hover:text-ink"
+                      }`}
+                    >
+                      <span>{pill.label}</span>
+                      <span
+                        className={`rounded-full px-1.5 py-0.5 font-mono text-[10.5px] leading-none tabular-nums ${
+                          active ? "bg-white/20 text-white" : "bg-surface-alt text-muted"
+                        }`}
                       >
-                        <span className="font-medium text-ink">{t.medicalTypeName}</span>
-                        <span className="font-mono font-medium text-accent tabular-nums">
-                          {t.passengers} pax &middot; {fmtMoney(t.amount)}
-                        </span>
-                      </div>
-                    ))
-                  )}
-                </div>
+                        {pill.count}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
-            {/* 2. Today Cash Collection (Clinical Green) */}
-            <div className="flex flex-col justify-between overflow-hidden rounded-xl border border-subtle bg-surface shadow-[0_1px_2px_rgba(25,27,35,0.04)]">
-              <div className="h-1 w-full bg-success" aria-hidden="true" />
-              <div className="flex flex-1 flex-col justify-between p-5">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <div className="text-xs font-semibold tracking-[0.01em] text-success">
-                      Today Cash Collection
-                    </div>
-                    <div className="mt-1.5 font-headline text-[30px] font-normal leading-9 tracking-tight text-success tabular-nums">
-                      {fmtMoney(ov?.daily.totalCollection ?? 0)}
-                    </div>
-                  </div>
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-subtle bg-surface-alt text-success">
-                    <Wallet className="h-5 w-5" />
-                  </div>
-                </div>
-
-                <div className="mt-4 flex items-center justify-between rounded-lg border border-subtle bg-surface-alt px-3.5 py-2.5 text-xs">
-                  <span className="font-semibold text-muted">Total Cash Now</span>
-                  <strong className="font-mono text-sm font-semibold text-success tabular-nums">
-                    {fmtMoney(ov?.totalCashInHand ?? 0)}
-                  </strong>
-                </div>
-              </div>
-            </div>
-
-            {/* 3. Today Expense (Clinical Red) */}
-            <div className="flex flex-col justify-between overflow-hidden rounded-xl border border-subtle bg-surface shadow-[0_1px_2px_rgba(25,27,35,0.04)]">
-              <div className="h-1 w-full bg-danger" aria-hidden="true" />
-              <div className="flex flex-1 flex-col justify-between p-5">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <div className="text-xs font-semibold tracking-[0.01em] text-danger">
-                      Today Expense
-                    </div>
-                    <div className="mt-1.5 font-headline text-[30px] font-normal leading-9 tracking-tight text-danger tabular-nums">
-                      {fmtMoney(ov?.daily.totalExpense ?? 0)}
-                    </div>
-                  </div>
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-subtle bg-surface-alt text-danger">
-                    <Receipt className="h-5 w-5" />
-                  </div>
-                </div>
-
-                <div className="mt-4 flex items-center justify-between rounded-lg border border-subtle bg-surface-alt px-3.5 py-2.5 text-xs">
-                  <span className="font-semibold text-muted">Total Ref Due</span>
-                  <strong className="font-mono text-sm font-semibold text-danger tabular-nums">
-                    {fmtMoney(ov?.totalReferenceDue ?? 0)}
-                  </strong>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Reference Cards Grid */}
-          <div className="space-y-3">
-            <h2 className="font-headline text-[18px] font-normal leading-6 text-ink">
-              References
-            </h2>
-            {(ov?.references ?? []).length === 0 ? (
+            {allOverviewRefs.length === 0 ? (
               <Card className="text-center text-sm text-muted">
                 No references added yet (add in Admin Control).
               </Card>
+            ) : filteredOverviewRefs.length === 0 ? (
+              <Card className="text-center text-sm text-muted">
+                No references match this filter.
+              </Card>
             ) : (
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {(ov?.references ?? []).map((r) => (
-                  <div
-                    key={r.referenceId}
-                    className="flex flex-col justify-between rounded-xl border border-subtle bg-surface p-4 shadow-[0_1px_2px_rgba(25,27,35,0.04)] transition-colors duration-100 hover:border-accent/50"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="truncate text-sm font-semibold text-ink">{r.name}</div>
-                        {r.phone && (
-                          <div className="mt-0.5 font-mono text-xs text-muted tabular-nums">
-                            {r.phone}
-                          </div>
-                        )}
-                      </div>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="secondary"
-                        onClick={() => setHistoryRefId(r.referenceId)}
-                        className="shrink-0"
-                      >
-                        <History className="h-3.5 w-3.5" />
-                        <span>History</span>
-                      </Button>
-                    </div>
-
-                    <div className="mt-3.5 grid grid-cols-2 gap-2.5 text-center">
-                      <div className="rounded-lg border border-subtle bg-surface-alt p-2.5">
-                        <div className="text-xs font-medium text-muted">Today Pax</div>
-                        <div className="mt-0.5 font-headline text-[20px] font-normal leading-7 text-ink tabular-nums">
-                          {r.todayPassengers ?? 0}
-                        </div>
-                      </div>
-                      <div className="rounded-lg border border-subtle bg-surface-alt p-2.5">
-                        <div className="text-xs font-medium text-muted">Today Cash</div>
-                        <div className="mt-1 font-mono text-sm font-semibold text-success tabular-nums">
-                          {fmtMoney(r.todayCollection ?? 0)}
-                        </div>
-                      </div>
-                    </div>
-
+              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                {filteredOverviewRefs.map((r) => {
+                  const hasDue = r.due > 0;
+                  return (
                     <div
-                      className={`mt-3 flex items-center justify-between rounded-lg border px-3.5 py-2.5 ${
-                        r.due > 0
-                          ? "border-danger/30 bg-danger-soft text-danger-soft-fg"
-                          : "border-success/30 bg-success-soft text-success-soft-fg"
+                      key={r.referenceId}
+                      className={`flex flex-col justify-between rounded-2xl border border-subtle border-l-4 bg-surface p-4 shadow-[0_2px_8px_rgba(15,23,42,0.04)] transition-shadow duration-150 hover:shadow-[0_8px_20px_-8px_rgba(15,23,42,0.12)] ${
+                        hasDue ? "border-l-danger" : "border-l-success"
                       }`}
                     >
-                      <span className="text-xs font-semibold tracking-[0.01em]">Total Due</span>
-                      <strong className="font-mono text-sm font-bold tabular-nums">
-                        {fmtMoney(r.due)}
-                      </strong>
+                      {/* Clean Header: Initials + Name (No Phone) + History */}
+                      <div className="flex items-center justify-between gap-2.5">
+                        <div className="flex min-w-0 items-center gap-3">
+                          <div
+                            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-xs font-bold tracking-wide ${
+                              hasDue
+                                ? "border border-[var(--danger-border)] bg-danger-soft text-danger-soft-fg"
+                                : "border border-[var(--success-border)] bg-success-soft text-success-soft-fg"
+                            }`}
+                          >
+                            {getInitials(r.name)}
+                          </div>
+                          <div className="truncate text-[15px] font-bold text-ink">{r.name}</div>
+                        </div>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="secondary"
+                          onClick={() =>
+                            setHistoryRefModal({
+                              referenceId: r.referenceId,
+                              scope: "ALL_TIME",
+                            })
+                          }
+                          className="shrink-0"
+                        >
+                          <History className="h-3.5 w-3.5" />
+                          <span>History</span>
+                        </Button>
+                      </div>
+
+                      {/* 3 Clean Separate Daily Metric Boxes: Today Passengers | Bill | Cash Receive */}
+                      <div className="mt-4 grid grid-cols-3 gap-2 text-center">
+                        <div className="flex flex-col justify-between rounded-xl border border-subtle/80 bg-surface-alt px-2 py-2.5">
+                          <div className="text-[11px] font-semibold leading-tight text-muted">
+                            Today Passengers
+                          </div>
+                          <div className="mt-1.5 font-sans text-[17px] font-bold leading-6 text-ink tabular-nums">
+                            {fmtCount(r.todayPassengers ?? 0)}
+                          </div>
+                        </div>
+                        <div className="flex flex-col justify-between rounded-xl border border-[#DBEAFE] bg-[#F8FBFF] px-2 py-2.5">
+                          <div className="text-[11px] font-semibold leading-tight text-[#003B8E]">
+                            Bill
+                          </div>
+                          <div className="mt-1.5 whitespace-nowrap font-sans text-[15px] font-bold leading-6 text-[#003B8E] tabular-nums">
+                            {fmtMoney(r.todayBilling ?? 0)}
+                          </div>
+                        </div>
+                        <div className="flex flex-col justify-between rounded-xl border border-[#D1FAE5] bg-[#F6FEF9] px-2 py-2.5">
+                          <div className="text-[11px] font-semibold leading-tight text-[#065F46]">
+                            Cash Receive
+                          </div>
+                          <div className="mt-1.5 whitespace-nowrap font-sans text-[15px] font-bold leading-6 text-[#065F46] tabular-nums">
+                            {fmtMoney(r.todayCollection ?? 0)}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Prominent Separate Total DUE Box (Easy to Read at a Glance) */}
+                      <div
+                        className={`mt-3 flex items-center justify-between rounded-xl border px-3.5 py-2.5 ${
+                          hasDue
+                            ? "border-[var(--danger-border)] bg-danger-soft text-[#991B1B]"
+                            : "border-[var(--success-border)] bg-success-soft text-[#065F46]"
+                        }`}
+                      >
+                        <span className="text-xs font-bold uppercase tracking-[0.04em]">
+                          {hasDue ? "Total DUE" : "Cleared · Total DUE"}
+                        </span>
+                        <strong className="font-sans text-[17px] font-extrabold leading-none tabular-nums">
+                          {fmtMoney(r.due)}
+                        </strong>
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
-          </div>
+          </section>
         </div>
       )}
 
@@ -854,7 +1039,6 @@ export function AccountsPage() {
                   value={entryCount}
                   onChange={(e) => setEntryCount(sanitizeWholePositive(e.target.value))}
                   onWheel={(e) => e.currentTarget.blur()}
-                  placeholder="e.g. 5"
                   className="font-mono font-medium tabular-nums"
                   required
                 />
@@ -887,7 +1071,7 @@ export function AccountsPage() {
                       Passengers
                     </th>
                     <th className="px-4 py-3 text-right text-xs font-semibold tracking-[0.01em] text-muted">
-                      Amount
+                      Total Bill
                     </th>
                     {canManage && (
                       <th className="px-4 py-3 text-right text-xs font-semibold tracking-[0.01em] text-muted">
@@ -914,10 +1098,10 @@ export function AccountsPage() {
                       </td>
                       <td className="px-4 py-3 font-medium text-ink">{row.referenceName}</td>
                       <td className="px-4 py-3 text-ink">{row.medicalTypeName}</td>
-                      <td className="px-4 py-3 text-right font-mono text-[13px] font-semibold text-ink tabular-nums">
-                        {row.passengerCount}
+                      <td className="px-4 py-3 text-right font-sans text-[15px] font-semibold text-ink tabular-nums">
+                        {fmtCount(row.passengerCount)}
                       </td>
-                      <td className="px-4 py-3 text-right font-mono text-[13px] font-semibold text-accent tabular-nums">
+                      <td className="whitespace-nowrap px-4 py-3 text-right font-sans text-[16px] font-bold tracking-[-0.01em] text-[#003B8E] tabular-nums">
                         {fmtMoney(row.totalAmount)}
                       </td>
                       {canManage && (
@@ -946,7 +1130,7 @@ export function AccountsPage() {
                                   id: row.id,
                                   date: row.businessDate,
                                   title: `${row.referenceName} — ${row.medicalTypeName}`,
-                                  subtitle: `${row.passengerCount} passenger(s)`,
+                                  subtitle: `${row.passengerCount} Passengers`,
                                   amount: row.totalAmount,
                                 })
                               }
@@ -971,7 +1155,7 @@ export function AccountsPage() {
             {(entriesQ.data?.entries ?? []).map((row) => (
               <div
                 key={row.id}
-                className="space-y-2.5 rounded-xl border border-subtle bg-surface p-4 shadow-[0_1px_2px_rgba(25,27,35,0.04)]"
+                className="space-y-2.5 rounded-xl border border-subtle bg-surface p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
@@ -979,11 +1163,11 @@ export function AccountsPage() {
                       {row.referenceName}
                     </div>
                     <div className="text-xs text-muted">
-                      {row.medicalTypeName} &middot; {row.passengerCount} pax
+                      {row.medicalTypeName} &middot; {row.passengerCount} Passengers
                     </div>
                   </div>
                   <div className="shrink-0 text-right">
-                    <div className="font-mono text-sm font-semibold text-accent tabular-nums">
+                    <div className="font-sans text-[16px] font-bold tracking-[-0.01em] text-[#003B8E] tabular-nums">
                       {fmtMoney(row.totalAmount)}
                     </div>
                     <div className="font-mono text-xs text-muted tabular-nums">
@@ -1015,7 +1199,7 @@ export function AccountsPage() {
                           id: row.id,
                           date: row.businessDate,
                           title: `${row.referenceName} — ${row.medicalTypeName}`,
-                          subtitle: `${row.passengerCount} passenger(s)`,
+                          subtitle: `${row.passengerCount} Passengers`,
                           amount: row.totalAmount,
                         })
                       }
@@ -1064,19 +1248,13 @@ export function AccountsPage() {
                   label="Cash Amount"
                   type="text"
                   inputMode="decimal"
-                  placeholder="e.g. 5000"
                   value={colAmount}
                   onChange={(e) => setColAmount(sanitizeDecimalPositive(e.target.value))}
                   onWheel={(e) => e.currentTarget.blur()}
                   className="font-mono font-medium tabular-nums"
                   required
                 />
-                <Button
-                  type="submit"
-                  variant="success"
-                  disabled={colSaving}
-                  className="w-full"
-                >
+                <Button type="submit" variant="success" disabled={colSaving} className="w-full">
                   {colSaving ? "Saving..." : "Save Cash"}
                 </Button>
               </form>
@@ -1121,7 +1299,7 @@ export function AccountsPage() {
                         {isoToShortDotDate(row.paymentDate)}
                       </td>
                       <td className="px-4 py-3 font-medium text-ink">{row.referenceName}</td>
-                      <td className="px-4 py-3 text-right font-mono text-[13px] font-semibold text-success tabular-nums">
+                      <td className="whitespace-nowrap px-4 py-3 text-right font-sans text-[16px] font-bold tracking-[-0.01em] text-[#065F46] tabular-nums">
                         {fmtMoney(row.amount)}
                       </td>
                       {canManage && (
@@ -1174,12 +1352,12 @@ export function AccountsPage() {
             {(collectionsQ.data?.collections ?? []).map((row) => (
               <div
                 key={row.id}
-                className="space-y-2.5 rounded-xl border border-subtle bg-surface p-4 shadow-[0_1px_2px_rgba(25,27,35,0.04)]"
+                className="space-y-2.5 rounded-xl border border-subtle bg-surface p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="truncate text-sm font-semibold text-ink">{row.referenceName}</div>
                   <div className="shrink-0 text-right">
-                    <div className="font-mono text-sm font-semibold text-success tabular-nums">
+                    <div className="font-sans text-[16px] font-bold tracking-[-0.01em] text-[#065F46] tabular-nums">
                       {fmtMoney(row.amount)}
                     </div>
                     <div className="font-mono text-xs text-muted tabular-nums">
@@ -1259,19 +1437,13 @@ export function AccountsPage() {
                   label="Amount"
                   type="text"
                   inputMode="decimal"
-                  placeholder="e.g. 500"
                   value={expAmount}
                   onChange={(e) => setExpAmount(sanitizeDecimalPositive(e.target.value))}
                   onWheel={(e) => e.currentTarget.blur()}
                   className="font-mono font-medium tabular-nums"
                   required
                 />
-                <Button
-                  type="submit"
-                  variant="danger"
-                  disabled={expSaving}
-                  className="w-full"
-                >
+                <Button type="submit" variant="danger" disabled={expSaving} className="w-full">
                   {expSaving ? "Saving..." : "Save Expense"}
                 </Button>
 
@@ -1339,7 +1511,7 @@ export function AccountsPage() {
                             </span>
                           )}
                         </td>
-                        <td className="px-4 py-3 text-right font-mono text-[13px] font-semibold text-danger tabular-nums">
+                        <td className="whitespace-nowrap px-4 py-3 text-right font-sans text-[16px] font-bold tracking-[-0.01em] text-[#991B1B] tabular-nums">
                           {fmtMoney(row.amount)}
                         </td>
                         {canManage && (
@@ -1401,7 +1573,7 @@ export function AccountsPage() {
               return (
                 <div
                   key={row.id}
-                  className="space-y-2.5 rounded-xl border border-subtle bg-surface p-4 shadow-[0_1px_2px_rgba(25,27,35,0.04)]"
+                  className="space-y-2.5 rounded-xl border border-subtle bg-surface p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
@@ -1415,7 +1587,7 @@ export function AccountsPage() {
                       )}
                     </div>
                     <div className="shrink-0 text-right">
-                      <div className="font-mono text-sm font-semibold text-danger tabular-nums">
+                      <div className="font-sans text-[16px] font-bold tracking-[-0.01em] text-[#991B1B] tabular-nums">
                         {fmtMoney(row.amount)}
                       </div>
                       <div className="font-mono text-xs text-muted tabular-nums">
@@ -1467,46 +1639,77 @@ export function AccountsPage() {
         </div>
       )}
 
-      {/* ===================== 5. HISTORY (Year / Month / Date + Profit) ===================== */}
+      {/* ===================== 5. HISTORY (Highlighted All-Time Cards + Normal Profit + Clear Reference Checkout) ===================== */}
       {tab === "HISTORY" && (
         <div className="space-y-5">
-          {/* Live All-Time Summary Strip */}
-          <div className="grid gap-4 sm:grid-cols-3">
-            <div className="overflow-hidden rounded-xl border border-subtle bg-surface shadow-[0_1px_2px_rgba(25,27,35,0.04)]">
-              <div className="h-1 w-full bg-accent" aria-hidden="true" />
-              <div className="p-4">
-                <div className="text-xs font-semibold tracking-[0.01em] text-accent">
-                  Total Passengers
+          {/* Always-Shown Top 3 Highlighted All-Time Summary Cards */}
+          <section aria-label="All-Time Financial Summary" className="grid gap-4 sm:grid-cols-3">
+            {/* Total Passengers — Medical Blue Gradient */}
+            <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#003580] via-[#0047AB] to-[#1D6CE0] p-5 text-white shadow-[0_12px_28px_-10px_rgba(0,71,171,0.48)]">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -right-8 -top-8 h-24 w-24 rounded-full bg-white/10"
+              />
+              <div className="relative flex items-start justify-between gap-3">
+                <div>
+                  <div className="text-xs font-semibold uppercase tracking-[0.06em] text-blue-100/90">
+                    Total Passengers
+                  </div>
+                  <div className="mt-2 font-headline text-[30px] leading-9 text-white tabular-nums">
+                    {fmtCount(hist?.overall.totalPassengers ?? 0)}
+                  </div>
                 </div>
-                <div className="mt-1 font-headline text-[28px] font-normal leading-8 text-accent tabular-nums">
-                  {hist?.overall.totalPassengers ?? 0}
-                </div>
-              </div>
-            </div>
-            <div className="overflow-hidden rounded-xl border border-subtle bg-surface shadow-[0_1px_2px_rgba(25,27,35,0.04)]">
-              <div className="h-1 w-full bg-danger" aria-hidden="true" />
-              <div className="p-4">
-                <div className="text-xs font-semibold tracking-[0.01em] text-danger">Total Due</div>
-                <div className="mt-1 font-headline text-[28px] font-normal leading-8 text-danger tabular-nums">
-                  {fmtMoney(hist?.overall.totalDue ?? 0)}
-                </div>
-              </div>
-            </div>
-            <div className="overflow-hidden rounded-xl border border-subtle bg-surface shadow-[0_1px_2px_rgba(25,27,35,0.04)]">
-              <div className="h-1 w-full bg-success" aria-hidden="true" />
-              <div className="p-4">
-                <div className="text-xs font-semibold tracking-[0.01em] text-success">
-                  Total Cash Now
-                </div>
-                <div className="mt-1 font-headline text-[28px] font-normal leading-8 text-success tabular-nums">
-                  {fmtMoney(hist?.overall.totalCashInHand ?? 0)}
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-white/25 bg-white/15 backdrop-blur-sm">
+                  <Users className="h-5 w-5 text-white" aria-hidden="true" />
                 </div>
               </div>
             </div>
-          </div>
+
+            {/* Total DUE — Clinical Crimson Gradient */}
+            <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#991B1B] via-[#B91C1C] to-[#DC2626] p-5 text-white shadow-[0_12px_28px_-10px_rgba(185,28,28,0.46)]">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -right-8 -top-8 h-24 w-24 rounded-full bg-white/10"
+              />
+              <div className="relative flex items-start justify-between gap-3">
+                <div>
+                  <div className="text-xs font-semibold uppercase tracking-[0.06em] text-red-100/90">
+                    Total DUE
+                  </div>
+                  <div className="mt-2 font-headline text-[30px] leading-9 text-white tabular-nums">
+                    {fmtMoney(hist?.overall.totalDue ?? 0)}
+                  </div>
+                </div>
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-white/25 bg-white/15 backdrop-blur-sm">
+                  <Receipt className="h-5 w-5 text-white" aria-hidden="true" />
+                </div>
+              </div>
+            </div>
+
+            {/* Total Cash Now — Clinical Emerald Gradient */}
+            <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#045E41] via-[#057A55] to-[#0E9F6E] p-5 text-white shadow-[0_12px_28px_-10px_rgba(5,122,85,0.46)]">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -right-8 -top-8 h-24 w-24 rounded-full bg-white/10"
+              />
+              <div className="relative flex items-start justify-between gap-3">
+                <div>
+                  <div className="text-xs font-semibold uppercase tracking-[0.06em] text-emerald-100/90">
+                    Total Cash Now
+                  </div>
+                  <div className="mt-2 font-headline text-[30px] leading-9 text-white tabular-nums">
+                    {fmtMoney(hist?.overall.totalCashInHand ?? 0)}
+                  </div>
+                </div>
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-white/25 bg-white/15 backdrop-blur-sm">
+                  <Wallet className="h-5 w-5 text-white" aria-hidden="true" />
+                </div>
+              </div>
+            </div>
+          </section>
 
           {/* Unified 38px Mode Selector: Year / Month / Date */}
-          <div className="rounded-xl border border-subtle bg-surface p-4 shadow-[0_1px_2px_rgba(25,27,35,0.04)]">
+          <div className="rounded-xl border border-subtle bg-surface p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap gap-2">
                 {(["year", "month", "date"] as const).map((m) => (
@@ -1514,9 +1717,9 @@ export function AccountsPage() {
                     key={m}
                     type="button"
                     onClick={() => setHistoryMode(m)}
-                    className={`inline-flex h-[38px] items-center justify-center rounded-lg px-4 text-sm font-semibold capitalize transition-colors duration-100 ${
+                    className={`inline-flex h-[38px] items-center justify-center rounded-lg px-4 text-sm font-semibold capitalize transition-colors duration-150 ${
                       historyMode === m
-                        ? "bg-accent text-accent-fg shadow-[0_1px_2px_rgba(0,65,162,0.18)]"
+                        ? "bg-accent text-accent-fg shadow-[0_1px_2px_rgba(0,71,171,0.20)]"
                         : "border border-subtle bg-surface text-ink hover:bg-surface-alt"
                     }`}
                   >
@@ -1525,12 +1728,18 @@ export function AccountsPage() {
                 ))}
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2.5">
+                {historyPeriodDisplay && (
+                  <Badge tone="info" dot={false}>
+                    Viewing {historyModeLabel}: {historyPeriodDisplay}
+                  </Badge>
+                )}
                 {historyMode === "year" && (
                   <select
+                    aria-label="History Year"
                     value={historyYear}
                     onChange={(e) => setHistoryYear(e.target.value)}
-                    className="h-[38px] rounded-lg border border-subtle bg-surface px-3 text-sm font-medium text-ink tabular-nums outline-none transition-colors duration-100 focus:border-accent focus:ring-2 focus:ring-accent/20"
+                    className="h-[38px] rounded-lg border border-subtle bg-surface px-3 text-sm font-medium text-ink tabular-nums outline-none transition-colors duration-150 focus:border-accent focus:ring-2 focus:ring-accent/20"
                   >
                     {yearOptions.map((y) => (
                       <option key={y} value={y}>
@@ -1542,17 +1751,19 @@ export function AccountsPage() {
                 {historyMode === "month" && (
                   <input
                     type="month"
+                    aria-label="History Month"
                     value={historyMonth}
                     onChange={(e) => setHistoryMonth(e.target.value)}
-                    className="h-[38px] rounded-lg border border-subtle bg-surface px-3 text-sm font-medium text-ink tabular-nums outline-none transition-colors duration-100 focus:border-accent focus:ring-2 focus:ring-accent/20"
+                    className="h-[38px] rounded-lg border border-subtle bg-surface px-3 text-sm font-medium text-ink tabular-nums outline-none transition-colors duration-150 focus:border-accent focus:ring-2 focus:ring-accent/20"
                   />
                 )}
                 {historyMode === "date" && (
                   <input
                     type="date"
+                    aria-label="History Date"
                     value={historyDate}
                     onChange={(e) => setHistoryDate(e.target.value)}
-                    className="h-[38px] rounded-lg border border-subtle bg-surface px-3 text-sm font-medium text-ink tabular-nums outline-none transition-colors duration-100 focus:border-accent focus:ring-2 focus:ring-accent/20"
+                    className="h-[38px] rounded-lg border border-subtle bg-surface px-3 text-sm font-medium text-ink tabular-nums outline-none transition-colors duration-150 focus:border-accent focus:ring-2 focus:ring-accent/20"
                   />
                 )}
               </div>
@@ -1561,168 +1772,482 @@ export function AccountsPage() {
 
           {hist && (
             <>
-              {/* Period KPIs + Profit */}
+              {/* 5 Normal Period Metric Cards (Profit Normal + BILL Label) */}
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-                <div className="overflow-hidden rounded-xl border border-subtle bg-surface shadow-[0_1px_2px_rgba(25,27,35,0.04)]">
-                  <div className="h-1 w-full bg-[#0B57D0]" aria-hidden="true" />
+                <div className="overflow-hidden rounded-xl border border-subtle bg-surface shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+                  <div className="h-1 w-full bg-[#1D6CE0]" aria-hidden="true" />
                   <div className="p-4">
                     <div className="text-xs font-semibold text-muted">
                       Passengers ({hist.label})
                     </div>
-                    <div className="mt-1 font-headline text-[24px] font-normal leading-8 text-ink tabular-nums">
-                      {hist.period.totalPassengers}
+                    <div className="mt-1.5 font-headline text-[24px] leading-8 text-ink tabular-nums">
+                      {fmtCount(hist.period.totalPassengers)}
                     </div>
                   </div>
                 </div>
-                <div className="overflow-hidden rounded-xl border border-subtle bg-surface shadow-[0_1px_2px_rgba(25,27,35,0.04)]">
+
+                <div className="overflow-hidden rounded-xl border border-subtle bg-surface shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
                   <div className="h-1 w-full bg-accent" aria-hidden="true" />
                   <div className="p-4">
-                    <div className="text-xs font-semibold text-accent">Expected Bill</div>
-                    <div className="mt-1 font-headline text-[24px] font-normal leading-8 text-accent tabular-nums">
+                    <div className="text-xs font-bold uppercase tracking-[0.04em] text-accent">
+                      BILL
+                    </div>
+                    <div className="mt-1.5 font-headline text-[24px] leading-8 text-accent tabular-nums">
                       {fmtMoney(hist.period.totalBilling)}
                     </div>
                   </div>
                 </div>
-                <div className="overflow-hidden rounded-xl border border-subtle bg-surface shadow-[0_1px_2px_rgba(25,27,35,0.04)]">
+
+                <div className="overflow-hidden rounded-xl border border-subtle bg-surface shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
                   <div className="h-1 w-full bg-success" aria-hidden="true" />
                   <div className="p-4">
                     <div className="text-xs font-semibold text-success">Cash Collected</div>
-                    <div className="mt-1 font-headline text-[24px] font-normal leading-8 text-success tabular-nums">
+                    <div className="mt-1.5 font-headline text-[24px] leading-8 text-success tabular-nums">
                       {fmtMoney(hist.period.totalCollection)}
                     </div>
                   </div>
                 </div>
-                <div className="overflow-hidden rounded-xl border border-subtle bg-surface shadow-[0_1px_2px_rgba(25,27,35,0.04)]">
+
+                <div className="overflow-hidden rounded-xl border border-subtle bg-surface shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
                   <div className="h-1 w-full bg-danger" aria-hidden="true" />
                   <div className="p-4">
                     <div className="text-xs font-semibold text-danger">Expense</div>
-                    <div className="mt-1 font-headline text-[24px] font-normal leading-8 text-danger tabular-nums">
+                    <div className="mt-1.5 font-headline text-[24px] leading-8 text-danger tabular-nums">
                       {fmtMoney(hist.period.totalExpense)}
                     </div>
                   </div>
                 </div>
-                <div className="overflow-hidden rounded-xl border border-subtle bg-surface shadow-[0_1px_2px_rgba(25,27,35,0.04)]">
-                  <div className="h-1 w-full bg-teal" aria-hidden="true" />
+
+                {/* Profit (Cash) as a clean normal card */}
+                <div className="overflow-hidden rounded-xl border border-subtle bg-surface shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+                  <div
+                    className={`h-1 w-full ${hist.period.profit >= 0 ? "bg-teal" : "bg-danger"}`}
+                    aria-hidden="true"
+                  />
                   <div className="p-4">
                     <div className="flex items-center gap-1 text-xs font-semibold text-teal">
-                      <TrendingUp className="h-3.5 w-3.5" />
+                      <TrendingUp className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>Profit (Cash)</span>
                     </div>
                     <div
-                      className={`mt-1 font-headline text-[24px] font-normal leading-8 tabular-nums ${
+                      className={`mt-1.5 font-headline text-[24px] leading-8 tabular-nums ${
                         hist.period.profit >= 0 ? "text-teal" : "text-danger"
                       }`}
                     >
                       {fmtMoney(hist.period.profit)}
                     </div>
-                    <div className="mt-0.5 font-mono text-[11px] text-muted tabular-nums">
+                    <div className="mt-0.5 text-[11px] font-medium text-muted tabular-nums">
                       Expected: {fmtMoney(hist.period.expectedProfit)}
                     </div>
                   </div>
                 </div>
               </div>
 
-              {/* Period Reference Summary */}
-              <Card title={`Reference Details (${hist.label})`} noPadding>
-                <div className="overflow-x-auto">
-                  <table className="w-full border-collapse text-left">
-                    <thead className="border-b border-subtle bg-surface-alt">
-                      <tr>
-                        <th className="px-4 py-3 text-xs font-semibold tracking-[0.01em] text-muted">
-                          Reference
-                        </th>
-                        <th className="px-4 py-3 text-right text-xs font-semibold tracking-[0.01em] text-muted">
-                          Pax
-                        </th>
-                        <th className="px-4 py-3 text-right text-xs font-semibold tracking-[0.01em] text-muted">
-                          Bill
-                        </th>
-                        <th className="px-4 py-3 text-right text-xs font-semibold tracking-[0.01em] text-muted">
-                          Collected
-                        </th>
-                        <th className="px-4 py-3 text-right text-xs font-semibold tracking-[0.01em] text-muted">
-                          Current Due
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-subtle/70 text-sm">
-                      {hist.references.map((r) => (
-                        <tr
-                          key={r.referenceId}
-                          className="transition-colors duration-100 hover:bg-surface-alt/70"
-                        >
-                          <td className="px-4 py-3 font-medium text-ink">{r.name}</td>
-                          <td className="px-4 py-3 text-right font-mono text-[13px] font-semibold text-ink tabular-nums">
-                            {r.passengers}
-                          </td>
-                          <td className="px-4 py-3 text-right font-mono text-[13px] text-accent tabular-nums">
-                            {fmtMoney(r.billing)}
-                          </td>
-                          <td className="px-4 py-3 text-right font-mono text-[13px] text-success tabular-nums">
-                            {fmtMoney(r.collection)}
-                          </td>
-                          <td
-                            className={`px-4 py-3 text-right font-mono text-[13px] font-bold tabular-nums ${
-                              r.currentDue > 0 ? "text-danger" : "text-success"
-                            }`}
-                          >
-                            {fmtMoney(r.currentDue)}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+              {/* Lightweight Pure-CSS Horizontal Period Breakdown Bar */}
+              <Card title={`Period Breakdown (${hist.label})`}>
+                <div className="space-y-3">
+                  {[
+                    {
+                      label: "BILL",
+                      value: hist.period.totalBilling,
+                      pct: Math.round((hist.period.totalBilling / breakdownBase) * 100),
+                      barClass: "bg-accent",
+                      textClass: "text-[#003B8E]",
+                    },
+                    {
+                      label: "Cash Collected",
+                      value: hist.period.totalCollection,
+                      pct: Math.round((hist.period.totalCollection / breakdownBase) * 100),
+                      barClass: "bg-success",
+                      textClass: "text-[#065F46]",
+                    },
+                    {
+                      label: "Expense",
+                      value: hist.period.totalExpense,
+                      pct: Math.round((hist.period.totalExpense / breakdownBase) * 100),
+                      barClass: "bg-danger",
+                      textClass: "text-[#991B1B]",
+                    },
+                  ].map((item) => (
+                    <div key={item.label} className="space-y-1">
+                      <div className="flex items-center justify-between text-xs tabular-nums">
+                        <span className="font-semibold text-ink">{item.label}</span>
+                        <span className={`font-sans text-[14px] font-bold ${item.textClass}`}>
+                          {fmtMoney(item.value)}
+                        </span>
+                      </div>
+                      <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
+                        <div
+                          className={`h-full rounded-full transition-all duration-300 ${item.barClass}`}
+                          style={{
+                            width: `${item.value > 0 ? Math.max(3, Math.min(100, item.pct)) : 0}%`,
+                          }}
+                        />
+                      </div>
+                    </div>
+                  ))}
                 </div>
               </Card>
 
-              {/* Period Expenses List */}
-              <Card title={`Expenses (${hist.label})`} noPadding>
-                <div className="overflow-x-auto">
-                  <table className="w-full border-collapse text-left">
-                    <thead className="border-b border-subtle bg-surface-alt">
-                      <tr>
-                        <th className="px-4 py-3 text-xs font-semibold tracking-[0.01em] text-muted">
-                          Date
-                        </th>
-                        <th className="px-4 py-3 text-xs font-semibold tracking-[0.01em] text-muted">
-                          Description
-                        </th>
-                        <th className="px-4 py-3 text-right text-xs font-semibold tracking-[0.01em] text-muted">
-                          Amount
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-subtle/70 text-sm">
-                      {hist.expenses.length === 0 ? (
+              {/* Upgraded Clear Reference Details Checkout Ledger (Filter + Search + Zebra Table + Mobile Cards) */}
+              <div className="space-y-3">
+                {/* Checkout Header Toolbar */}
+                <div className="rounded-xl border border-subtle bg-surface p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+                  <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <h2 className="font-headline text-[17px] leading-6 text-ink">
+                        Reference Details
+                      </h2>
+                      <Badge tone="info" dot={false}>
+                        {historyModeLabel}: {historyPeriodDisplay}
+                      </Badge>
+                      <Badge tone="neutral">
+                        {filteredHistoryRefs.length} / {allHistoryRefs.length}
+                      </Badge>
+                    </div>
+
+                    <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+                      <div
+                        role="group"
+                        aria-label="Filter history references"
+                        className="flex flex-wrap gap-1.5"
+                      >
+                        {(
+                          [
+                            { id: "ALL", label: "All", count: allHistoryRefs.length },
+                            {
+                              id: "ACTIVE",
+                              label: "Active in Period",
+                              count: activeHistoryRefCount,
+                            },
+                            { id: "HAS_DUE", label: "Has Due", count: dueHistoryRefCount },
+                          ] as const
+                        ).map((pill) => {
+                          const active = histRefFilter === pill.id;
+                          return (
+                            <button
+                              key={pill.id}
+                              type="button"
+                              aria-pressed={active}
+                              onClick={() => setHistRefFilter(pill.id)}
+                              className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-colors duration-150 ${
+                                active
+                                  ? "border-accent bg-accent text-white shadow-sm"
+                                  : "border-subtle bg-surface text-muted hover:bg-surface-alt hover:text-ink"
+                              }`}
+                            >
+                              <span>{pill.label}</span>
+                              <span
+                                className={`rounded-full px-1.5 py-0.5 font-mono text-[10.5px] leading-none tabular-nums ${
+                                  active ? "bg-white/20 text-white" : "bg-surface-alt text-muted"
+                                }`}
+                              >
+                                {pill.count}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <div className="relative sm:w-52">
+                        <Search
+                          className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted"
+                          aria-hidden="true"
+                        />
+                        <input
+                          type="search"
+                          value={histRefSearch}
+                          onChange={(e) => setHistRefSearch(e.target.value)}
+                          placeholder="Search reference..."
+                          className="h-8 w-full rounded-lg border border-subtle bg-surface-alt pl-8 pr-3 text-xs text-ink placeholder:text-muted/65 outline-none transition-colors focus:border-accent focus:bg-surface focus:ring-2 focus:ring-accent/20"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Desktop Zebra-Striped Clear Checkout Table (Period Balance Removed) */}
+                <Card noPadding className="hidden md:block">
+                  <div className="overflow-x-auto">
+                    <table className="w-full border-collapse text-left">
+                      <thead className="border-b border-subtle bg-surface-alt">
                         <tr>
-                          <td colSpan={3} className="px-4 py-8 text-center text-sm text-muted">
-                            No expenses recorded in this period.
-                          </td>
+                          <th className="px-4 py-3 text-xs font-bold uppercase tracking-[0.04em] text-muted">
+                            Reference
+                          </th>
+                          <th className="px-4 py-3 text-right text-xs font-bold uppercase tracking-[0.04em] text-muted">
+                            Passengers
+                          </th>
+                          <th className="px-4 py-3 text-right text-xs font-bold uppercase tracking-[0.04em] text-muted">
+                            Bill
+                          </th>
+                          <th className="px-4 py-3 text-right text-xs font-bold uppercase tracking-[0.04em] text-muted">
+                            Cash Receive
+                          </th>
+                          <th className="px-4 py-3 text-right text-xs font-bold uppercase tracking-[0.04em] text-muted">
+                            Total DUE
+                          </th>
+                          <th className="px-4 py-3 text-right text-xs font-bold uppercase tracking-[0.04em] text-muted">
+                            Ledger
+                          </th>
                         </tr>
-                      ) : (
-                        hist.expenses.map((ex) => (
-                          <tr
-                            key={ex.id}
-                            className="transition-colors duration-100 hover:bg-surface-alt/70"
-                          >
-                            <td className="whitespace-nowrap px-4 py-3 font-mono text-[13px] font-medium text-muted tabular-nums">
-                              {isoToShortDotDate(ex.expenseDate)}
-                            </td>
-                            <td className="px-4 py-3 font-medium text-ink">{ex.description}</td>
-                            <td className="px-4 py-3 text-right font-mono text-[13px] font-semibold text-danger tabular-nums">
-                              {fmtMoney(ex.amount)}
+                      </thead>
+                      <tbody className="divide-y divide-subtle/80 text-sm">
+                        {filteredHistoryRefs.length === 0 ? (
+                          <tr>
+                            <td colSpan={6} className="px-4 py-8 text-center text-sm text-muted">
+                              No references match this filter.
                             </td>
                           </tr>
-                        ))
-                      )}
-                    </tbody>
-                  </table>
+                        ) : (
+                          filteredHistoryRefs.map((r) => {
+                            const hasDue = r.currentDue > 0;
+                            return (
+                              <tr
+                                key={r.referenceId}
+                                className="odd:bg-white even:bg-[#F8FAFC] transition-colors duration-100 hover:bg-[#EFF6FF]/60"
+                              >
+                                <td className="px-4 py-3.5">
+                                  <div className="flex items-center gap-2.5">
+                                    <span
+                                      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${
+                                        hasDue
+                                          ? "border border-[var(--danger-border)] bg-danger-soft text-danger-soft-fg"
+                                          : "border border-[var(--success-border)] bg-success-soft text-success-soft-fg"
+                                      }`}
+                                    >
+                                      {getInitials(r.name)}
+                                    </span>
+                                    <span className="font-semibold text-ink">{r.name}</span>
+                                  </div>
+                                </td>
+                                <td className="px-4 py-3.5 text-right">
+                                  <span className="inline-flex min-w-[36px] justify-center rounded-md border border-subtle bg-surface px-2 py-0.5 font-sans text-[14px] font-bold text-ink tabular-nums">
+                                    {fmtCount(r.passengers)}
+                                  </span>
+                                </td>
+                                <td className="whitespace-nowrap px-4 py-3.5 text-right font-sans text-[15px] font-bold text-[#003B8E] tabular-nums">
+                                  {fmtMoney(r.billing)}
+                                </td>
+                                <td className="whitespace-nowrap px-4 py-3.5 text-right font-sans text-[15px] font-bold text-[#065F46] tabular-nums">
+                                  {fmtMoney(r.collection)}
+                                </td>
+                                <td className="whitespace-nowrap px-4 py-3.5 text-right">
+                                  <span
+                                    className={`inline-flex items-center rounded-lg border px-2.5 py-1 font-sans text-[15px] font-extrabold tabular-nums ${
+                                      hasDue
+                                        ? "border-[var(--danger-border)] bg-danger-soft text-[#991B1B]"
+                                        : "border-[var(--success-border)] bg-success-soft text-[#065F46]"
+                                    }`}
+                                  >
+                                    {fmtMoney(r.currentDue)}
+                                  </span>
+                                </td>
+                                <td className="whitespace-nowrap px-4 py-3.5 text-right">
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="secondary"
+                                    onClick={() =>
+                                      setHistoryRefModal({
+                                        referenceId: r.referenceId,
+                                        scope: "PERIOD",
+                                        modeLabel: historyModeLabel,
+                                        periodDisplay: historyPeriodDisplay,
+                                        startDate: hist.startDate,
+                                        endDate: hist.endDate,
+                                        periodStats: {
+                                          passengers: r.passengers,
+                                          billing: r.billing,
+                                          collection: r.collection,
+                                        },
+                                      })
+                                    }
+                                  >
+                                    <History className="h-3.5 w-3.5" />
+                                    <span>View</span>
+                                  </Button>
+                                </td>
+                              </tr>
+                            );
+                          })
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-subtle bg-surface-alt px-4 py-2.5 text-xs font-semibold text-muted">
+                    <span>
+                      Showing <strong className="text-ink">{historyModeLabel}</strong> History:{" "}
+                      <strong className="text-accent">{historyPeriodDisplay}</strong>
+                    </span>
+                    <span className="font-mono tabular-nums">
+                      {isoToShortDotDate(hist.startDate)}
+                      {hist.startDate !== hist.endDate
+                        ? ` – ${isoToShortDotDate(hist.endDate)}`
+                        : ""}
+                    </span>
+                  </div>
+                </Card>
+
+                {/* Mobile Checkout Cards (< md, Period Balance & Totals Row Removed) */}
+                <div className="space-y-3 md:hidden">
+                  {filteredHistoryRefs.length === 0 ? (
+                    <Card className="text-center text-sm text-muted">
+                      No references match this filter.
+                    </Card>
+                  ) : (
+                    <>
+                      {filteredHistoryRefs.map((r) => {
+                        const hasDue = r.currentDue > 0;
+                        return (
+                          <div
+                            key={r.referenceId}
+                            className={`space-y-3 rounded-xl border border-subtle border-l-4 bg-surface p-4 shadow-[0_1px_3px_rgba(15,23,42,0.05)] ${
+                              hasDue ? "border-l-danger" : "border-l-success"
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="min-w-0">
+                                <div className="truncate text-[15px] font-bold text-ink">
+                                  {r.name}
+                                </div>
+                                <div className="mt-0.5 text-xs font-semibold text-muted tabular-nums">
+                                  {fmtCount(r.passengers)} Passengers
+                                </div>
+                              </div>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="secondary"
+                                onClick={() =>
+                                  setHistoryRefModal({
+                                    referenceId: r.referenceId,
+                                    scope: "PERIOD",
+                                    modeLabel: historyModeLabel,
+                                    periodDisplay: historyPeriodDisplay,
+                                    startDate: hist.startDate,
+                                    endDate: hist.endDate,
+                                    periodStats: {
+                                      passengers: r.passengers,
+                                      billing: r.billing,
+                                      collection: r.collection,
+                                    },
+                                  })
+                                }
+                              >
+                                <History className="h-3.5 w-3.5" />
+                                <span>View</span>
+                              </Button>
+                            </div>
+
+                            <div className="grid grid-cols-3 gap-2 rounded-xl border border-subtle/80 bg-surface-alt p-3 text-center text-xs tabular-nums">
+                              <div>
+                                <div className="text-muted">Bill</div>
+                                <div className="mt-0.5 whitespace-nowrap font-sans text-[14px] font-bold text-[#003B8E]">
+                                  {fmtMoney(r.billing)}
+                                </div>
+                              </div>
+                              <div>
+                                <div className="text-muted">Cash Receive</div>
+                                <div className="mt-0.5 whitespace-nowrap font-sans text-[14px] font-bold text-[#065F46]">
+                                  {fmtMoney(r.collection)}
+                                </div>
+                              </div>
+                              <div>
+                                <div className="text-muted">Total DUE</div>
+                                <div
+                                  className={`mt-0.5 whitespace-nowrap font-sans text-[14px] font-extrabold ${
+                                    hasDue ? "text-[#991B1B]" : "text-[#065F46]"
+                                  }`}
+                                >
+                                  {fmtMoney(r.currentDue)}
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </>
+                  )}
                 </div>
-              </Card>
+              </div>
             </>
           )}
         </div>
       )}
+
+      {/* ===================== Daily Passenger Breakdown Modal ===================== */}
+      <Modal
+        open={dailyDetailsOpen}
+        maxWidthClass="max-w-lg"
+        title={`Daily Passenger Breakdown (${selectedDate ? isoToShortDotDate(selectedDate) : "..."})`}
+        onClose={() => setDailyDetailsOpen(false)}
+      >
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-3 text-center">
+            <div className="rounded-xl border border-subtle bg-surface-alt p-3">
+              <div className="text-xs font-semibold text-muted">Today Passengers</div>
+              <div className="mt-1 font-headline text-[22px] leading-7 text-ink tabular-nums">
+                {fmtCount(ov?.daily.totalPassengers ?? 0)}
+              </div>
+            </div>
+            <div className="rounded-xl border border-[var(--accent-border)] bg-accent-soft p-3">
+              <div className="text-xs font-semibold text-accent-soft-fg">Total Bill</div>
+              <div className="mt-1 font-headline text-[22px] leading-7 text-accent tabular-nums">
+                {fmtMoney(ov?.daily.totalBilling ?? 0)}
+              </div>
+            </div>
+          </div>
+
+          {(ov?.daily.passengersByType ?? []).length === 0 ? (
+            <div className="rounded-xl border border-dashed border-subtle py-8 text-center text-sm text-muted">
+              No passenger entries recorded on this date.
+            </div>
+          ) : (
+            <div className="overflow-hidden rounded-xl border border-subtle">
+              <table className="w-full border-collapse text-left text-sm">
+                <thead className="border-b border-subtle bg-surface-alt text-xs font-semibold text-muted">
+                  <tr>
+                    <th className="px-4 py-2.5">Medical Type</th>
+                    <th className="px-4 py-2.5 text-right">Passengers</th>
+                    <th className="px-4 py-2.5 text-right">Bill</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-subtle/70">
+                  {(ov?.daily.passengersByType ?? []).map((t) => (
+                    <tr key={t.medicalTypeId} className="hover:bg-surface-alt/50">
+                      <td className="px-4 py-2.5 font-medium text-ink">{t.medicalTypeName}</td>
+                      <td className="px-4 py-2.5 text-right font-sans text-[15px] font-semibold text-ink tabular-nums">
+                        {fmtCount(t.passengers)}
+                      </td>
+                      <td className="px-4 py-2.5 text-right font-sans text-[15px] font-bold text-[#003B8E] tabular-nums">
+                        {fmtMoney(t.amount)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot className="border-t-2 border-subtle bg-surface-alt font-bold">
+                  <tr>
+                    <td className="px-4 py-2.5 text-ink">Total</td>
+                    <td className="px-4 py-2.5 text-right font-sans text-[15px] font-extrabold text-ink tabular-nums">
+                      {fmtCount(ov?.daily.totalPassengers ?? 0)}
+                    </td>
+                    <td className="px-4 py-2.5 text-right font-sans text-[15px] font-extrabold text-[#003B8E] tabular-nums">
+                      {fmtMoney(ov?.daily.totalBilling ?? 0)}
+                    </td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          )}
+
+          <div className="flex justify-end pt-1">
+            <Button type="button" variant="secondary" onClick={() => setDailyDetailsOpen(false)}>
+              Close
+            </Button>
+          </div>
+        </div>
+      </Modal>
 
       {/* ===================== Permanent Delete Confirmation Modal ===================== */}
       <Modal
@@ -1732,12 +2257,12 @@ export function AccountsPage() {
       >
         {deleteTarget && (
           <div className="space-y-4">
-            <div className="rounded-xl border border-danger/25 bg-danger-soft p-4 text-sm text-danger-soft-fg">
+            <div className="rounded-xl border border-[var(--danger-border)] bg-danger-soft p-4 text-sm text-danger-soft-fg">
               <div className="font-semibold">{deleteTarget.title}</div>
               <div className="mt-1 text-xs opacity-90">
                 {isoToShortDotDate(deleteTarget.date)} &middot; {deleteTarget.subtitle}
               </div>
-              <div className="mt-2 font-mono text-base font-bold tabular-nums">
+              <div className="mt-2 font-sans text-[17px] font-extrabold tabular-nums">
                 {fmtMoney(deleteTarget.amount)}
               </div>
             </div>
@@ -1769,83 +2294,157 @@ export function AccountsPage() {
         )}
       </Modal>
 
-      {/* ===================== Reference History Modal ===================== */}
+      {/* ===================== Reference History Modal (All-Time from Overview vs Selected Period from History) ===================== */}
       <Modal
-        open={Boolean(historyRefId)}
-        title={`History: ${refHistoryQ.data?.reference.name ?? "..."}`}
-        onClose={() => setHistoryRefId(null)}
+        open={Boolean(historyRefModal)}
+        title={
+          historyRefModal?.scope === "PERIOD"
+            ? `${refHistoryQ.data?.reference.name ?? "..."} — ${historyRefModal.modeLabel}: ${historyRefModal.periodDisplay}`
+            : `History: ${refHistoryQ.data?.reference.name ?? "..."} (All-Time)`
+        }
+        onClose={() => setHistoryRefModal(null)}
       >
-        {refHistoryQ.data && (
-          <div className="space-y-4">
-            <div className="grid grid-cols-3 gap-2.5 text-center text-xs">
-              <div className="rounded-lg border border-subtle bg-surface-alt p-2.5">
-                <div className="text-muted">Total Bill</div>
-                <div className="mt-0.5 font-mono text-sm font-semibold text-ink tabular-nums">
-                  {fmtMoney(refHistoryQ.data.summary.totalBill)}
-                </div>
-              </div>
-              <div className="rounded-lg border border-subtle bg-surface-alt p-2.5">
-                <div className="text-muted">Total Paid</div>
-                <div className="mt-0.5 font-mono text-sm font-semibold text-success tabular-nums">
-                  {fmtMoney(refHistoryQ.data.summary.totalPaid)}
-                </div>
-              </div>
-              <div className="rounded-lg border border-danger/25 bg-danger-soft p-2.5 text-danger-soft-fg">
-                <div>Due</div>
-                <div className="mt-0.5 font-mono text-sm font-bold tabular-nums">
-                  {fmtMoney(refHistoryQ.data.summary.due)}
-                </div>
-              </div>
-            </div>
+        {refHistoryQ.data &&
+          historyRefModal &&
+          (() => {
+            const isPeriod = historyRefModal.scope === "PERIOD";
+            const start = historyRefModal.startDate ?? "";
+            const end = historyRefModal.endDate ?? "";
+            const visibleCollections = isPeriod
+              ? refHistoryQ.data.collections.filter(
+                  (c) => c.paymentDate >= start && c.paymentDate <= end
+                )
+              : refHistoryQ.data.collections;
+            const visibleEntries = isPeriod
+              ? refHistoryQ.data.entries.filter(
+                  (en) => en.businessDate >= start && en.businessDate <= end
+                )
+              : refHistoryQ.data.entries;
 
-            <div>
-              <div className="mb-1.5 text-xs font-semibold tracking-[0.01em] text-muted">
-                Cash Collections
-              </div>
-              {refHistoryQ.data.collections.length === 0 ? (
-                <div className="text-xs text-muted">No collections recorded.</div>
-              ) : (
-                <div className="max-h-40 divide-y divide-subtle/70 overflow-y-auto rounded-lg border border-subtle text-xs">
-                  {refHistoryQ.data.collections.map((c) => (
-                    <div key={c.id} className="flex items-center justify-between px-3 py-2">
-                      <span className="font-mono text-muted tabular-nums">
-                        {isoToShortDotDate(c.paymentDate)}
+            return (
+              <div className="space-y-4">
+                {isPeriod ? (
+                  <>
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--accent-border)] bg-accent-soft px-3.5 py-2 text-xs font-semibold text-accent-soft-fg">
+                      <span>
+                        {historyRefModal.modeLabel} History:{" "}
+                        <strong>{historyRefModal.periodDisplay}</strong>
                       </span>
-                      <span className="font-mono font-semibold text-success tabular-nums">
-                        {fmtMoney(c.amount)}
-                      </span>
+                      {start && end && (
+                        <span className="font-mono tabular-nums">
+                          {isoToShortDotDate(start)}
+                          {start !== end ? ` – ${isoToShortDotDate(end)}` : ""}
+                        </span>
+                      )}
                     </div>
-                  ))}
-                </div>
-              )}
-            </div>
 
-            <div>
-              <div className="mb-1.5 text-xs font-semibold tracking-[0.01em] text-muted">
-                Account Entries
-              </div>
-              {refHistoryQ.data.entries.length === 0 ? (
-                <div className="text-xs text-muted">No entries recorded.</div>
-              ) : (
-                <div className="max-h-40 divide-y divide-subtle/70 overflow-y-auto rounded-lg border border-subtle text-xs">
-                  {refHistoryQ.data.entries.map((en) => (
-                    <div key={en.id} className="flex items-center justify-between px-3 py-2">
-                      <span className="text-ink">
-                        <span className="font-mono text-muted tabular-nums">
-                          {isoToShortDotDate(en.businessDate)}
-                        </span>{" "}
-                        &middot; {en.medicalTypeName} ({en.passengerCount} pax)
-                      </span>
-                      <span className="font-mono font-semibold text-accent tabular-nums">
-                        {fmtMoney(en.totalAmount)}
-                      </span>
+                    <div className="grid grid-cols-3 gap-2.5 text-center text-xs">
+                      <div className="rounded-lg border border-subtle bg-surface-alt p-2.5">
+                        <div className="text-muted">Passengers</div>
+                        <div className="mt-0.5 font-sans text-[16px] font-bold text-ink tabular-nums">
+                          {fmtCount(historyRefModal.periodStats?.passengers ?? 0)}
+                        </div>
+                      </div>
+                      <div className="rounded-lg border border-[#DBEAFE] bg-[#F8FBFF] p-2.5">
+                        <div className="text-[#003B8E]">Bill</div>
+                        <div className="mt-0.5 font-sans text-[15px] font-bold text-[#003B8E] tabular-nums">
+                          {fmtMoney(historyRefModal.periodStats?.billing ?? 0)}
+                        </div>
+                      </div>
+                      <div className="rounded-lg border border-[#D1FAE5] bg-[#F6FEF9] p-2.5">
+                        <div className="text-[#065F46]">Cash Receive</div>
+                        <div className="mt-0.5 font-sans text-[15px] font-bold text-[#065F46] tabular-nums">
+                          {fmtMoney(historyRefModal.periodStats?.collection ?? 0)}
+                        </div>
+                      </div>
                     </div>
-                  ))}
+                  </>
+                ) : (
+                  <div className="grid grid-cols-3 gap-2.5 text-center text-xs">
+                    <div className="rounded-lg border border-subtle bg-surface-alt p-2.5">
+                      <div className="text-muted">Total Bill</div>
+                      <div className="mt-0.5 font-sans text-[15px] font-bold text-ink tabular-nums">
+                        {fmtMoney(refHistoryQ.data.summary.totalBill)}
+                      </div>
+                    </div>
+                    <div className="rounded-lg border border-subtle bg-surface-alt p-2.5">
+                      <div className="text-muted">Cash Receive</div>
+                      <div className="mt-0.5 font-sans text-[15px] font-bold text-[#065F46] tabular-nums">
+                        {fmtMoney(refHistoryQ.data.summary.totalPaid)}
+                      </div>
+                    </div>
+                    <div
+                      className={`rounded-lg border p-2.5 ${
+                        refHistoryQ.data.summary.due > 0
+                          ? "border-[var(--danger-border)] bg-danger-soft text-[#991B1B]"
+                          : "border-[var(--success-border)] bg-success-soft text-[#065F46]"
+                      }`}
+                    >
+                      <div>Total DUE</div>
+                      <div className="mt-0.5 font-sans text-[15px] font-extrabold tabular-nums">
+                        {fmtMoney(refHistoryQ.data.summary.due)}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                <div>
+                  <div className="mb-1.5 text-xs font-semibold tracking-[0.01em] text-muted">
+                    Cash Collections{isPeriod ? ` (${historyRefModal.periodDisplay})` : ""}
+                  </div>
+                  {visibleCollections.length === 0 ? (
+                    <div className="text-xs text-muted">
+                      {isPeriod
+                        ? `No collections recorded in ${historyRefModal.periodDisplay}.`
+                        : "No collections recorded."}
+                    </div>
+                  ) : (
+                    <div className="max-h-40 divide-y divide-subtle/70 overflow-y-auto rounded-lg border border-subtle text-xs">
+                      {visibleCollections.map((c) => (
+                        <div key={c.id} className="flex items-center justify-between px-3 py-2">
+                          <span className="font-mono text-muted tabular-nums">
+                            {isoToShortDotDate(c.paymentDate)}
+                          </span>
+                          <span className="font-sans text-[14px] font-bold text-[#065F46] tabular-nums">
+                            {fmtMoney(c.amount)}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
-              )}
-            </div>
-          </div>
-        )}
+
+                <div>
+                  <div className="mb-1.5 text-xs font-semibold tracking-[0.01em] text-muted">
+                    Account Entries{isPeriod ? ` (${historyRefModal.periodDisplay})` : ""}
+                  </div>
+                  {visibleEntries.length === 0 ? (
+                    <div className="text-xs text-muted">
+                      {isPeriod
+                        ? `No entries recorded in ${historyRefModal.periodDisplay}.`
+                        : "No entries recorded."}
+                    </div>
+                  ) : (
+                    <div className="max-h-40 divide-y divide-subtle/70 overflow-y-auto rounded-lg border border-subtle text-xs">
+                      {visibleEntries.map((en) => (
+                        <div key={en.id} className="flex items-center justify-between px-3 py-2">
+                          <span className="text-ink">
+                            <span className="font-mono text-muted tabular-nums">
+                              {isoToShortDotDate(en.businessDate)}
+                            </span>{" "}
+                            &middot; {en.medicalTypeName} ({en.passengerCount} Passengers)
+                          </span>
+                          <span className="font-sans text-[14px] font-bold text-[#003B8E] tabular-nums">
+                            {fmtMoney(en.totalAmount)}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
       </Modal>
 
       {/* ===================== Edit Entry Modal ===================== */}

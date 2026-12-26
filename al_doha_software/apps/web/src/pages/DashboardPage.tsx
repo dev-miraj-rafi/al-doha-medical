@@ -100,9 +100,9 @@ export function DashboardPage() {
     {
       label: "Today's Reports",
       value: fmtCount(d?.todaysReports),
-      topBar: "bg-[#0B57D0]",
-      labelColor: "text-[#0B57D0]",
-      valueColor: "text-[#0B57D0]",
+      topBar: "bg-[#1D6CE0]",
+      labelColor: "text-[#1D6CE0]",
+      valueColor: "text-[#1D6CE0]",
     },
     {
       label: "This Month",
@@ -347,12 +347,10 @@ export function DashboardPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="font-headline text-[24px] font-normal leading-8 tracking-tight text-ink">
-          Dashboard
-        </h1>
+        <h1 className="font-headline text-[24px] leading-8 text-ink">Dashboard</h1>
       </div>
 
-      {/* 5 White KPI Cards with Distinct 4px Top Accent Bars & Tabular Numerals */}
+      {/* 5 Static White KPI Cards with Distinct 4px Top Accent Bars & Tabular Numerals */}
       <section
         aria-label="Key Performance Metrics"
         className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5"
@@ -360,7 +358,7 @@ export function DashboardPage() {
         {kpis.map((kpi) => (
           <article
             key={kpi.label}
-            className="flex flex-col justify-between overflow-hidden rounded-xl border border-subtle bg-surface shadow-[0_1px_2px_rgba(25,27,35,0.04)]"
+            className="flex flex-col justify-between overflow-hidden rounded-xl border border-subtle bg-surface shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
           >
             <div className={`h-1 w-full ${kpi.topBar}`} aria-hidden="true" />
             <div className="flex flex-1 flex-col justify-between gap-3 p-5">
@@ -368,7 +366,7 @@ export function DashboardPage() {
                 {kpi.label}
               </h2>
               <p
-                className={`font-headline text-[30px] font-normal leading-9 tracking-tight tabular-nums ${kpi.valueColor}`}
+                className={`font-headline text-[30px] leading-9 tabular-nums ${kpi.valueColor}`}
               >
                 {kpi.value}
               </p>
@@ -421,11 +419,15 @@ export function DashboardPage() {
               <div className="flex items-start justify-between gap-3 rounded-xl border border-subtle bg-surface-alt p-4">
                 <div className="space-y-1">
                   <p className="text-sm font-semibold text-ink">AL Doha Windows Service</p>
-                  <p className="font-mono text-xs text-muted">
+                  <p
+                    className={`font-mono text-xs font-medium ${
+                      scannerConnected ? "text-success" : "text-warning"
+                    }`}
+                  >
                     Scanner: {scannerConnected ? "SLK20R Connected" : "Unplugged"}
                   </p>
                 </div>
-                <Badge tone={bridgeOnline ? "success" : "danger"}>
+                <Badge tone={bridgeOnline ? "success" : "danger"} pulse={bridgeOnline}>
                   {bridgeOnline ? "Connected" : "Offline"}
                 </Badge>
               </div>
@@ -435,7 +437,10 @@ export function DashboardPage() {
                   <p className="text-sm font-semibold text-ink">Database Connection</p>
                   <p className="font-mono text-xs text-muted">PostgreSQL Server</p>
                 </div>
-                <Badge tone={d?.systemHealth.db === "connected" ? "success" : "danger"}>
+                <Badge
+                  tone={d?.systemHealth.db === "connected" ? "success" : "danger"}
+                  pulse={d?.systemHealth.db === "connected"}
+                >
                   {d?.systemHealth.db === "connected" ? "Connected" : "Checking"}
                 </Badge>
               </div>
@@ -523,8 +528,10 @@ export function DashboardPage() {
                 />
               </div>
             ) : capturing ? (
-              <div className="flex flex-col items-center gap-3 text-accent">
-                <Fingerprint className="h-14 w-14 animate-pulse" />
+              <div className="flex flex-col items-center gap-3.5 text-accent">
+                <div className="scan-pulse-ring flex h-24 w-24 items-center justify-center rounded-full border-2 border-accent/40 bg-accent-soft/60">
+                  <Fingerprint className="h-12 w-12" />
+                </div>
                 <span className="text-xs font-semibold">Place finger on scanner</span>
               </div>
             ) : (

@@ -2,33 +2,39 @@
 @tailwind components;
 @tailwind utilities;
 
-/* AL Doha Clinical Daylight — Stitch Design System Tokens */
+/* AL Doha Clinical Daylight v2 — High-Clarity Medical Enterprise Tokens */
 :root {
-  --bg-app: #f6f8fc;
+  --bg-app: #f4f7fb;
   --bg-surface: #ffffff;
-  --bg-surface-alt: #f3f5fa;
+  --bg-surface-alt: #f8fafc;
   --bg-sidebar: #edf2fa;
-  --bg-sidebar-hover: #e0e8f5;
+  --bg-sidebar-hover: #e2eaf7;
   --bg-header: #ffffff;
-  --border-subtle: #cdd5e4;
-  --text-primary: #191b23;
-  --text-muted: #3e4656;
-  --text-sidebar: #191b23;
-  --accent: #0041a2;
-  --accent-hover: #0b57d0;
+  --border-subtle: #d8e1ee;
+  --text-primary: #0f172a;
+  --text-muted: #475569;
+  --text-sidebar: #0f172a;
+  --accent: #0047ab;
+  --accent-hover: #0a58ca;
   --accent-fg: #ffffff;
-  --accent-soft: #d5e3fc;
-  --accent-soft-fg: #0041a2;
-  --teal: #00514b;
-  --danger: #bf0715;
-  --danger-soft: #ffdad6;
-  --danger-soft-fg: #93000b;
-  --success: #006d30;
-  --success-soft: #95f8a7;
-  --success-soft-fg: #00210a;
-  --warning: #9b4500;
-  --warning-soft: #ffdbca;
-  --warning-soft-fg: #331200;
+  --accent-soft: #e8f0fe;
+  --accent-soft-fg: #003b8e;
+  --accent-border: #bfd4fa;
+  --teal: #0f766e;
+  --teal-soft: #f0fdfa;
+  --teal-soft-fg: #115e59;
+  --danger: #c81e1e;
+  --danger-soft: #fef2f2;
+  --danger-soft-fg: #991b1b;
+  --danger-border: #fecaca;
+  --success: #057a55;
+  --success-soft: #ecfdf5;
+  --success-soft-fg: #065f46;
+  --success-border: #a7f3d0;
+  --warning: #b45309;
+  --warning-soft: #fffbeb;
+  --warning-soft-fg: #92400e;
+  --warning-border: #fde68a;
 }
 
 /* Separate Admin Control Console Theme (Super Admin SOC / Cyber-Audit Center) */
@@ -48,29 +54,44 @@
   --accent-fg: #04131c;
   --accent-soft: rgba(6, 182, 212, 0.16);
   --accent-soft-fg: #67e8f9;
+  --accent-border: rgba(6, 182, 212, 0.32);
   --teal: #14b8a6;
+  --teal-soft: rgba(20, 184, 166, 0.16);
+  --teal-soft-fg: #5eead4;
   --danger: #ef4444;
   --danger-soft: rgba(239, 68, 68, 0.18);
   --danger-soft-fg: #fca5a5;
+  --danger-border: rgba(239, 68, 68, 0.35);
   --success: #10b981;
   --success-soft: rgba(16, 185, 129, 0.18);
   --success-soft-fg: #6ee7b7;
+  --success-border: rgba(16, 185, 129, 0.35);
   --warning: #f59e0b;
   --warning-soft: rgba(245, 158, 11, 0.18);
   --warning-soft-fg: #fcd34d;
+  --warning-border: rgba(245, 158, 11, 0.35);
+}
+
+html {
+  scroll-padding-top: 4.5rem;
 }
 
 html,
 body {
   background-color: var(--bg-app);
   color: var(--text-primary);
-  font-family: "Instrument Sans", Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+  font-family: "Plus Jakarta Sans", Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
     sans-serif;
-  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   margin: 0;
   overflow-x: hidden;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+/* Crisp optical weight & tracking for Plus Jakarta Sans headlines and KPI figures */
+.font-headline {
+  font-weight: 700 !important;
+  letter-spacing: -0.02em;
 }
 
 /* Enforce tabular numerals on all monospaced data, tables, inputs, and metrics */
@@ -81,4 +102,106 @@ th,
 input[type="date"],
 input[type="number"] {
   font-variant-numeric: tabular-nums;
+}
+
+/* Minimal, Purposeful Pure-CSS Micro-Animations (Zero Persistent Transform Traps) */
+@keyframes aldoha-alert-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes aldoha-modal-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.985) translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes aldoha-drawer-in {
+  from {
+    opacity: 0.85;
+    transform: translateX(-14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes aldoha-dot-ring {
+  0% {
+    transform: scale(1);
+    opacity: 0.7;
+  }
+  70% {
+    transform: scale(2.15);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(2.15);
+    opacity: 0;
+  }
+}
+
+@keyframes aldoha-scan-ring {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(0, 71, 171, 0.26);
+  }
+  50% {
+    box-shadow: 0 0 0 11px rgba(0, 71, 171, 0);
+  }
+}
+
+@keyframes aldoha-nav-click {
+  0% {
+    transform: scale(0.975);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+.animate-alert-in {
+  animation: aldoha-alert-in 140ms ease-out both;
+}
+
+.animate-modal-pop {
+  animation: aldoha-modal-pop 150ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-drawer-in {
+  animation: aldoha-drawer-in 160ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-nav-active {
+  animation: aldoha-nav-click 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Continuous motion strictly reserved for live hardware/DB badges & active scanner state */
+.live-dot-pulse {
+  animation: aldoha-dot-ring 2.4s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
+.scan-pulse-ring {
+  animation: aldoha-scan-ring 1.8s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-alert-in,
+  .animate-modal-pop,
+  .animate-drawer-in,
+  .animate-nav-active,
+  .live-dot-pulse,
+  .scan-pulse-ring {
+    animation: none !important;
+  }
 }

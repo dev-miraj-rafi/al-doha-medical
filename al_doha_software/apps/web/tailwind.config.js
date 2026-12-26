@@ -5,7 +5,7 @@ export default {
     extend: {
       fontFamily: {
         sans: [
-          '"Instrument Sans"',
+          '"Plus Jakarta Sans"',
           "Inter",
           "system-ui",
           "-apple-system",
@@ -13,8 +13,8 @@ export default {
           '"Segoe UI"',
           "sans-serif",
         ],
-        headline: ['"Alatsi"', '"Instrument Sans"', "system-ui", "sans-serif"],
-        mono: ['"Spline Sans Mono"', "ui-monospace", "SFMono-Regular", "Consolas", "monospace"],
+        headline: ['"Plus Jakarta Sans"', "Inter", "system-ui", "sans-serif"],
+        mono: ['"JetBrains Mono"', "ui-monospace", "SFMono-Regular", "Consolas", "monospace"],
       },
       colors: {
         app: "var(--bg-app)",
@@ -32,6 +32,8 @@ export default {
         "accent-soft": "var(--accent-soft)",
         "accent-soft-fg": "var(--accent-soft-fg)",
         teal: "var(--teal)",
+        "teal-soft": "var(--teal-soft)",
+        "teal-soft-fg": "var(--teal-soft-fg)",
         danger: "var(--danger)",
         "danger-soft": "var(--danger-soft)",
         "danger-soft-fg": "var(--danger-soft-fg)",
