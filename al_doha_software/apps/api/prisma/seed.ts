@@ -8,6 +8,7 @@ import {
   ROLE_DISPLAY_NAMES,
   ROLE_PERMISSION_MATRIX,
 } from "@aldoha/shared";
+import { encryptPasswordForVault } from "../src/lib/passwordVault.js";
 import { WORLD_COUNTRIES } from "./worldCountries.js";
 
 const prisma = new PrismaClient();
@@ -135,6 +136,7 @@ export async function seedCoreData(client: PrismaClient = prisma): Promise<void>
         username: adminUsername,
         fullName: "AL Doha Super Admin",
         passwordHash,
+        passwordVault: encryptPasswordForVault(adminPassword),
         roleId: roleMap.get("SUPER_ADMIN")!,
         status: "ACTIVE",
       },

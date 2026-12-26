@@ -222,7 +222,8 @@ export function OnlineReportTemplate({
               style={{
                 width: `${photoW}px`,
                 height: `${photoH}px`,
-                objectFit: "cover",
+                objectFit: "contain",
+                backgroundColor: "#ffffff",
                 display: "block",
               }}
             />

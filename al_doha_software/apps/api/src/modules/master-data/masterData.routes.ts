@@ -6,6 +6,7 @@ import {
   countryUpdateSchema,
   generateUuidV7,
   medicalPriceCreateSchema,
+  medicalTypeCreateSchema,
   medicalTypeUpdateSchema,
   PERMISSIONS,
   referenceCreateSchema,
@@ -17,6 +18,7 @@ import { requireAuth, requireCsrf } from "../../middleware/auth.js";
 import { HttpError } from "../../middleware/errorHandler.js";
 import { requirePermission } from "../../middleware/rbac.js";
 import { recordAudit } from "../audit/audit.service.js";
+import { toDhakaWorkDateYmd } from "../hr/hr.service.js";
 
 export const masterDataRouter = Router();
 
@@ -415,14 +417,88 @@ masterDataRouter.get(
 masterDataRouter.post(
   "/medical-types",
   requirePermission(PERMISSIONS.MASTER_MANAGE),
-  async (_req, _res, next) => {
-    next(
-      new HttpError(
-        403,
-        "Creating new medical types is disabled. Only prices and active status can be updated.",
-        "MEDICAL_TYPE_CREATION_DISABLED"
-      )
-    );
+  async (req, res, next) => {
+    try {
+      const body = medicalTypeCreateSchema.parse(req.body);
+      const cleanName = body.name.trim();
+      const baseCode =
+        body.code?.trim().toUpperCase() ||
+        cleanName
+          .toUpperCase()
+          .replace(/[^A-Z0-9]+/g, "_")
+          .replace(/^_+|_+$/g, "")
+          .slice(0, 34) ||
+        "MEDICAL_TYPE";
+
+      let finalCode = baseCode;
+      const existingByCode = await prisma.medicalType.findUnique({
+        where: { code: finalCode },
+        select: { id: true },
+      });
+      if (existingByCode) {
+        if (body.code) {
+          throw new HttpError(409, `Medical type code "${finalCode}" already exists`);
+        }
+        finalCode = `${baseCode.slice(0, 30)}_${Math.floor(1000 + Math.random() * 9000)}`;
+      }
+
+      const effectiveYmd = body.effectiveFrom ?? toDhakaWorkDateYmd(new Date());
+      const effectiveFromDate = new Date(`${effectiveYmd}T00:00:00.000Z`);
+
+      const created = await prisma.$transaction(async (tx) => {
+        const mt = await tx.medicalType.create({
+          data: {
+            id: generateUuidV7(),
+            code: finalCode,
+            name: cleanName,
+            defaultCountryId: body.defaultCountryId ?? null,
+            isActive: true,
+          },
+        });
+
+        let initialPriceStr: string | null = null;
+        if (body.initialPrice !== undefined) {
+          const priceRow = await tx.medicalPriceHistory.create({
+            data: {
+              id: generateUuidV7(),
+              medicalTypeId: mt.id,
+              unitPrice: new Prisma.Decimal(body.initialPrice.toFixed(2)),
+              effectiveFrom: effectiveFromDate,
+              createdById: req.auth!.id,
+            },
+          });
+          initialPriceStr = priceRow.unitPrice.toFixed(2);
+        }
+
+        await recordAudit(
+          {
+            actorUserId: req.auth!.id,
+            actorRole: req.auth!.roleCode,
+            eventType: "MEDICAL_TYPE_CREATED",
+            entityType: "medical_type",
+            entityId: mt.id,
+            afterSummary: {
+              code: mt.code,
+              name: mt.name,
+              initialPrice: initialPriceStr,
+              effectiveFrom: body.initialPrice !== undefined ? effectiveYmd : null,
+            },
+            ipAddress: req.ip ?? null,
+          },
+          tx
+        );
+
+        return {
+          ...mt,
+          currentPrice: initialPriceStr,
+          effectiveFrom: body.initialPrice !== undefined ? effectiveYmd : null,
+        };
+      });
+
+      res.status(201).json(created);
+    } catch (err) {
+      next(err);
+    }
   }
 );
 

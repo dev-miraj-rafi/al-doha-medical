@@ -19,40 +19,57 @@ export const SYNC_OP_TYPES = [
 ] as const;
 export type SyncOpType = (typeof SYNC_OP_TYPES)[number];
 
+const optionalDirSchema = z
+  .union([z.string().trim().max(260), z.null()])
+  .optional()
+  .transform((v) => (v === "" || v === undefined ? null : v));
+
+const patchOptionalDirSchema = z
+  .union([z.string().trim().max(260), z.null()])
+  .optional()
+  .transform((v) => (v === "" ? null : v));
+
 export const bridgeRegisterSchema = z.object({
   workstationName: z.string().trim().min(2).max(100),
   machineFingerprint: z.string().trim().min(2).max(160).optional().default("MANUAL-REG"),
-  watchedPhotoDir: z
-    .union([z.string().trim().max(260), z.null()])
-    .optional()
-    .transform((v) => (v === "" || v === undefined ? null : v)),
-  watchedXrayDir: z
-    .union([z.string().trim().max(260), z.null()])
-    .optional()
-    .transform((v) => (v === "" || v === undefined ? null : v)),
+  watchedPhotoDir: optionalDirSchema,
+  watchedXrayDir: optionalDirSchema,
+  watchedBackupDir: optionalDirSchema,
 });
 
 export const bridgeUpdateSchema = z.object({
   workstationName: z.string().trim().min(2).max(100).optional(),
-  watchedPhotoDir: z
-    .union([z.string().trim().max(260), z.null()])
-    .optional()
-    .transform((v) => (v === "" ? null : v)),
-  watchedXrayDir: z
-    .union([z.string().trim().max(260), z.null()])
-    .optional()
-    .transform((v) => (v === "" ? null : v)),
+  watchedPhotoDir: patchOptionalDirSchema,
+  watchedXrayDir: patchOptionalDirSchema,
+  watchedBackupDir: patchOptionalDirSchema,
+  watcherPaused: z.boolean().optional(),
   status: z.enum(BRIDGE_INSTALLATION_STATUSES).optional(),
+});
+
+export const bridgeAlertEntrySchema = z.object({
+  level: z.string().trim().max(16),
+  message: z.string().trim().max(300),
+  createdAt: z.string().trim().max(48),
 });
 
 export const bridgeHeartbeatSchema = z.object({
   bridgeVersion: z.string().trim().min(1).max(40),
   machineFingerprint: z.string().trim().max(160).optional(),
+  hostName: z.string().trim().max(120).optional().nullable(),
+  localIp: z.string().trim().max(64).optional().nullable(),
+  osVersion: z.string().trim().max(120).optional().nullable(),
   slk20rConnected: z.boolean().default(false),
   attendanceConnected: z.boolean().default(false),
   photoFolderActive: z.boolean().default(false),
   xrayFolderActive: z.boolean().default(false),
+  watcherPaused: z.boolean().optional(),
+  watchedPhotoDir: z.string().trim().max(260).optional().nullable(),
+  watchedXrayDir: z.string().trim().max(260).optional().nullable(),
+  watchedBackupDir: z.string().trim().max(260).optional().nullable(),
   pendingQueueCount: z.coerce.number().int().min(0).default(0),
+  lastProcessedFile: z.string().trim().max(260).optional().nullable(),
+  lastProcessedAt: z.string().trim().max(48).optional().nullable(),
+  recentAlerts: z.array(bridgeAlertEntrySchema).max(15).optional(),
   lastError: z
     .union([z.string().trim().max(400), z.null()])
     .optional()

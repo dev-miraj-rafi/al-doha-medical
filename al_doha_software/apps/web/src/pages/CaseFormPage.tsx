@@ -154,6 +154,15 @@ function isAttachmentDone(s: AttachmentComputedStatus | undefined): boolean {
   return s === "UPLOADED" || s === "VERIFIED";
 }
 
+const URINE_RESULT_OPTIONS = ["NIL", "TRACE", "+", "++", "+++"] as const;
+const POS_NEG_OPTIONS = ["NEGATIVE", "POSITIVE"] as const;
+const BILIRUBIN_COMMON = ["0.5", "0.6", "0.7", "0.8", "0.9", "1.0"] as const;
+const SGPT_COMMON = ["22", "25", "28", "30", "32", "35"] as const;
+const SGOT_COMMON = ["20", "24", "26", "28", "30", "34"] as const;
+const CREATININE_COMMON = ["0.7", "0.8", "0.9", "1.0", "1.1", "1.2"] as const;
+
+type DateFieldKey = "regDate" | "dateOfBirth" | "passportIssueDate" | "expiryDate";
+
 export function CaseFormPage() {
   const { id } = useParams<{ id: string }>();
   const isEdit = Boolean(id);
@@ -162,6 +171,12 @@ export function CaseFormPage() {
   const { hasPermission } = useAuth();
 
   const [form, setForm] = useState<FormState>(emptyForm);
+  const [touchedDates, setTouchedDates] = useState<Record<DateFieldKey, boolean>>({
+    regDate: false,
+    dateOfBirth: false,
+    passportIssueDate: false,
+    expiryDate: false,
+  });
   const [err, setErr] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -406,6 +421,15 @@ export function CaseFormPage() {
   }, [form.passportNo, form.nationality, isEdit, form.existingPatientId]);
 
   function updateField<K extends keyof FormState>(key: K, val: FormState[K]) {
+    if (
+      key === "regDate" ||
+      key === "dateOfBirth" ||
+      key === "passportIssueDate" ||
+      key === "expiryDate"
+    ) {
+      const dateKey: DateFieldKey = key;
+      setTouchedDates((prev) => (prev[dateKey] ? { ...prev, [dateKey]: false } : prev));
+    }
     setForm((prev) => {
       const next = { ...prev, [key]: val };
       const regIso = parseTypedDotDate(next.regDate);
@@ -471,6 +495,12 @@ export function CaseFormPage() {
   async function saveCase() {
     setErr(null);
     setSavedNotice(null);
+    setTouchedDates({
+      regDate: true,
+      dateOfBirth: true,
+      passportIssueDate: true,
+      expiryDate: true,
+    });
 
     const regIso = parseTypedDotDate(form.regDate);
     if (!regIso) {
@@ -515,14 +545,14 @@ export function CaseFormPage() {
           body: JSON.stringify(payload),
         });
         await qc.invalidateQueries({ queryKey: ["cases"] });
-        setSavedNotice("Report updated successfully.");
+        navigate("/reports", { replace: true });
       } else {
-        const res = await apiFetch<{ id: string }>("/api/cases", {
+        await apiFetch<{ id: string }>("/api/cases", {
           method: "POST",
           body: JSON.stringify(payload),
         });
         await qc.invalidateQueries({ queryKey: ["cases"] });
-        navigate(`/reports/${res.id}/edit`, { replace: true });
+        navigate("/reports", { replace: true });
       }
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Failed to save patient");
@@ -750,18 +780,11 @@ export function CaseFormPage() {
                   className={inputCls}
                   value={form.regNo}
                   onChange={(e) => updateField("regNo", e.target.value)}
-                  placeholder="e.g. F-26-2135"
                   required
                 />
-                {regCheck && (
-                  <div
-                    className={`mt-0.5 text-[11px] font-medium ${
-                      regCheck.available ? "text-success" : "text-danger"
-                    }`}
-                  >
-                    {regCheck.available
-                      ? `${regCheck.checkedRegNo}: Available`
-                      : `Duplicate ID — assigned to ${regCheck.conflictName ?? "another case"}`}
+                {regCheck && !regCheck.available && (
+                  <div className="mt-0.5 text-[11px] font-medium text-danger">
+                    Duplicate ID — assigned to {regCheck.conflictName ?? "another case"}
                   </div>
                 )}
               </div>
@@ -776,14 +799,16 @@ export function CaseFormPage() {
                   className={`${inputCls} font-mono`}
                   value={form.regDate}
                   onChange={(e) => updateField("regDate", e.target.value)}
-                  placeholder="dd.mm.yy (e.g. 12.10.2027)"
+                  onBlur={() => setTouchedDates((p) => ({ ...p, regDate: true }))}
                   required
                 />
-                {form.regDate.trim().length > 0 && !parseTypedDotDate(form.regDate) && (
-                  <div className="mt-0.5 text-[11px] font-medium text-danger">
-                    Use dd.mm.yy or dd.mm.yyyy format
-                  </div>
-                )}
+                {touchedDates.regDate &&
+                  form.regDate.trim().length > 0 &&
+                  !parseTypedDotDate(form.regDate) && (
+                    <div className="mt-0.5 text-[11px] font-medium text-danger">
+                      Use dd.mm.yy or dd.mm.yyyy format
+                    </div>
+                  )}
               </div>
             </div>
 
@@ -854,13 +879,15 @@ export function CaseFormPage() {
                   className={`${inputCls} font-mono`}
                   value={form.dateOfBirth}
                   onChange={(e) => updateField("dateOfBirth", e.target.value)}
-                  placeholder="dd.mm.yyyy (e.g. 20.01.2006)"
+                  onBlur={() => setTouchedDates((p) => ({ ...p, dateOfBirth: true }))}
                 />
-                {form.dateOfBirth.trim().length > 0 && !parseTypedDotDate(form.dateOfBirth) && (
-                  <div className="mt-0.5 text-[11px] font-medium text-danger">
-                    Use dd.mm.yy or dd.mm.yyyy format
-                  </div>
-                )}
+                {touchedDates.dateOfBirth &&
+                  form.dateOfBirth.trim().length > 0 &&
+                  !parseTypedDotDate(form.dateOfBirth) && (
+                    <div className="mt-0.5 text-[11px] font-medium text-danger">
+                      Use dd.mm.yy or dd.mm.yyyy format
+                    </div>
+                  )}
               </div>
             </div>
 
@@ -925,9 +952,10 @@ export function CaseFormPage() {
                   className={`${inputCls} font-mono`}
                   value={form.passportIssueDate}
                   onChange={(e) => updateField("passportIssueDate", e.target.value)}
-                  placeholder="dd.mm.yyyy (e.g. 05.07.2026)"
+                  onBlur={() => setTouchedDates((p) => ({ ...p, passportIssueDate: true }))}
                 />
-                {form.passportIssueDate.trim().length > 0 &&
+                {touchedDates.passportIssueDate &&
+                  form.passportIssueDate.trim().length > 0 &&
                   !parseTypedDotDate(form.passportIssueDate) && (
                     <div className="mt-0.5 text-[11px] font-medium text-danger">
                       Use dd.mm.yy or dd.mm.yyyy format
@@ -1039,40 +1067,84 @@ export function CaseFormPage() {
 
             <div className="grid grid-cols-[155px_1fr] items-center gap-2">
               <label className={labelCls}>SUGAR :</label>
-              <input
+              <select
                 className={inputCls}
                 value={form.urineSugar}
                 onChange={(e) => updateField("urineSugar", e.target.value)}
-              />
+              >
+                <option value=""></option>
+                {form.urineSugar &&
+                  !(URINE_RESULT_OPTIONS as readonly string[]).includes(form.urineSugar) && (
+                    <option value={form.urineSugar}>{form.urineSugar}</option>
+                  )}
+                {URINE_RESULT_OPTIONS.map((o) => (
+                  <option key={o} value={o}>
+                    {o}
+                  </option>
+                ))}
+              </select>
             </div>
 
             {/* Row 12: ALBUMIN | MALARIA */}
             <div className="grid grid-cols-[155px_1fr] items-center gap-2">
               <label className={labelCls}>ALBUMIN :</label>
-              <input
+              <select
                 className={inputCls}
                 value={form.urineAlbumin}
                 onChange={(e) => updateField("urineAlbumin", e.target.value)}
-              />
+              >
+                <option value=""></option>
+                {form.urineAlbumin &&
+                  !(URINE_RESULT_OPTIONS as readonly string[]).includes(form.urineAlbumin) && (
+                    <option value={form.urineAlbumin}>{form.urineAlbumin}</option>
+                  )}
+                {URINE_RESULT_OPTIONS.map((o) => (
+                  <option key={o} value={o}>
+                    {o}
+                  </option>
+                ))}
+              </select>
             </div>
 
             <div className="grid grid-cols-[155px_1fr] items-center gap-2">
               <label className={labelCls}>MALARIA :</label>
-              <input
+              <select
                 className={inputCls}
                 value={form.malaria}
                 onChange={(e) => updateField("malaria", e.target.value)}
-              />
+              >
+                <option value=""></option>
+                {form.malaria &&
+                  !(POS_NEG_OPTIONS as readonly string[]).includes(form.malaria) && (
+                    <option value={form.malaria}>{form.malaria}</option>
+                  )}
+                {POS_NEG_OPTIONS.map((o) => (
+                  <option key={o} value={o}>
+                    {o}
+                  </option>
+                ))}
+              </select>
             </div>
 
             {/* Row 13: MICROFILARIA | BLOOD GROUP */}
             <div className="grid grid-cols-[155px_1fr] items-center gap-2">
               <label className={labelCls}>MICROFILARIA :</label>
-              <input
+              <select
                 className={inputCls}
                 value={form.microfilaria}
                 onChange={(e) => updateField("microfilaria", e.target.value)}
-              />
+              >
+                <option value=""></option>
+                {form.microfilaria &&
+                  !(POS_NEG_OPTIONS as readonly string[]).includes(form.microfilaria) && (
+                    <option value={form.microfilaria}>{form.microfilaria}</option>
+                  )}
+                {POS_NEG_OPTIONS.map((o) => (
+                  <option key={o} value={o}>
+                    {o}
+                  </option>
+                ))}
+              </select>
             </div>
 
             <div className="grid grid-cols-[155px_1fr] items-center gap-2">
@@ -1121,10 +1193,16 @@ export function CaseFormPage() {
               <label className={labelCls}>S. BILIRUBIN :</label>
               <div className="flex items-center gap-2">
                 <input
+                  list="aldoha-bilirubin-opts"
                   className={inputCls}
                   value={form.sBilirubin}
                   onChange={(e) => updateField("sBilirubin", e.target.value)}
                 />
+                <datalist id="aldoha-bilirubin-opts">
+                  {BILIRUBIN_COMMON.map((v) => (
+                    <option key={v} value={v} />
+                  ))}
+                </datalist>
                 <span className="shrink-0 text-xs text-muted">mg/dl</span>
               </div>
             </div>
@@ -1133,10 +1211,16 @@ export function CaseFormPage() {
               <label className={labelCls}>SGPT :</label>
               <div className="flex items-center gap-2">
                 <input
+                  list="aldoha-sgpt-opts"
                   className={inputCls}
                   value={form.sgpt}
                   onChange={(e) => updateField("sgpt", e.target.value)}
                 />
+                <datalist id="aldoha-sgpt-opts">
+                  {SGPT_COMMON.map((v) => (
+                    <option key={v} value={v} />
+                  ))}
+                </datalist>
                 <span className="shrink-0 text-xs text-muted">U/L</span>
               </div>
             </div>
@@ -1146,10 +1230,16 @@ export function CaseFormPage() {
               <label className={labelCls}>SGOT :</label>
               <div className="flex items-center gap-2">
                 <input
+                  list="aldoha-sgot-opts"
                   className={inputCls}
                   value={form.sgot}
                   onChange={(e) => updateField("sgot", e.target.value)}
                 />
+                <datalist id="aldoha-sgot-opts">
+                  {SGOT_COMMON.map((v) => (
+                    <option key={v} value={v} />
+                  ))}
+                </datalist>
                 <span className="shrink-0 text-xs text-muted">U/L</span>
               </div>
             </div>
@@ -1158,10 +1248,16 @@ export function CaseFormPage() {
               <label className={labelCls}>CREATININE :</label>
               <div className="flex items-center gap-2">
                 <input
+                  list="aldoha-creatinine-opts"
                   className={inputCls}
                   value={form.creatinine}
                   onChange={(e) => updateField("creatinine", e.target.value)}
                 />
+                <datalist id="aldoha-creatinine-opts">
+                  {CREATININE_COMMON.map((v) => (
+                    <option key={v} value={v} />
+                  ))}
+                </datalist>
                 <span className="shrink-0 text-xs text-muted">gm/dl</span>
               </div>
             </div>
@@ -1169,30 +1265,61 @@ export function CaseFormPage() {
             {/* Row 17: HIV | HBsAg */}
             <div className="grid grid-cols-[155px_1fr] items-center gap-2">
               <label className={labelCls}>HIV I &amp; HIV II :</label>
-              <input
+              <select
                 className={inputCls}
                 value={form.hiv}
                 onChange={(e) => updateField("hiv", e.target.value)}
-              />
+              >
+                <option value=""></option>
+                {form.hiv && !(POS_NEG_OPTIONS as readonly string[]).includes(form.hiv) && (
+                  <option value={form.hiv}>{form.hiv}</option>
+                )}
+                {POS_NEG_OPTIONS.map((o) => (
+                  <option key={o} value={o}>
+                    {o}
+                  </option>
+                ))}
+              </select>
             </div>
 
             <div className="grid grid-cols-[155px_1fr] items-center gap-2">
               <label className={labelCls}>HBsAg :</label>
-              <input
+              <select
                 className={inputCls}
                 value={form.hbsag}
                 onChange={(e) => updateField("hbsag", e.target.value)}
-              />
+              >
+                <option value=""></option>
+                {form.hbsag && !(POS_NEG_OPTIONS as readonly string[]).includes(form.hbsag) && (
+                  <option value={form.hbsag}>{form.hbsag}</option>
+                )}
+                {POS_NEG_OPTIONS.map((o) => (
+                  <option key={o} value={o}>
+                    {o}
+                  </option>
+                ))}
+              </select>
             </div>
 
             {/* Row 18: ANTI HCV | VDRL */}
             <div className="grid grid-cols-[155px_1fr] items-center gap-2">
               <label className={labelCls}>ANTI HCV :</label>
-              <input
+              <select
                 className={inputCls}
                 value={form.antiHcv}
                 onChange={(e) => updateField("antiHcv", e.target.value)}
-              />
+              >
+                <option value=""></option>
+                {form.antiHcv &&
+                  !(POS_NEG_OPTIONS as readonly string[]).includes(form.antiHcv) && (
+                    <option value={form.antiHcv}>{form.antiHcv}</option>
+                  )}
+                {POS_NEG_OPTIONS.map((o) => (
+                  <option key={o} value={o}>
+                    {o}
+                  </option>
+                ))}
+              </select>
             </div>
 
             <div className="grid grid-cols-[155px_1fr] items-center gap-2">
@@ -1322,13 +1449,15 @@ export function CaseFormPage() {
                   className={`${inputCls} font-mono`}
                   value={form.expiryDate}
                   onChange={(e) => updateField("expiryDate", e.target.value)}
-                  placeholder="dd.mm.yyyy (auto +90 days)"
+                  onBlur={() => setTouchedDates((p) => ({ ...p, expiryDate: true }))}
                 />
-                {form.expiryDate.trim().length > 0 && !parseTypedDotDate(form.expiryDate) && (
-                  <div className="mt-0.5 text-[11px] font-medium text-danger">
-                    Use dd.mm.yy or dd.mm.yyyy format
-                  </div>
-                )}
+                {touchedDates.expiryDate &&
+                  form.expiryDate.trim().length > 0 &&
+                  !parseTypedDotDate(form.expiryDate) && (
+                    <div className="mt-0.5 text-[11px] font-medium text-danger">
+                      Use dd.mm.yy or dd.mm.yyyy format
+                    </div>
+                  )}
               </div>
             </div>
 

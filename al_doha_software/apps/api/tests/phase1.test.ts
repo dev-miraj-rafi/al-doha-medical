@@ -341,7 +341,7 @@ describe("Phase 1 API, RBAC, Security & Master Data", () => {
     expect(redacted.safeField).toBe("ok");
   });
 
-  it("permanently seeds all 195 unique world countries and disables creating new medical types", async () => {
+  it("permanently seeds all 195 unique world countries and allows Super Admin to create medical types, view user vault passwords, and delete users", async () => {
     const { agent: admin, res: adminLogin } = await loginAs(ADMIN_USER, ADMIN_PASS);
     const csrf: string = adminLogin.body.csrfToken;
 
@@ -360,29 +360,73 @@ describe("Phase 1 API, RBAC, Security & Master Data", () => {
     expect(names.has("PALESTINE")).toBe(true);
     expect(names.has("VATICAN CITY")).toBe(true);
 
-    // Creating a new medical type is disabled even for Super Admin
+    // Super Admin can create a new medical type with initial price
     const createMt = await admin
       .post("/api/master/medical-types")
       .set("x-csrf-token", csrf)
-      .send({ code: "EXTRA_TEST", name: "Extra Test", initialPrice: 500 });
-    expect(createMt.status).toBe(403);
-    expect(createMt.body.code).toBe("MEDICAL_TYPE_CREATION_DISABLED");
+      .send({ name: "Qatar Medical", initialPrice: 1200, effectiveFrom: "2026-12-20" });
+    expect(createMt.status).toBe(201);
+    expect(createMt.body.code).toBe("QATAR_MEDICAL");
+    expect(createMt.body.currentPrice).toBe("1200.00");
 
-    // Updating status & adding a new effective price still work
-    const medTypes = await admin.get("/api/master/medical-types");
-    const testMed = medTypes.body.items.find((m: { code: string }) => m.code === "TEST_MEDICAL");
-    expect(testMed).toBeTruthy();
+    // Duplicate name is rejected (409)
+    const dupMt = await admin
+      .post("/api/master/medical-types")
+      .set("x-csrf-token", csrf)
+      .send({ name: "  qatar medical " });
+    expect(dupMt.status).toBe(409);
 
+    // Updating status & adding a new effective price work on any medical type
     const patchMt = await admin
-      .patch(`/api/master/medical-types/${testMed.id}`)
+      .patch(`/api/master/medical-types/${createMt.body.id}`)
       .set("x-csrf-token", csrf)
       .send({ isActive: true });
     expect(patchMt.status).toBe(200);
 
     const priceRes = await admin
-      .post(`/api/master/medical-types/${testMed.id}/prices`)
+      .post(`/api/master/medical-types/${createMt.body.id}/prices`)
       .set("x-csrf-token", csrf)
-      .send({ unitPrice: 450, effectiveFrom: "2026-12-26" });
+      .send({ unitPrice: 1350, effectiveFrom: "2026-12-26" });
     expect(priceRes.status).toBe(201);
+
+    // Super Admin can reveal stored password from AES-256-GCM vault and delete any non-self user
+    const createdUserRes = await admin
+      .post("/api/users")
+      .set("x-csrf-token", csrf)
+      .send({
+        username: "temp_staff",
+        fullName: "Temporary Staff",
+        roleCode: "IT_EXECUTIVE",
+        password: "TempUser@2026!",
+      });
+    expect(createdUserRes.status).toBe(201);
+    const tempUserId: string = createdUserRes.body.id;
+
+    // Login as temp_staff to generate an audit log referencing this user
+    const tempLogin = await loginAs("temp_staff", "TempUser@2026!");
+    expect(tempLogin.res.status).toBe(200);
+
+    const revealRes = await admin
+      .post(`/api/users/${tempUserId}/reveal-password`)
+      .set("x-csrf-token", csrf);
+    expect(revealRes.status).toBe(200);
+    expect(revealRes.body.password).toBe("TempUser@2026!");
+
+    // Self-delete is blocked
+    const selfDel = await admin
+      .delete(`/api/users/${adminLogin.body.user.id}`)
+      .set("x-csrf-token", csrf);
+    expect(selfDel.status).toBe(400);
+
+    // Deleting temp_staff succeeds even after audit logs were created by that user
+    const delRes = await admin
+      .delete(`/api/users/${tempUserId}`)
+      .set("x-csrf-token", csrf);
+    expect(delRes.status).toBe(200);
+    expect(delRes.body.ok).toBe(true);
+
+    // Deleted user can no longer log in
+    const deletedLogin = await loginAs("temp_staff", "TempUser@2026!");
+    expect(deletedLogin.res.status).toBe(401);
   });
 });

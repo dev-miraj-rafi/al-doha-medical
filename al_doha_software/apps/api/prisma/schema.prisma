@@ -64,6 +64,7 @@ model User {
   username         String          @db.VarChar(64)
   fullName         String          @map("full_name") @db.VarChar(120)
   passwordHash     String          @map("password_hash") @db.VarChar(255)
+  passwordVault    String?         @map("password_vault") @db.Text
   roleId           String          @map("role_id") @db.Uuid
   status           UserStatus      @default(ACTIVE)
   failedLoginCount Int             @default(0) @map("failed_login_count")
@@ -73,7 +74,7 @@ model User {
   updatedAt        DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   role                  Role                   @relation(fields: [roleId], references: [id])
-  createdBy             User?                  @relation("UserCreator", fields: [createdById], references: [id])
+  createdBy             User?                  @relation("UserCreator", fields: [createdById], references: [id], onDelete: SetNull)
   createdUsers          User[]                 @relation("UserCreator")
   sessions              Session[]
   resetRequests         PasswordResetRequest[] @relation("ResetTargetUser")
@@ -506,7 +507,7 @@ model AttachmentVersion {
 
   attachment    Attachment     @relation("AttachmentVersions", fields: [attachmentId], references: [id], onDelete: Cascade)
   activeFor     Attachment?    @relation("ActiveAttachmentVersion")
-  syncOperation SyncOperation? @relation("SyncOpAttachment", fields: [syncOperationId], references: [operationId])
+  syncOperation SyncOperation? @relation("SyncOpAttachment", fields: [syncOperationId], references: [operationId], onDelete: SetNull)
   verifiedBy    User?          @relation("AttachmentVerifier", fields: [verifiedById], references: [id])
   uploadedBy    User?          @relation("AttachmentUploader", fields: [uploadedById], references: [id])
 
@@ -551,24 +552,34 @@ enum SyncOpStatus {
 }
 
 model BridgeInstallation {
-  id                 String                   @id @db.Uuid
-  workstationName    String                   @map("workstation_name") @db.VarChar(100)
-  machineFingerprint String                   @map("machine_fingerprint") @db.VarChar(160)
-  bridgeVersion      String                   @default("0.0.0") @map("bridge_version") @db.VarChar(40)
-  apiTokenHash       String                   @unique @map("api_token_hash") @db.Char(64)
-  captureSecret      String                   @map("capture_secret") @db.VarChar(128)
-  watchedPhotoDir    String?                  @map("watched_photo_dir") @db.VarChar(260)
-  watchedXrayDir     String?                  @map("watched_xray_dir") @db.VarChar(260)
-  status             BridgeInstallationStatus @default(ACTIVE)
-  lastHeartbeatAt    DateTime?                @map("last_heartbeat_at") @db.Timestamptz(6)
-  pendingQueueCount  Int                      @default(0) @map("pending_queue_count")
-  slk20rConnected    Boolean                  @default(false) @map("slk20r_connected")
-  lastError          String?                  @map("last_error") @db.VarChar(400)
-  registeredById     String?                  @map("registered_by") @db.Uuid
-  createdAt          DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt          DateTime                 @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id                     String                   @id @db.Uuid
+  workstationName        String                   @map("workstation_name") @db.VarChar(100)
+  machineFingerprint     String                   @map("machine_fingerprint") @db.VarChar(160)
+  hostName               String?                  @map("host_name") @db.VarChar(120)
+  localIp                String?                  @map("local_ip") @db.VarChar(64)
+  publicIp               String?                  @map("public_ip") @db.VarChar(64)
+  osVersion              String?                  @map("os_version") @db.VarChar(120)
+  bridgeVersion          String                   @default("0.0.0") @map("bridge_version") @db.VarChar(40)
+  apiTokenHash           String                   @unique @map("api_token_hash") @db.Char(64)
+  captureSecret          String                   @map("capture_secret") @db.VarChar(128)
+  watchedPhotoDir        String?                  @map("watched_photo_dir") @db.VarChar(260)
+  watchedXrayDir         String?                  @map("watched_xray_dir") @db.VarChar(260)
+  watchedBackupDir       String?                  @map("watched_backup_dir") @db.VarChar(260)
+  watcherPaused          Boolean                  @default(false) @map("watcher_paused")
+  pendingScanRequestedAt DateTime?                @map("pending_scan_requested_at") @db.Timestamptz(6)
+  status                 BridgeInstallationStatus @default(ACTIVE)
+  lastHeartbeatAt        DateTime?                @map("last_heartbeat_at") @db.Timestamptz(6)
+  pendingQueueCount      Int                      @default(0) @map("pending_queue_count")
+  slk20rConnected        Boolean                  @default(false) @map("slk20r_connected")
+  lastProcessedFile      String?                  @map("last_processed_file") @db.VarChar(260)
+  lastProcessedAt        DateTime?                @map("last_processed_at") @db.Timestamptz(6)
+  recentAlertsJson       Json?                    @map("recent_alerts_json") @db.JsonB
+  lastError              String?                  @map("last_error") @db.VarChar(400)
+  registeredById         String?                  @map("registered_by") @db.Uuid
+  createdAt              DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime                 @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  registeredBy   User?           @relation("BridgeRegistrar", fields: [registeredById], references: [id])
+  registeredBy   User?           @relation("BridgeRegistrar", fields: [registeredById], references: [id], onDelete: SetNull)
   devices        BridgeDevice[]
   syncOperations SyncOperation[]
 
@@ -693,13 +704,13 @@ model FinancialCharge {
   passengerCount Int      @map("passenger_count")
   unitPrice      Decimal  @map("unit_price") @db.Decimal(12, 2)
   totalAmount    Decimal  @map("total_amount") @db.Decimal(12, 2)
-  createdById    String   @map("created_by_id") @db.Uuid
+  createdById    String?  @map("created_by_id") @db.Uuid
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   reference   Reference   @relation(fields: [referenceId], references: [id])
   medicalType MedicalType @relation(fields: [medicalTypeId], references: [id])
-  createdBy   User        @relation("ChargeCreator", fields: [createdById], references: [id])
+  createdBy   User?       @relation("ChargeCreator", fields: [createdById], references: [id], onDelete: SetNull)
 
   @@index([businessDate])
   @@index([referenceId, businessDate])
@@ -713,12 +724,12 @@ model FinancialPayment {
   referenceId  String   @map("reference_id") @db.Uuid
   amount       Decimal  @db.Decimal(12, 2)
   note         String?  @db.VarChar(300)
-  receivedById String   @map("received_by_id") @db.Uuid
+  receivedById String?  @map("received_by_id") @db.Uuid
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   reference  Reference @relation(fields: [referenceId], references: [id])
-  receivedBy User      @relation("PaymentReceiver", fields: [receivedById], references: [id])
+  receivedBy User?     @relation("PaymentReceiver", fields: [receivedById], references: [id], onDelete: SetNull)
 
   @@index([paymentDate])
   @@index([referenceId, paymentDate])
@@ -732,11 +743,11 @@ model Expense {
   amount       Decimal  @db.Decimal(12, 2)
   sourceType   String   @default("MANUAL") @map("source_type") @db.VarChar(24)
   sourceRefId  String?  @map("source_ref_id") @db.Uuid
-  recordedById String   @map("recorded_by_id") @db.Uuid
+  recordedById String?  @map("recorded_by_id") @db.Uuid
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  recordedBy User @relation("ExpenseRecorder", fields: [recordedById], references: [id])
+  recordedBy User? @relation("ExpenseRecorder", fields: [recordedById], references: [id], onDelete: SetNull)
 
   @@index([expenseDate])
   @@index([sourceType, sourceRefId])
@@ -806,11 +817,11 @@ model SalaryStructure {
   allowancesTotal Decimal   @default(0) @map("allowances_total") @db.Decimal(12, 2)
   effectiveFrom   DateTime  @map("effective_from") @db.Date
   effectiveTo     DateTime? @map("effective_to") @db.Date
-  createdById     String    @map("created_by_id") @db.Uuid
+  createdById     String?   @map("created_by_id") @db.Uuid
   createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
 
   employee  Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
-  createdBy User     @relation("SalaryStructureCreator", fields: [createdById], references: [id])
+  createdBy User?    @relation("SalaryStructureCreator", fields: [createdById], references: [id], onDelete: SetNull)
 
   @@index([employeeId, effectiveFrom(sort: Desc)])
   @@map("salary_structures")
@@ -824,12 +835,12 @@ model SalaryAdvance {
   remainingBalance Decimal       @map("remaining_balance") @db.Decimal(12, 2)
   status           AdvanceStatus @default(OPEN)
   notes            String?       @db.VarChar(500)
-  approvedById     String        @map("approved_by_id") @db.Uuid
+  approvedById     String?       @map("approved_by_id") @db.Uuid
   createdAt        DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt        DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   employee   Employee           @relation(fields: [employeeId], references: [id], onDelete: Cascade)
-  approvedBy User               @relation("SalaryAdvanceApprover", fields: [approvedById], references: [id])
+  approvedBy User?              @relation("SalaryAdvanceApprover", fields: [approvedById], references: [id], onDelete: SetNull)
   repayments AdvanceRepayment[]
 
   @@index([employeeId, status])
@@ -844,12 +855,12 @@ model AdvanceRepayment {
   amount        Decimal         @db.Decimal(12, 2)
   method        RepaymentMethod
   notes         String?         @db.VarChar(500)
-  recordedById  String          @map("recorded_by_id") @db.Uuid
+  recordedById  String?         @map("recorded_by_id") @db.Uuid
   createdAt     DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
 
   advance     SalaryAdvance @relation(fields: [advanceId], references: [id], onDelete: Cascade)
   payrollItem PayrollItem?  @relation(fields: [payrollItemId], references: [id])
-  recordedBy  User          @relation("AdvanceRepaymentRecorder", fields: [recordedById], references: [id])
+  recordedBy  User?         @relation("AdvanceRepaymentRecorder", fields: [recordedById], references: [id], onDelete: SetNull)
 
   @@unique([advanceId, payrollItemId])
   @@index([advanceId])
@@ -909,11 +920,11 @@ model PayrollPayment {
   paymentDate   DateTime @map("payment_date") @db.Date
   amount        Decimal  @db.Decimal(12, 2)
   notes         String?  @db.VarChar(500)
-  recordedById  String   @map("recorded_by_id") @db.Uuid
+  recordedById  String?  @map("recorded_by_id") @db.Uuid
   createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
   payrollItem PayrollItem @relation(fields: [payrollItemId], references: [id], onDelete: Cascade)
-  recordedBy  User        @relation("PayrollPaymentRecorder", fields: [recordedById], references: [id])
+  recordedBy  User?       @relation("PayrollPaymentRecorder", fields: [recordedById], references: [id], onDelete: SetNull)
 
   @@index([payrollItemId])
   @@map("payroll_payments")
@@ -961,11 +972,11 @@ model AttendanceCorrection {
   beforeStatus      AttendanceStatus @map("before_status")
   afterStatus       AttendanceStatus @map("after_status")
   reason            String           @db.VarChar(500)
-  correctedById     String           @map("corrected_by_id") @db.Uuid
+  correctedById     String?          @map("corrected_by_id") @db.Uuid
   correctedAt       DateTime         @default(now()) @map("corrected_at") @db.Timestamptz(6)
 
   attendanceDaily AttendanceDaily @relation(fields: [attendanceDailyId], references: [id], onDelete: Cascade)
-  correctedBy     User            @relation("AttendanceCorrector", fields: [correctedById], references: [id])
+  correctedBy     User?           @relation("AttendanceCorrector", fields: [correctedById], references: [id], onDelete: SetNull)
 
   @@index([attendanceDailyId])
   @@map("attendance_corrections")
@@ -992,11 +1003,11 @@ model SaudiFinalRecord {
   widthPx         Int       @map("width_px")
   heightPx        Int       @map("height_px")
   capturedAt      DateTime  @default(now()) @map("captured_at") @db.Timestamptz(6)
-  capturedById    String    @map("captured_by_id") @db.Uuid
+  capturedById    String?   @map("captured_by_id") @db.Uuid
   createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  capturedBy User @relation("SaudiFinalCapturer", fields: [capturedById], references: [id])
+  capturedBy User? @relation("SaudiFinalCapturer", fields: [capturedById], references: [id], onDelete: SetNull)
 
   @@index([capturedAt(sort: Desc)])
   @@index([passportNoNorm])

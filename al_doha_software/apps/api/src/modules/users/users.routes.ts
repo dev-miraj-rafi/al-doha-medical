@@ -8,6 +8,10 @@ import {
   updateUserSchema,
 } from "@aldoha/shared";
 import { hashPassword, validatePasswordPolicy } from "../../lib/password.js";
+import {
+  decryptPasswordFromVault,
+  encryptPasswordForVault,
+} from "../../lib/passwordVault.js";
 import { prisma } from "../../lib/prisma.js";
 import { requireAuth, requireCsrf } from "../../middleware/auth.js";
 import { HttpError } from "../../middleware/errorHandler.js";
@@ -161,6 +165,7 @@ usersRouter.get(
           status: u.status,
           failedLoginCount: u.failedLoginCount,
           lockedUntil: u.lockedUntil?.toISOString() ?? null,
+          hasStoredPassword: Boolean(u.passwordVault),
           createdAt: u.createdAt.toISOString(),
         })),
       });
@@ -187,6 +192,7 @@ usersRouter.post(
       }
 
       const passwordHash = await hashPassword(body.password);
+      const passwordVault = encryptPasswordForVault(body.password);
       const userId = generateUuidV7();
 
       const created = await prisma.$transaction(async (tx) => {
@@ -196,6 +202,7 @@ usersRouter.post(
             username: body.username,
             fullName: body.fullName,
             passwordHash,
+            passwordVault,
             roleId: role.id,
             status: "ACTIVE",
             createdById: req.auth!.id,
@@ -345,6 +352,7 @@ usersRouter.post(
       }
 
       const passwordHash = await hashPassword(body.newPassword);
+      const passwordVault = encryptPasswordForVault(body.newPassword);
       const now = new Date();
 
       await prisma.$transaction(async (tx) => {
@@ -352,6 +360,7 @@ usersRouter.post(
           where: { id: userId },
           data: {
             passwordHash,
+            passwordVault,
             failedLoginCount: 0,
             lockedUntil: null,
           },
@@ -387,6 +396,106 @@ usersRouter.post(
       });
 
       res.json({ ok: true });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+usersRouter.post(
+  "/:id/reveal-password",
+  requirePermission(PERMISSIONS.USER_MANAGE),
+  async (req, res, next) => {
+    try {
+      const userId = String(req.params.id);
+      const target = await prisma.user.findUnique({
+        where: { id: userId },
+        select: { id: true, username: true, passwordVault: true },
+      });
+      if (!target) {
+        throw new HttpError(404, "User not found");
+      }
+
+      const plain = decryptPasswordFromVault(target.passwordVault);
+
+      await recordAudit({
+        actorUserId: req.auth!.id,
+        actorRole: req.auth!.roleCode,
+        eventType: "USER_PASSWORD_VIEWED",
+        entityType: "user",
+        entityId: target.id,
+        afterSummary: {
+          targetUsername: target.username,
+          available: Boolean(plain),
+        },
+        ipAddress: req.ip ?? null,
+      });
+
+      res.json({
+        id: target.id,
+        username: target.username,
+        password: plain,
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+usersRouter.delete(
+  "/:id",
+  requirePermission(PERMISSIONS.USER_MANAGE),
+  async (req, res, next) => {
+    try {
+      const userId = String(req.params.id);
+      if (userId === req.auth!.id) {
+        throw new HttpError(400, "Super Admin cannot delete their own active account");
+      }
+
+      const target = await prisma.user.findUnique({
+        where: { id: userId },
+        include: { role: true },
+      });
+      if (!target) {
+        throw new HttpError(404, "User not found");
+      }
+
+      if (target.role.code === "SUPER_ADMIN") {
+        const otherActiveSuperAdmins = await prisma.user.count({
+          where: {
+            id: { not: userId },
+            status: "ACTIVE",
+            role: { code: "SUPER_ADMIN" },
+          },
+        });
+        if (otherActiveSuperAdmins < 1) {
+          throw new HttpError(400, "Cannot delete the last active Super Admin account");
+        }
+      }
+
+      await prisma.$transaction(async (tx) => {
+        await tx.session.deleteMany({ where: { userId } });
+        await tx.user.delete({ where: { id: userId } });
+        await recordAudit(
+          {
+            actorUserId: req.auth!.id,
+            actorRole: req.auth!.roleCode,
+            eventType: "USER_DELETED",
+            entityType: "user",
+            entityId: userId,
+            beforeSummary: {
+              username: target.username,
+              fullName: target.fullName,
+              roleCode: target.role.code,
+              status: target.status,
+            },
+            ipAddress: req.ip ?? null,
+          },
+          tx
+        );
+      });
+
+      res.json({ ok: true, id: userId });
     } catch (err) {
       next(err);
     }

@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Banknote, Pencil, Trash2, UserPlus } from "lucide-react";
+import { Banknote, Briefcase, Pencil, Trash2, UserCheck, UserPlus, Users } from "lucide-react";
 import { apiFetch } from "../lib/api";
 import { Alert, Badge, Button, Card, Input, Modal } from "../components/ui/Primitives";
 
@@ -31,7 +31,6 @@ export function AdminHrStaffPage() {
   const qc = useQueryClient();
   const [notice, setNotice] = useState<{ tone: "success" | "danger"; text: string } | null>(null);
 
-  // Add Employee form
   const [fullName, setFullName] = useState("");
   const [designation, setDesignation] = useState("");
   const [baseSalary, setBaseSalary] = useState("");
@@ -40,7 +39,6 @@ export function AdminHrStaffPage() {
   const [zkId, setZkId] = useState("");
   const [adding, setAdding] = useState(false);
 
-  // Edit / Change Salary modals
   const [editing, setEditing] = useState<StaffRow | null>(null);
   const [salaryTarget, setSalaryTarget] = useState<StaffRow | null>(null);
   const [newSalary, setNewSalary] = useState("");
@@ -50,6 +48,13 @@ export function AdminHrStaffPage() {
     queryKey: ["hr", "employees", "admin"],
     queryFn: () => apiFetch<{ employees: StaffRow[] }>("/api/hr/employees"),
   });
+
+  const employees = staffQ.data?.employees ?? [];
+  const activeStaff = employees.filter((e) => e.employmentStatus === "ACTIVE");
+  const totalMonthlyPayroll = activeStaff.reduce(
+    (sum, e) => sum + Number(e.activeSalary?.baseSalary ?? 0),
+    0
+  );
 
   async function refresh() {
     await Promise.all([qc.invalidateQueries({ queryKey: ["hr"] })]);
@@ -153,15 +158,66 @@ export function AdminHrStaffPage() {
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <div>
-        <h1 className="font-headline text-[24px] leading-8 tracking-tight text-ink">
+        <h1 className="font-headline text-[24px] leading-8 tracking-tight text-slate-100">
           HR Staff &amp; Salaries
         </h1>
-        <p className="mt-0.5 text-[13px] text-muted">
+        <p className="mt-1 text-[13px] text-slate-400">
           Add or deactivate clinic employees, bind ZKTeco attendance IDs, and manage monthly salary
           structures.
         </p>
+      </div>
+
+      {/* Top Summary Strip */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div className="rounded-2xl border border-cyan-500/30 bg-gradient-to-br from-[#0c2638] via-[#0e1e34] to-[#0f172a] p-5 shadow-lg">
+          <div className="flex items-start justify-between">
+            <div>
+              <div className="text-xs font-semibold uppercase tracking-wider text-cyan-300">
+                Monthly Payroll
+              </div>
+              <div className="mt-2 font-mono text-[24px] font-bold text-white tabular-nums">
+                {fmtMoney(totalMonthlyPayroll)}
+              </div>
+            </div>
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-cyan-400/25 bg-cyan-500/15 text-cyan-300">
+              <Briefcase className="h-4 w-4" />
+            </div>
+          </div>
+        </div>
+
+        <div className="rounded-2xl border border-emerald-500/30 bg-gradient-to-br from-[#0a2c26] via-[#0d2224] to-[#0f172a] p-5 shadow-lg">
+          <div className="flex items-start justify-between">
+            <div>
+              <div className="text-xs font-semibold uppercase tracking-wider text-emerald-300">
+                Active Staff
+              </div>
+              <div className="mt-2 font-mono text-[24px] font-bold text-white tabular-nums">
+                {activeStaff.length}
+              </div>
+            </div>
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-emerald-400/25 bg-emerald-500/15 text-emerald-300">
+              <UserCheck className="h-4 w-4" />
+            </div>
+          </div>
+        </div>
+
+        <div className="rounded-2xl border border-indigo-500/30 bg-gradient-to-br from-[#191d42] via-[#131a35] to-[#0f172a] p-5 shadow-lg">
+          <div className="flex items-start justify-between">
+            <div>
+              <div className="text-xs font-semibold uppercase tracking-wider text-indigo-300">
+                Total Registered
+              </div>
+              <div className="mt-2 font-mono text-[24px] font-bold text-white tabular-nums">
+                {employees.length}
+              </div>
+            </div>
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-indigo-400/25 bg-indigo-500/15 text-indigo-300">
+              <Users className="h-4 w-4" />
+            </div>
+          </div>
+        </div>
       </div>
 
       {notice && <Alert tone={notice.tone}>{notice.text}</Alert>}
@@ -197,16 +253,8 @@ export function AdminHrStaffPage() {
             onChange={(e) => setJoiningDate(e.target.value)}
             required
           />
-          <Input
-            label="Phone"
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-          />
-          <Input
-            label="ZKTeco User ID"
-            value={zkId}
-            onChange={(e) => setZkId(e.target.value)}
-          />
+          <Input label="Phone" value={phone} onChange={(e) => setPhone(e.target.value)} />
+          <Input label="ZKTeco User ID" value={zkId} onChange={(e) => setZkId(e.target.value)} />
           <div className="flex justify-end md:col-span-3">
             <Button type="submit" disabled={adding}>
               <UserPlus className="h-4 w-4" />
@@ -216,26 +264,30 @@ export function AdminHrStaffPage() {
         </form>
       </Card>
 
-      <Card title="Registered Employees" noPadding>
+      <Card
+        title="Registered Employees"
+        actions={<Badge tone="neutral">{employees.length} Staff</Badge>}
+        noPadding
+      >
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-left text-sm">
-            <thead className="border-b border-subtle bg-surface-alt text-xs font-semibold text-muted">
+            <thead className="border-b border-subtle bg-surface-alt text-xs font-semibold uppercase tracking-wider text-muted">
               <tr>
-                <th className="px-4 py-2.5">Code</th>
-                <th className="px-4 py-2.5">Name</th>
-                <th className="px-4 py-2.5">Role</th>
-                <th className="px-4 py-2.5 text-right">Monthly Salary</th>
-                <th className="px-4 py-2.5">Status</th>
-                <th className="px-4 py-2.5 text-right">Actions</th>
+                <th className="px-4 py-3">Code</th>
+                <th className="px-4 py-3">Name</th>
+                <th className="px-4 py-3">Role</th>
+                <th className="px-4 py-3 text-right">Monthly Salary</th>
+                <th className="px-4 py-3">Status</th>
+                <th className="px-4 py-3 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-subtle/70">
-              {(staffQ.data?.employees ?? []).map((row) => (
+              {employees.map((row) => (
                 <tr key={row.id} className="hover:bg-surface-alt/50">
-                  <td className="px-4 py-3 font-mono text-xs text-muted">{row.employeeCode}</td>
-                  <td className="px-4 py-3 font-medium text-ink">{row.fullName}</td>
+                  <td className="px-4 py-3 font-mono text-xs text-slate-400">{row.employeeCode}</td>
+                  <td className="px-4 py-3 font-semibold text-ink">{row.fullName}</td>
                   <td className="px-4 py-3 text-muted">{row.designation}</td>
-                  <td className="px-4 py-3 text-right font-mono font-semibold text-ink tabular-nums">
+                  <td className="px-4 py-3 text-right font-mono font-semibold text-cyan-300 tabular-nums">
                     {fmtMoney(row.activeSalary?.baseSalary ?? 0)}
                   </td>
                   <td className="px-4 py-3">
@@ -259,6 +311,7 @@ export function AdminHrStaffPage() {
                       <Button
                         size="sm"
                         variant="secondary"
+                        aria-label={`Edit ${row.fullName}`}
                         onClick={() => setEditing({ ...row })}
                       >
                         <Pencil className="h-3.5 w-3.5" />
@@ -266,6 +319,7 @@ export function AdminHrStaffPage() {
                       <Button
                         size="sm"
                         variant="danger"
+                        aria-label={`Remove ${row.fullName}`}
                         onClick={() => void handleRemove(row)}
                       >
                         <Trash2 className="h-3.5 w-3.5" />
@@ -279,7 +333,6 @@ export function AdminHrStaffPage() {
         </div>
       </Card>
 
-      {/* Edit Staff Modal */}
       <Modal open={Boolean(editing)} title="Edit Staff" onClose={() => setEditing(null)}>
         {editing && (
           <form onSubmit={handleSaveEdit} className="space-y-3.5">
@@ -322,7 +375,6 @@ export function AdminHrStaffPage() {
         )}
       </Modal>
 
-      {/* Change Salary Modal */}
       <Modal
         open={Boolean(salaryTarget)}
         title={`Change Salary — ${salaryTarget?.fullName ?? ""}`}

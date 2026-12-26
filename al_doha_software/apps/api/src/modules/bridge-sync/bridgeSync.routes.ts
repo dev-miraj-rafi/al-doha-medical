@@ -1,4 +1,6 @@
 import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
 import { Router } from "express";
 import multer from "multer";
 import sharp from "sharp";
@@ -18,7 +20,10 @@ import { AttachmentSource, BridgeDeviceStatus, SyncOpType } from "@prisma/client
 import { env } from "../../config/env.js";
 import { detectFileKind } from "../../lib/imageProcessor.js";
 import { prisma } from "../../lib/prisma.js";
-import { LocalDiskStorageProvider } from "../../lib/storage.js";
+import {
+  buildVpsAttachmentStorageKey,
+  LocalDiskStorageProvider,
+} from "../../lib/storage.js";
 import { requireAuth, requireCsrf } from "../../middleware/auth.js";
 import { HttpError } from "../../middleware/errorHandler.js";
 import { requirePermission } from "../../middleware/rbac.js";
@@ -53,6 +58,47 @@ function isOnline(lastHeartbeatAt: Date | null): boolean {
 function sanitizeFilename(name: string | undefined): string {
   if (!name) return "bridge_sync";
   return name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 120);
+}
+
+function normalizeWinPath(dir: string | null | undefined): string | null {
+  if (!dir) return null;
+  const trimmed = dir.trim().replace(/[\\/]+/g, "\\").replace(/\\+$/, "");
+  return trimmed.length > 0 ? trimmed.toLowerCase() : null;
+}
+
+function validateDistinctFolderPaths(
+  photoDir: string | null | undefined,
+  xrayDir: string | null | undefined,
+  backupDir: string | null | undefined
+): void {
+  const entries = [
+    { label: "Photo folder", path: normalizeWinPath(photoDir) },
+    { label: "X-Ray folder", path: normalizeWinPath(xrayDir) },
+    { label: "Backup folder", path: normalizeWinPath(backupDir) },
+  ].filter((e): e is { label: string; path: string } => Boolean(e.path));
+
+  for (let i = 0; i < entries.length; i++) {
+    for (let j = i + 1; j < entries.length; j++) {
+      const a = entries[i]!;
+      const b = entries[j]!;
+      if (a.path === b.path) {
+        throw new HttpError(400, `${a.label} and ${b.label} cannot be the same directory`);
+      }
+      if (a.path.startsWith(`${b.path}\\`) || b.path.startsWith(`${a.path}\\`)) {
+        throw new HttpError(
+          400,
+          `${a.label} and ${b.label} cannot be nested inside each other`
+        );
+      }
+    }
+  }
+}
+
+function extractClientIp(req: { header(name: string): string | undefined; ip?: string }): string | null {
+  const xff = req.header("x-forwarded-for");
+  const raw = xff ? xff.split(",")[0]?.trim() : req.ip?.trim();
+  if (!raw) return null;
+  return raw.replace(/^::ffff:/i, "").slice(0, 64);
 }
 
 async function getMarkedTodayZkIds(
@@ -117,10 +163,20 @@ bridgeRouter.get(
           return {
             ...base,
             machineFingerprint: b.machineFingerprint,
+            hostName: b.hostName,
+            localIp: b.localIp,
+            publicIp: b.publicIp,
+            osVersion: b.osVersion,
             bridgeVersion: b.bridgeVersion,
             watchedPhotoDir: b.watchedPhotoDir,
             watchedXrayDir: b.watchedXrayDir,
+            watchedBackupDir: b.watchedBackupDir,
+            watcherPaused: b.watcherPaused,
+            pendingScanRequestedAt: b.pendingScanRequestedAt?.toISOString() ?? null,
             pendingQueueCount: b.pendingQueueCount,
+            lastProcessedFile: b.lastProcessedFile,
+            lastProcessedAt: b.lastProcessedAt?.toISOString() ?? null,
+            recentAlerts: Array.isArray(b.recentAlertsJson) ? b.recentAlertsJson : [],
             lastError: b.lastError,
             createdAt: b.createdAt.toISOString(),
             devices: (
@@ -155,6 +211,11 @@ bridgeRouter.post(
   async (req, res, next) => {
     try {
       const body = bridgeRegisterSchema.parse(req.body);
+      validateDistinctFolderPaths(
+        body.watchedPhotoDir,
+        body.watchedXrayDir,
+        body.watchedBackupDir
+      );
       const id = generateUuidV7();
       const rawApiToken = `aldoha_brg_${crypto.randomBytes(24).toString("hex")}`;
       const apiTokenHash = hashBridgeToken(rawApiToken);
@@ -170,6 +231,7 @@ bridgeRouter.post(
             captureSecret,
             watchedPhotoDir: body.watchedPhotoDir,
             watchedXrayDir: body.watchedXrayDir,
+            watchedBackupDir: body.watchedBackupDir,
             status: "ACTIVE",
             registeredById: req.auth!.id,
           },
@@ -186,6 +248,7 @@ bridgeRouter.post(
               workstationName: inst.workstationName,
               watchedPhotoDir: inst.watchedPhotoDir,
               watchedXrayDir: inst.watchedXrayDir,
+              watchedBackupDir: inst.watchedBackupDir,
             },
             ipAddress: req.ip ?? null,
           },
@@ -195,15 +258,32 @@ bridgeRouter.post(
         return inst;
       });
 
-      // Raw apiToken & captureSecret are returned ONCE for --configure
+      const inferredApiBase = `${req.protocol}://${req.get("host") ?? `localhost:${env.port}`}`;
+      const pairingPayload = {
+        workstationName: created.workstationName,
+        apiUrl: inferredApiBase,
+        origin: env.webOrigin,
+        token: rawApiToken,
+        captureSecret,
+        photoDir: created.watchedPhotoDir,
+        xrayDir: created.watchedXrayDir,
+        backupDir: created.watchedBackupDir,
+      };
+      const pairingCode = Buffer.from(JSON.stringify(pairingPayload), "utf8").toString(
+        "base64url"
+      );
+
+      // Raw apiToken, captureSecret & pairingCode are returned ONCE for first-run setup
       res.status(201).json({
         id: created.id,
         workstationName: created.workstationName,
         status: created.status,
         watchedPhotoDir: created.watchedPhotoDir,
         watchedXrayDir: created.watchedXrayDir,
+        watchedBackupDir: created.watchedBackupDir,
         rawApiToken,
         captureSecret,
+        pairingCode,
       });
     } catch (err) {
       next(err);
@@ -224,19 +304,25 @@ bridgeRouter.patch(
       const existing = await prisma.bridgeInstallation.findUnique({ where: { id } });
       if (!existing) throw new HttpError(404, "Bridge installation not found");
 
+      const nextPhotoDir =
+        body.watchedPhotoDir !== undefined ? body.watchedPhotoDir : existing.watchedPhotoDir;
+      const nextXrayDir =
+        body.watchedXrayDir !== undefined ? body.watchedXrayDir : existing.watchedXrayDir;
+      const nextBackupDir =
+        body.watchedBackupDir !== undefined ? body.watchedBackupDir : existing.watchedBackupDir;
+
+      validateDistinctFolderPaths(nextPhotoDir, nextXrayDir, nextBackupDir);
+
       const updated = await prisma.$transaction(async (tx) => {
         const inst = await tx.bridgeInstallation.update({
           where: { id },
           data: {
             workstationName: body.workstationName ?? existing.workstationName,
-            watchedPhotoDir:
-              body.watchedPhotoDir !== undefined
-                ? body.watchedPhotoDir
-                : existing.watchedPhotoDir,
-            watchedXrayDir:
-              body.watchedXrayDir !== undefined
-                ? body.watchedXrayDir
-                : existing.watchedXrayDir,
+            watchedPhotoDir: nextPhotoDir,
+            watchedXrayDir: nextXrayDir,
+            watchedBackupDir: nextBackupDir,
+            watcherPaused:
+              body.watcherPaused !== undefined ? body.watcherPaused : existing.watcherPaused,
             status: body.status ?? existing.status,
           },
         });
@@ -246,18 +332,26 @@ bridgeRouter.patch(
             actorUserId: req.auth!.id,
             actorRole: req.auth!.roleCode,
             eventType:
-              body.status === "REVOKED" ? "BRIDGE_REVOKED" : "BRIDGE_UPDATED",
+              body.status === "REVOKED"
+                ? "BRIDGE_REVOKED"
+                : body.status === "ACTIVE" && existing.status === "REVOKED"
+                  ? "BRIDGE_REENABLED"
+                  : "BRIDGE_UPDATED",
             entityType: "bridge_installation",
             entityId: id,
             beforeSummary: {
               status: existing.status,
+              watcherPaused: existing.watcherPaused,
               watchedPhotoDir: existing.watchedPhotoDir,
               watchedXrayDir: existing.watchedXrayDir,
+              watchedBackupDir: existing.watchedBackupDir,
             },
             afterSummary: {
               status: inst.status,
+              watcherPaused: inst.watcherPaused,
               watchedPhotoDir: inst.watchedPhotoDir,
               watchedXrayDir: inst.watchedXrayDir,
+              watchedBackupDir: inst.watchedBackupDir,
             },
             ipAddress: req.ip ?? null,
           },
@@ -272,8 +366,147 @@ bridgeRouter.patch(
         workstationName: updated.workstationName,
         watchedPhotoDir: updated.watchedPhotoDir,
         watchedXrayDir: updated.watchedXrayDir,
+        watchedBackupDir: updated.watchedBackupDir,
+        watcherPaused: updated.watcherPaused,
         status: updated.status,
       });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+bridgeRouter.post(
+  "/installations/:id/scan-now",
+  requireAuth,
+  requireCsrf,
+  requirePermission(PERMISSIONS.SYSTEM_HEALTH_CONFIGURE),
+  async (req, res, next) => {
+    try {
+      const id = String(req.params.id);
+      const existing = await prisma.bridgeInstallation.findUnique({ where: { id } });
+      if (!existing) throw new HttpError(404, "Bridge installation not found");
+      if (existing.status !== "ACTIVE") {
+        throw new HttpError(400, "Cannot trigger scan on a disabled/revoked bridge workstation");
+      }
+
+      const requestedAt = new Date();
+      await prisma.$transaction(async (tx) => {
+        await tx.bridgeInstallation.update({
+          where: { id },
+          data: { pendingScanRequestedAt: requestedAt },
+        });
+        await recordAudit(
+          {
+            actorUserId: req.auth!.id,
+            actorRole: req.auth!.roleCode,
+            eventType: "BRIDGE_SCAN_REQUESTED",
+            entityType: "bridge_installation",
+            entityId: id,
+            afterSummary: { workstationName: existing.workstationName },
+            ipAddress: req.ip ?? null,
+          },
+          tx
+        );
+      });
+
+      res.json({ ok: true, pendingScanRequestedAt: requestedAt.toISOString() });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+bridgeRouter.delete(
+  "/installations/:id",
+  requireAuth,
+  requireCsrf,
+  requirePermission(PERMISSIONS.SYSTEM_HEALTH_CONFIGURE),
+  async (req, res, next) => {
+    try {
+      const id = String(req.params.id);
+      const existing = await prisma.bridgeInstallation.findUnique({ where: { id } });
+      if (!existing) throw new HttpError(404, "Bridge installation not found");
+
+      await prisma.$transaction(async (tx) => {
+        await tx.bridgeInstallation.delete({ where: { id } });
+        await recordAudit(
+          {
+            actorUserId: req.auth!.id,
+            actorRole: req.auth!.roleCode,
+            eventType: "BRIDGE_DELETED",
+            entityType: "bridge_installation",
+            entityId: id,
+            beforeSummary: {
+              workstationName: existing.workstationName,
+              hostName: existing.hostName,
+              localIp: existing.localIp,
+            },
+            ipAddress: req.ip ?? null,
+          },
+          tx
+        );
+      });
+
+      res.json({ ok: true, id });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+const BRIDGE_INSTALLER_FILENAME = "ALDoha-Bridge-Setup.zip";
+
+function getBridgeInstallerPath(): string {
+  return path.join(env.storageVpsLocalDir, "bridge_installer", BRIDGE_INSTALLER_FILENAME);
+}
+
+bridgeRouter.get(
+  "/installer/info",
+  requireAuth,
+  requireCsrf,
+  requirePermission(PERMISSIONS.SYSTEM_HEALTH_CONFIGURE),
+  async (_req, res, next) => {
+    try {
+      const fullPath = getBridgeInstallerPath();
+      if (!fs.existsSync(fullPath)) {
+        res.json({
+          available: false,
+          filename: BRIDGE_INSTALLER_FILENAME,
+          sizeBytes: 0,
+          updatedAt: null,
+        });
+        return;
+      }
+      const stat = fs.statSync(fullPath);
+      res.json({
+        available: true,
+        filename: BRIDGE_INSTALLER_FILENAME,
+        sizeBytes: stat.size,
+        updatedAt: stat.mtime.toISOString(),
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+bridgeRouter.get(
+  "/installer/download",
+  requireAuth,
+  requireCsrf,
+  requirePermission(PERMISSIONS.SYSTEM_HEALTH_CONFIGURE),
+  async (_req, res, next) => {
+    try {
+      const fullPath = getBridgeInstallerPath();
+      if (!fs.existsSync(fullPath)) {
+        throw new HttpError(
+          404,
+          "Bridge installer package not built yet. Run Build-BridgeInstaller.ps1 and upload ALDoha-Bridge-Setup.zip."
+        );
+      }
+      res.setHeader("Cache-Control", "no-store");
+      res.download(fullPath, BRIDGE_INSTALLER_FILENAME);
     } catch (err) {
       next(err);
     }
@@ -384,6 +617,35 @@ bridgeRouter.post("/heartbeat", requireBridgeAuth, async (req, res, next) => {
     const inst = req.bridgeInstallation!;
     const body = bridgeHeartbeatSchema.parse(req.body);
     const now = new Date();
+    const publicIp = extractClientIp(req);
+
+    // Adopt locally chosen first-run paths only when server currently has none set
+    let effectivePhotoDir = inst.watchedPhotoDir;
+    let effectiveXrayDir = inst.watchedXrayDir;
+    let effectiveBackupDir = inst.watchedBackupDir;
+
+    if (!effectivePhotoDir && body.watchedPhotoDir) {
+      effectivePhotoDir = body.watchedPhotoDir;
+    }
+    if (!effectiveXrayDir && body.watchedXrayDir) {
+      effectiveXrayDir = body.watchedXrayDir;
+    }
+    if (!effectiveBackupDir && body.watchedBackupDir) {
+      effectiveBackupDir = body.watchedBackupDir;
+    }
+    try {
+      validateDistinctFolderPaths(effectivePhotoDir, effectiveXrayDir, effectiveBackupDir);
+    } catch {
+      effectivePhotoDir = inst.watchedPhotoDir;
+      effectiveXrayDir = inst.watchedXrayDir;
+      effectiveBackupDir = inst.watchedBackupDir;
+    }
+
+    const scanNowRequested = Boolean(inst.pendingScanRequestedAt);
+    const parsedLastProcessedAt =
+      body.lastProcessedAt && !Number.isNaN(Date.parse(body.lastProcessedAt))
+        ? new Date(body.lastProcessedAt)
+        : undefined;
 
     await prisma.$transaction(async (tx) => {
       await tx.bridgeInstallation.update({
@@ -391,10 +653,24 @@ bridgeRouter.post("/heartbeat", requireBridgeAuth, async (req, res, next) => {
         data: {
           bridgeVersion: body.bridgeVersion,
           machineFingerprint: body.machineFingerprint ?? inst.machineFingerprint,
+          hostName: body.hostName ?? body.machineFingerprint ?? inst.hostName,
+          localIp: body.localIp ?? inst.localIp,
+          publicIp: publicIp ?? inst.publicIp,
+          osVersion: body.osVersion ?? inst.osVersion,
+          watchedPhotoDir: effectivePhotoDir,
+          watchedXrayDir: effectiveXrayDir,
+          watchedBackupDir: effectiveBackupDir,
           slk20rConnected: body.slk20rConnected,
           pendingQueueCount: body.pendingQueueCount,
+          lastProcessedFile:
+            body.lastProcessedFile !== undefined
+              ? body.lastProcessedFile
+              : inst.lastProcessedFile,
+          ...(parsedLastProcessedAt ? { lastProcessedAt: parsedLastProcessedAt } : {}),
+          ...(body.recentAlerts !== undefined ? { recentAlertsJson: body.recentAlerts } : {}),
           lastError: body.lastError,
           lastHeartbeatAt: now,
+          ...(scanNowRequested ? { pendingScanRequestedAt: null } : {}),
         },
       });
 
@@ -440,8 +716,11 @@ bridgeRouter.post("/heartbeat", requireBridgeAuth, async (req, res, next) => {
       serverTime: now.toISOString(),
       todayDhaka,
       markedTodayZkIds,
-      watchedPhotoDir: inst.watchedPhotoDir,
-      watchedXrayDir: inst.watchedXrayDir,
+      watchedPhotoDir: effectivePhotoDir,
+      watchedXrayDir: effectiveXrayDir,
+      watchedBackupDir: effectiveBackupDir,
+      watcherPaused: inst.watcherPaused,
+      scanNowRequested,
     });
   } catch (err) {
     next(err);
@@ -601,6 +880,52 @@ bridgeRouter.post(
         return;
       }
 
+      const opType: SyncOpType =
+        attachmentType === "FINGERPRINT"
+          ? "FINGERPRINT_UPLOAD"
+          : attachmentType === "PHOTO"
+            ? "PHOTO_UPLOAD"
+            : "XRAY_UPLOAD";
+
+      // Server-side content dedup: if active attachment already has identical SHA-256, skip creating duplicate vN+1
+      const existingAtt = await prisma.attachment.findUnique({
+        where: { caseId_attachmentType: { caseId: mc.id, attachmentType } },
+        include: { activeVersion: true },
+      });
+      if (existingAtt?.activeVersion && existingAtt.activeVersion.sha256Hex === actualSha256) {
+        await prisma.syncOperation.upsert({
+          where: { operationId },
+          update: {
+            caseId: mc.id,
+            payloadSha256: actualSha256,
+            status: "COMPLETED",
+            resultEntityId: existingAtt.activeVersion.id,
+          },
+          create: {
+            operationId,
+            installationId: inst.id,
+            opType,
+            caseId: mc.id,
+            payloadSha256: actualSha256,
+            status: "COMPLETED",
+            resultEntityId: existingAtt.activeVersion.id,
+          },
+        });
+
+        res.status(200).json({
+          idempotentReplay: true,
+          duplicateContentSkipped: true,
+          staged: false,
+          operationId,
+          attachmentVersionId: existingAtt.activeVersion.id,
+          versionNo: existingAtt.activeVersion.versionNo,
+          sha256Hex: actualSha256,
+          caseId: mc.id,
+          regNo: mc.regNo,
+        });
+        return;
+      }
+
       // Read image dimensions without re-encoding pre-compressed Bridge file
       let widthPx: number | null = null;
       let heightPx: number | null = null;
@@ -619,25 +944,14 @@ bridgeRouter.post(
             : "image/jpeg";
 
       const versionId = generateUuidV7();
-      const now = new Date();
-      const yyyy = String(now.getUTCFullYear());
-      const mm = String(now.getUTCMonth() + 1).padStart(2, "0");
-      const folder =
-        attachmentType === "PHOTO"
-          ? "photos"
-          : attachmentType === "FINGERPRINT"
-            ? "fingerprints"
-            : "xrays";
-      const relativeStorageKey = `${folder}/${yyyy}/${mm}/${mc.id}/${versionId}.${ext}`;
+      const relativeStorageKey = buildVpsAttachmentStorageKey(
+        attachmentType,
+        mc.regNo,
+        versionId,
+        ext
+      );
 
       await storageProvider.putObject("vps_private", relativeStorageKey, req.file.buffer);
-
-      const opType: SyncOpType =
-        attachmentType === "FINGERPRINT"
-          ? "FINGERPRINT_UPLOAD"
-          : attachmentType === "PHOTO"
-            ? "PHOTO_UPLOAD"
-            : "XRAY_UPLOAD";
 
       try {
         const created = await prisma.$transaction(async (tx) => {

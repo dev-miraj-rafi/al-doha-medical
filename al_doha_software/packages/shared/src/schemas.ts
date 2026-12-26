@@ -77,7 +77,8 @@ export const medicalTypeCreateSchema = z.object({
     .trim()
     .min(2)
     .max(40)
-    .regex(/^[A-Z0-9_]+$/, "Use uppercase letters, digits, or underscores"),
+    .regex(/^[A-Z0-9_]+$/, "Use uppercase letters, digits, or underscores")
+    .optional(),
   name: z.string().trim().min(2).max(120),
   defaultCountryId: z.string().uuid().optional().nullable(),
   initialPrice: z.coerce.number().min(0).max(9999999).optional(),

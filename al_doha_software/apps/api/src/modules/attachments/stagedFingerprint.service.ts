@@ -3,7 +3,10 @@ import sharp from "sharp";
 import { generateUuidV7, normalizeRegNo } from "@aldoha/shared";
 import { Prisma } from "@prisma/client";
 import { env } from "../../config/env.js";
-import { LocalDiskStorageProvider } from "../../lib/storage.js";
+import {
+  buildVpsAttachmentStorageKey,
+  LocalDiskStorageProvider,
+} from "../../lib/storage.js";
 import { recordAudit } from "../audit/audit.service.js";
 
 const storageProvider = new LocalDiskStorageProvider(
@@ -118,10 +121,12 @@ export async function promoteStagedFingerprintForCase(
   const versionNo = (latest?.versionNo ?? 0) + 1;
 
   const versionId = generateUuidV7();
-  const now = new Date();
-  const yyyy = String(now.getUTCFullYear());
-  const mm = String(now.getUTCMonth() + 1).padStart(2, "0");
-  const relativeStorageKey = `fingerprints/${yyyy}/${mm}/${params.caseId}/${versionId}.png`;
+  const relativeStorageKey = buildVpsAttachmentStorageKey(
+    "FINGERPRINT",
+    target.normRegNo,
+    versionId,
+    "png"
+  );
 
   await storageProvider.putObject("vps_private", relativeStorageKey, buf);
 

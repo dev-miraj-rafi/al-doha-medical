@@ -258,4 +258,63 @@ public sealed class BridgeCoreTests : IDisposable
         Assert.False(cache.IsMarked("101", dec18Morning));
         Assert.Equal(0, cache.MarkedCount);
     }
+
+    [Fact]
+    public async Task WatchedFolderIntake_DeduplicatesConcurrentSaves_ValidatesPaths_AndMovesSyncedOriginalsToBackupSubfolders()
+    {
+        var paths = new BridgePaths(Path.Combine(_tempRoot, "bridge_v12"));
+        var outbox = new OutboxStore(paths.DbPath);
+        using var intake = new WatchedFolderIntake(paths, outbox);
+
+        string photoDir = Path.Combine(_tempRoot, "Watch_Photo");
+        string xrayDir = Path.Combine(_tempRoot, "Watch_Xray");
+        string backupDir = Path.Combine(_tempRoot, "Backup_Root");
+        Directory.CreateDirectory(photoDir);
+        Directory.CreateDirectory(xrayDir);
+
+        // 1. Conflicting / nested path validation rejects unsafe combinations
+        Assert.False(WatchedFolderIntake.TryValidateDistinctPaths(photoDir, photoDir, backupDir, out _));
+        Assert.False(WatchedFolderIntake.TryValidateDistinctPaths(photoDir, xrayDir, Path.Combine(photoDir, "Backup"), out _));
+        Assert.True(WatchedFolderIntake.TryValidateDistinctPaths(photoDir, xrayDir, backupDir, out _));
+
+        // 2. ConfigureFolders auto-creates Backup_Root\Photos and Backup_Root\XRays
+        intake.ConfigureFolders(photoDir, xrayDir, backupDir);
+        Assert.True(Directory.Exists(Path.Combine(backupDir, "Photos")));
+        Assert.True(Directory.Exists(Path.Combine(backupDir, "XRays")));
+
+        // 3. Concurrent multi-event saves (simulating Photoshop Created+Changed+Sweep) enqueue ONLY ONCE
+        string concurrentPhoto = Path.Combine(photoDir, "F-26-7777.jpg");
+        using (var img = new Image<Rgb24>(640, 800, new Rgb24(180, 190, 200)))
+        {
+            await img.SaveAsJpegAsync(concurrentPhoto);
+        }
+
+        var results = await Task.WhenAll(
+            intake.ProcessFileSafeAsync("PHOTO", concurrentPhoto, skipDebounce: true),
+            intake.ProcessFileSafeAsync("PHOTO", concurrentPhoto, skipDebounce: true),
+            intake.ProcessFileSafeAsync("PHOTO", concurrentPhoto, skipDebounce: true));
+
+        Assert.Equal(1, results.Count(r => r));
+        Assert.Equal(1, outbox.GetPendingCount());
+        var item = outbox.GetDuePendingItems(DateTimeOffset.UtcNow).Single();
+        Assert.Equal(concurrentPhoto, item.SourceFilePath);
+
+        // 4. After VPS confirmation, MoveSourceFileToBackup moves original into Backup_Root\Photos\
+        string? movedPath = WatchedFolderIntake.MoveSourceFileToBackup(item.SourceFilePath, "PHOTO", backupDir);
+        Assert.NotNull(movedPath);
+        Assert.False(File.Exists(concurrentPhoto));
+        Assert.True(File.Exists(movedPath!));
+        Assert.Equal(Path.Combine(backupDir, "Photos"), Path.GetDirectoryName(movedPath));
+
+        // 5. Re-uploading another file with the same name preserves earlier backup via timestamp suffix
+        using (var img2 = new Image<Rgb24>(640, 800, new Rgb24(120, 130, 140)))
+        {
+            await img2.SaveAsJpegAsync(concurrentPhoto);
+        }
+        string? movedPath2 = WatchedFolderIntake.MoveSourceFileToBackup(concurrentPhoto, "PHOTO", backupDir);
+        Assert.NotNull(movedPath2);
+        Assert.NotEqual(movedPath, movedPath2);
+        Assert.True(File.Exists(movedPath!));
+        Assert.True(File.Exists(movedPath2!));
+    }
 }

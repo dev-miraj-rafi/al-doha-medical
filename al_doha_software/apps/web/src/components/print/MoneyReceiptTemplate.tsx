@@ -96,7 +96,8 @@ export function MoneyReceiptTemplate({ data }: { data: IssuedReportSnapshotV1 })
                       width: "100px",
                       height: "116px",
                       border: "1px solid #000",
-                      objectFit: "cover",
+                      objectFit: "contain",
+                      backgroundColor: "#ffffff",
                       display: "block",
                       margin: "0 auto",
                     }}

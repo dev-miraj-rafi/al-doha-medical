@@ -37,37 +37,37 @@
   --warning-border: #fde68a;
 }
 
-/* Separate Admin Control Console Theme (Super Admin SOC / Cyber-Audit Center) */
+/* Separate Admin Control Console Theme (Super Admin SOC / Command Center) */
 [data-admin-console="true"] {
-  --bg-app: #090d16;
-  --bg-surface: #111827;
-  --bg-surface-alt: #172033;
-  --bg-sidebar: #060a12;
-  --bg-sidebar-hover: #111827;
-  --bg-header: #0d1422;
-  --border-subtle: #1f2937;
-  --text-primary: #e2e8f0;
-  --text-muted: #8b9bb4;
+  --bg-app: #070b14;
+  --bg-surface: #0f172a;
+  --bg-surface-alt: #162033;
+  --bg-sidebar: #050911;
+  --bg-sidebar-hover: #111c31;
+  --bg-header: #0a111f;
+  --border-subtle: #1e293b;
+  --text-primary: #f1f5f9;
+  --text-muted: #94a3b8;
   --text-sidebar: #cbd5e1;
   --accent: #06b6d4;
-  --accent-hover: #0891b2;
-  --accent-fg: #04131c;
-  --accent-soft: rgba(6, 182, 212, 0.16);
+  --accent-hover: #22d3ee;
+  --accent-fg: #031520;
+  --accent-soft: rgba(6, 182, 212, 0.14);
   --accent-soft-fg: #67e8f9;
-  --accent-border: rgba(6, 182, 212, 0.32);
+  --accent-border: rgba(6, 182, 212, 0.34);
   --teal: #14b8a6;
-  --teal-soft: rgba(20, 184, 166, 0.16);
+  --teal-soft: rgba(20, 184, 166, 0.15);
   --teal-soft-fg: #5eead4;
   --danger: #ef4444;
-  --danger-soft: rgba(239, 68, 68, 0.18);
+  --danger-soft: rgba(239, 68, 68, 0.16);
   --danger-soft-fg: #fca5a5;
   --danger-border: rgba(239, 68, 68, 0.35);
   --success: #10b981;
-  --success-soft: rgba(16, 185, 129, 0.18);
+  --success-soft: rgba(16, 185, 129, 0.16);
   --success-soft-fg: #6ee7b7;
   --success-border: rgba(16, 185, 129, 0.35);
   --warning: #f59e0b;
-  --warning-soft: rgba(245, 158, 11, 0.18);
+  --warning-soft: rgba(245, 158, 11, 0.16);
   --warning-soft-fg: #fcd34d;
   --warning-border: rgba(245, 158, 11, 0.35);
 }

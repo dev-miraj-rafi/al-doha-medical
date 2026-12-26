@@ -3,6 +3,57 @@ import path from "node:path";
 
 export type StorageDomain = "vps_private" | "r2_saudi_final" | "r2_backups";
 
+const MONTH_NAMES = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+] as const;
+
+/**
+ * Builds a clean, human-readable VPS storage key grouped by Year / MonthName:
+ *   photos/2026/December/F-26-2135_a1b2c3d4.jpg
+ *   fingerprints/2026/December/F-26-2135_a1b2c3d4.png
+ *   xrays/2026/December/F-26-2135_a1b2c3d4.jpg
+ * Uses Asia/Dhaka (+06:00) calendar year and month name.
+ */
+export function buildVpsAttachmentStorageKey(
+  attachmentType: "PHOTO" | "FINGERPRINT" | "XRAY",
+  regNo: string,
+  versionId: string,
+  ext: string,
+  now: Date = new Date()
+): string {
+  const dhakaNow = new Date(now.getTime() + 6 * 60 * 60 * 1000);
+  const yyyy = String(dhakaNow.getUTCFullYear());
+  const monthName = MONTH_NAMES[dhakaNow.getUTCMonth()] ?? "Unknown";
+  const folder =
+    attachmentType === "PHOTO"
+      ? "photos"
+      : attachmentType === "FINGERPRINT"
+        ? "fingerprints"
+        : "xrays";
+  const safeReg =
+    regNo
+      .trim()
+      .toUpperCase()
+      .replace(/[^A-Z0-9._-]+/g, "_")
+      .replace(/\.{2,}/g, "_")
+      .replace(/^[_.-]+|[_.-]+$/g, "")
+      .slice(0, 60) || "CASE";
+  const shortVer = versionId.replace(/-/g, "").slice(-8).toLowerCase();
+  const safeExt = ext.replace(/[^a-zA-Z0-9]/g, "").toLowerCase() || "bin";
+  return `${folder}/${yyyy}/${monthName}/${safeReg}_${shortVer}.${safeExt}`;
+}
+
 export interface IStorageProvider {
   putObject(domain: StorageDomain, relativeKey: string, data: Buffer): Promise<void>;
   getObject(domain: StorageDomain, relativeKey: string): Promise<Buffer>;

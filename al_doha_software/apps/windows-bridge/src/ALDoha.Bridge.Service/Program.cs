@@ -20,6 +20,7 @@ if (args.Contains("--configure", StringComparer.OrdinalIgnoreCase))
     cfg.AllowedWebOrigin = GetArg(args, "--origin") ?? cfg.AllowedWebOrigin;
     if (GetArg(args, "--photo-dir") is { } pd) cfg.WatchedPhotoDir = pd;
     if (GetArg(args, "--xray-dir") is { } xd) cfg.WatchedXrayDir = xd;
+    if (GetArg(args, "--backup-dir") is { } bd) cfg.WatchedBackupDir = bd;
     if (GetArg(args, "--max-fp-kb") is { } kbRaw && int.TryParse(kbRaw, out int kbVal))
     {
         cfg.MaxFingerprintKb = Math.Clamp(kbVal, 20, 200);
@@ -31,6 +32,21 @@ if (args.Contains("--configure", StringComparer.OrdinalIgnoreCase))
     {
         Console.Error.WriteLine("ERROR: --token and --capture-secret are required with --configure.");
         return 1;
+    }
+
+    if (!WatchedFolderIntake.TryValidateDistinctPaths(
+            cfg.WatchedPhotoDir,
+            cfg.WatchedXrayDir,
+            cfg.WatchedBackupDir,
+            out string? pathErr))
+    {
+        Console.Error.WriteLine($"ERROR: {pathErr}");
+        return 1;
+    }
+
+    if (!string.IsNullOrWhiteSpace(cfg.WatchedBackupDir))
+    {
+        BridgePaths.EnsureBackupSubfolders(cfg.WatchedBackupDir);
     }
 
     paths.SaveConfig(cfg);
@@ -66,7 +82,8 @@ builder.Services.AddSingleton<BridgeRuntimeState>();
 builder.Services.AddSingleton<PendingCaptureStore>();
 builder.Services.AddHttpClient<BridgeApiClient>(client => client.Timeout = TimeSpan.FromSeconds(25));
 builder.Services.AddSingleton<OutboxSyncCoordinator>();
-builder.Services.AddHostedService<BridgeBackgroundWorker>();
+builder.Services.AddSingleton<BridgeBackgroundWorker>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<BridgeBackgroundWorker>());
 
 var app = builder.Build();
 app.UseCors("ClinicWebOnly");
@@ -80,8 +97,11 @@ app.MapGet("/health", (
 {
     return Results.Ok(new
     {
-        status = "ok",
+        status = state.DisabledByAdmin ? "disabled" : "ok",
+        disabledByAdmin = state.DisabledByAdmin,
         bridgeVersion = cfg.BridgeVersion,
+        hostName = state.HostName,
+        localIp = BridgeRuntimeState.GetPrimaryLocalIpv4(),
         slk20rConnected = slk20r.IsDeviceConnected(),
         maxFingerprintKb = cfg.MaxFingerprintKb,
         pendingQueueCount = outbox.GetPendingCount(),
@@ -89,12 +109,26 @@ app.MapGet("/health", (
         xrayFolderActive = intake.XrayFolderActive,
         watchedPhotoDir = intake.PhotoDir,
         watchedXrayDir = intake.XrayDir,
+        watchedBackupDir = intake.BackupDir,
         watcherPaused = intake.IsPaused,
         lastProcessedFile = intake.LastProcessedFile,
         lastProcessedAt = intake.LastProcessedAt?.ToString("O"),
         lastSyncAt = state.LastSyncAt?.ToString("O"),
         lastError = state.LastError,
         recentAlerts = outbox.GetRecentAlerts(10),
+    });
+});
+
+app.MapPost("/reload-config", (BridgeBackgroundWorker worker, WatchedFolderIntake intake) =>
+{
+    worker.ReloadFromDisk();
+    return Results.Ok(new
+    {
+        ok = true,
+        watchedPhotoDir = intake.PhotoDir,
+        watchedXrayDir = intake.XrayDir,
+        watchedBackupDir = intake.BackupDir,
+        watcherPaused = intake.IsPaused,
     });
 });
 

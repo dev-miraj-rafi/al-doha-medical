@@ -6,23 +6,41 @@ namespace ALDoha.Bridge.Core.Hardware;
 public sealed class Slk20rCaptureAdapter
 {
     private readonly SemaphoreSlim _captureLock = new(1, 1);
+    private readonly TimeSpan _probeCacheTtl = TimeSpan.FromSeconds(8);
+    private DateTimeOffset _lastProbeAt = DateTimeOffset.MinValue;
+    private bool _lastProbeConnected;
 
-    public bool IsDeviceConnected()
+    public bool IsDeviceConnected(bool forceRefresh = false)
     {
+        if (!forceRefresh && DateTimeOffset.UtcNow - _lastProbeAt < _probeCacheTtl)
+        {
+            return _lastProbeConnected;
+        }
+
         if (!_captureLock.Wait(50))
         {
             return true; // Capture currently in progress -> device present
         }
         try
         {
+            if (!forceRefresh && DateTimeOffset.UtcNow - _lastProbeAt < _probeCacheTtl)
+            {
+                return _lastProbeConnected;
+            }
+
             int init = NativeZkfp.ZKFPM_Init();
             if (init != NativeZkfp.ZkfpErrOk && init != NativeZkfp.ZkfpErrAlreadyInit)
             {
+                _lastProbeConnected = false;
+                _lastProbeAt = DateTimeOffset.UtcNow;
                 return false;
             }
             try
             {
-                return NativeZkfp.ZKFPM_GetDeviceCount() > 0;
+                bool connected = NativeZkfp.ZKFPM_GetDeviceCount() > 0;
+                _lastProbeConnected = connected;
+                _lastProbeAt = DateTimeOffset.UtcNow;
+                return connected;
             }
             finally
             {
@@ -31,6 +49,8 @@ public sealed class Slk20rCaptureAdapter
         }
         catch
         {
+            _lastProbeConnected = false;
+            _lastProbeAt = DateTimeOffset.UtcNow;
             return false;
         }
         finally
@@ -47,7 +67,15 @@ public sealed class Slk20rCaptureAdapter
         await _captureLock.WaitAsync(ct);
         try
         {
-            return await Task.Run(() => CaptureSync(timeoutSeconds, maxTargetKb, ct), ct);
+            var result = await Task.Run(() => CaptureSync(timeoutSeconds, maxTargetKb, ct), ct);
+            _lastProbeConnected = true;
+            _lastProbeAt = DateTimeOffset.UtcNow;
+            return result;
+        }
+        catch
+        {
+            _lastProbeAt = DateTimeOffset.MinValue;
+            throw;
         }
         finally
         {

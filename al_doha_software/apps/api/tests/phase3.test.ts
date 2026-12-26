@@ -377,5 +377,143 @@ describe("Phase 3 Windows Bridge Sync API, Idempotency & Tickets", () => {
       where: { id: sync2.body.attachmentVersionId },
     });
     createdStorageFiles.push(v2Rec!.relativeStorageKey);
+
+    // 6. New operationId with IDENTICAL content hash skips creating redundant v3
+    const op3DupContent = generateUuidV7();
+    const dupContentRes = await request(app)
+      .post("/api/bridge/sync/attachment")
+      .set("Authorization", `Bearer ${rawToken}`)
+      .field("operationId", op3DupContent)
+      .field("attachmentType", "FINGERPRINT")
+      .field("source", "BRIDGE_SLK20R")
+      .field("payloadSha256", sha2)
+      .field("caseId", caseId)
+      .attach("file", png2, "F-26-5001.png");
+    expect(dupContentRes.status).toBe(200);
+    expect(dupContentRes.body.idempotentReplay).toBe(true);
+    expect(dupContentRes.body.duplicateContentSkipped).toBe(true);
+    expect(dupContentRes.body.versionNo).toBe(2);
+  });
+
+  it("tracks PC IP/host telemetry, adopts first-run folders, enforces path safety, and supports remote pause/scan/re-enable/delete", async () => {
+    const { agent: admin, res: adminLogin } = await loginAs(ADMIN_USER, ADMIN_PASS);
+    const csrf: string = adminLogin.body.csrfToken;
+
+    // Nested folders rejected on registration
+    const badReg = await admin
+      .post("/api/bridge/installations")
+      .set("x-csrf-token", csrf)
+      .send({
+        workstationName: "BAD-PC",
+        watchedPhotoDir: "D:\\Scans",
+        watchedBackupDir: "D:\\Scans\\Backup",
+      });
+    expect(badReg.status).toBe(400);
+
+    // Register without paths (simulating First-Run Setup Wizard picking paths on PC)
+    const regRes = await admin
+      .post("/api/bridge/installations")
+      .set("x-csrf-token", csrf)
+      .send({ workstationName: "RECEPTION-PC-2" });
+    expect(regRes.status).toBe(201);
+    expect(regRes.body.pairingCode).toBeTruthy();
+
+    const instId: string = regRes.body.id;
+    const rawToken: string = regRes.body.rawApiToken;
+
+    // First heartbeat reports PC hostname, LAN IP, OS, locally picked 3 paths & alerts
+    const hb1 = await request(app)
+      .post("/api/bridge/heartbeat")
+      .set("Authorization", `Bearer ${rawToken}`)
+      .send({
+        bridgeVersion: "1.2.0",
+        hostName: "DESKTOP-CLINIC02",
+        localIp: "192.168.1.45",
+        osVersion: "Windows 11 Pro",
+        slk20rConnected: true,
+        photoFolderActive: true,
+        xrayFolderActive: true,
+        watchedPhotoDir: "D:\\AlDoha\\Photos",
+        watchedXrayDir: "D:\\AlDoha\\XRays",
+        watchedBackupDir: "D:\\AlDoha\\Backup",
+        pendingQueueCount: 0,
+        lastProcessedFile: "PHOTO: F-26-5001.jpg -> F-26-5001",
+        recentAlerts: [
+          { level: "WARN", message: "Quarantined bad.psd", createdAt: "2026-12-27T02:00:00Z" },
+        ],
+      });
+    expect(hb1.status).toBe(200);
+    expect(hb1.body.watchedPhotoDir).toBe("D:\\AlDoha\\Photos");
+    expect(hb1.body.watchedXrayDir).toBe("D:\\AlDoha\\XRays");
+    expect(hb1.body.watchedBackupDir).toBe("D:\\AlDoha\\Backup");
+    expect(hb1.body.watcherPaused).toBe(false);
+    expect(hb1.body.scanNowRequested).toBe(false);
+
+    // Admin pauses watcher + requests remote scan + updates backup folder
+    const patchRes = await admin
+      .patch(`/api/bridge/installations/${instId}`)
+      .set("x-csrf-token", csrf)
+      .send({ watcherPaused: true, watchedBackupDir: "E:\\ClinicBackup" });
+    expect(patchRes.status).toBe(200);
+    expect(patchRes.body.watcherPaused).toBe(true);
+
+    const scanRes = await admin
+      .post(`/api/bridge/installations/${instId}/scan-now`)
+      .set("x-csrf-token", csrf);
+    expect(scanRes.status).toBe(200);
+
+    // Next heartbeat receives paused state, updated backup path, and one-shot scanNowRequested
+    const hb2 = await request(app)
+      .post("/api/bridge/heartbeat")
+      .set("Authorization", `Bearer ${rawToken}`)
+      .send({ bridgeVersion: "1.2.0", slk20rConnected: true });
+    expect(hb2.status).toBe(200);
+    expect(hb2.body.watcherPaused).toBe(true);
+    expect(hb2.body.watchedBackupDir).toBe("E:\\ClinicBackup");
+    expect(hb2.body.scanNowRequested).toBe(true);
+
+    // Subsequent heartbeat has scanNowRequested cleared
+    const hb3 = await request(app)
+      .post("/api/bridge/heartbeat")
+      .set("Authorization", `Bearer ${rawToken}`)
+      .send({ bridgeVersion: "1.2.0", slk20rConnected: true });
+    expect(hb3.body.scanNowRequested).toBe(false);
+
+    // Admin list returns full telemetry (hostName, localIp, publicIp, recentAlerts)
+    const listRes = await admin.get("/api/bridge/installations");
+    const row = listRes.body.items.find((i: { id: string }) => i.id === instId);
+    expect(row.hostName).toBe("DESKTOP-CLINIC02");
+    expect(row.localIp).toBe("192.168.1.45");
+    expect(row.publicIp).toBeTruthy();
+    expect(row.watchedBackupDir).toBe("E:\\ClinicBackup");
+    expect(row.recentAlerts).toHaveLength(1);
+
+    // Revoke then re-enable works cleanly, then delete removes it
+    await admin
+      .patch(`/api/bridge/installations/${instId}`)
+      .set("x-csrf-token", csrf)
+      .send({ status: "REVOKED" });
+    expect(
+      (await request(app)
+        .post("/api/bridge/heartbeat")
+        .set("Authorization", `Bearer ${rawToken}`)
+        .send({ bridgeVersion: "1.2.0" })).status
+    ).toBe(401);
+
+    await admin
+      .patch(`/api/bridge/installations/${instId}`)
+      .set("x-csrf-token", csrf)
+      .send({ status: "ACTIVE" });
+    expect(
+      (await request(app)
+        .post("/api/bridge/heartbeat")
+        .set("Authorization", `Bearer ${rawToken}`)
+        .send({ bridgeVersion: "1.2.0" })).status
+    ).toBe(200);
+
+    const delRes = await admin
+      .delete(`/api/bridge/installations/${instId}`)
+      .set("x-csrf-token", csrf);
+    expect(delRes.status).toBe(200);
   });
 });

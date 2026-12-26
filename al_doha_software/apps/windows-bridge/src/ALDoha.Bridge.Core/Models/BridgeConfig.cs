@@ -8,7 +8,9 @@ public sealed class BridgeConfig
     public string AllowedWebOrigin { get; set; } = "http://localhost:5173";
     public string? WatchedPhotoDir { get; set; }
     public string? WatchedXrayDir { get; set; }
-    public string BridgeVersion { get; set; } = "1.1.0";
+    public string? WatchedBackupDir { get; set; }
+    public bool WatcherPaused { get; set; }
+    public string BridgeVersion { get; set; } = "1.2.0";
     public string LoopbackListenUrl { get; set; } = "http://127.0.0.1:47821";
     public int MaxFingerprintKb { get; set; } = 55;
 }
@@ -24,6 +26,8 @@ public sealed class BridgePaths
     public string FailedInvalidDir => Path.Combine(RootDir, "Failed", "InvalidFormat");
     public string FailedUnmatchedDir => Path.Combine(RootDir, "Failed", "Unmatched");
     public string LogsDir => Path.Combine(RootDir, "Logs");
+
+    public bool IsConfigured => File.Exists(ConfigPath) && File.Exists(SecretsPath);
 
     public BridgePaths(string? rootDirOverride = null)
     {
@@ -46,6 +50,17 @@ public sealed class BridgePaths
         Directory.CreateDirectory(LogsDir);
     }
 
+    public static (string PhotosBackupDir, string XraysBackupDir)? EnsureBackupSubfolders(string? backupRoot)
+    {
+        if (string.IsNullOrWhiteSpace(backupRoot)) return null;
+        string root = Path.GetFullPath(backupRoot.Trim());
+        string photosDir = Path.Combine(root, "Photos");
+        string xraysDir = Path.Combine(root, "XRays");
+        Directory.CreateDirectory(photosDir);
+        Directory.CreateDirectory(xraysDir);
+        return (photosDir, xraysDir);
+    }
+
     public BridgeConfig LoadConfig()
     {
         if (!File.Exists(ConfigPath))
@@ -53,7 +68,9 @@ public sealed class BridgePaths
             return new BridgeConfig();
         }
         string json = File.ReadAllText(ConfigPath);
-        return JsonSerializer.Deserialize<BridgeConfig>(json) ?? new BridgeConfig();
+        var cfg = JsonSerializer.Deserialize<BridgeConfig>(json) ?? new BridgeConfig();
+        cfg.BridgeVersion = "1.2.0";
+        return cfg;
     }
 
     public void SaveConfig(BridgeConfig cfg)

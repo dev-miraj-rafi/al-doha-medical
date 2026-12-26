@@ -13,7 +13,10 @@ import { Prisma } from "@prisma/client";
 import { env } from "../../config/env.js";
 import { processAttachmentBuffer } from "../../lib/imageProcessor.js";
 import { prisma } from "../../lib/prisma.js";
-import { LocalDiskStorageProvider } from "../../lib/storage.js";
+import {
+  buildVpsAttachmentStorageKey,
+  LocalDiskStorageProvider,
+} from "../../lib/storage.js";
 import { requireAuth, requireCsrf } from "../../middleware/auth.js";
 import { HttpError } from "../../middleware/errorHandler.js";
 import { requirePermission } from "../../middleware/rbac.js";
@@ -171,12 +174,12 @@ attachmentsRouter.post(
 
       const processed = await processAttachmentBuffer(type, req.file.buffer);
       const versionId = generateUuidV7();
-      const now = new Date();
-      const yyyy = String(now.getUTCFullYear());
-      const mm = String(now.getUTCMonth() + 1).padStart(2, "0");
-      const folder =
-        type === "PHOTO" ? "photos" : type === "FINGERPRINT" ? "fingerprints" : "xrays";
-      const relativeStorageKey = `${folder}/${yyyy}/${mm}/${caseId}/${versionId}.${processed.ext}`;
+      const relativeStorageKey = buildVpsAttachmentStorageKey(
+        type,
+        mc.regNo,
+        versionId,
+        processed.ext
+      );
 
       // Save binary outside web root first; if DB fails, clean up file
       await storageProvider.putObject("vps_private", relativeStorageKey, processed.buffer);

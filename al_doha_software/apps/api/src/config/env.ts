@@ -17,6 +17,9 @@ export const env = {
     process.env.STORAGE_R2_LOCAL_DIR ??
       "e:/Projects/al_doha_medical/al_doha_storage/r2_local"
   ),
+  credentialVaultKey:
+    process.env.CREDENTIAL_VAULT_KEY ??
+    "aldoha-local-dev-credential-vault-key-change-in-production-2026",
   isProduction: process.env.NODE_ENV === "production",
   isTest: process.env.NODE_ENV === "test",
 };

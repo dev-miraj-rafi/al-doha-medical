@@ -22,7 +22,18 @@ public sealed class HeartbeatResponse
 
     [JsonPropertyName("watchedXrayDir")]
     public string? WatchedXrayDir { get; set; }
+
+    [JsonPropertyName("watchedBackupDir")]
+    public string? WatchedBackupDir { get; set; }
+
+    [JsonPropertyName("watcherPaused")]
+    public bool WatcherPaused { get; set; }
+
+    [JsonPropertyName("scanNowRequested")]
+    public bool ScanNowRequested { get; set; }
 }
+
+public sealed record HeartbeatResult(HeartbeatResponse? Data, bool Revoked, string? ErrorMessage = null);
 
 public sealed class SyncAttendanceBatchResponse
 {
@@ -69,7 +80,8 @@ public sealed record UploadAttemptResult(
     bool PermanentFailure,
     string? AttachmentVersionId,
     string? ErrorMessage,
-    bool Staged = false);
+    bool Staged = false,
+    bool Revoked = false);
 
 public sealed class BridgeApiClient
 {
@@ -80,7 +92,7 @@ public sealed class BridgeApiClient
         _http = http;
     }
 
-    public async Task<HeartbeatResponse?> SendHeartbeatAsync(
+    public async Task<HeartbeatResult> SendHeartbeatAsync(
         string apiBaseUrl,
         string apiToken,
         object payload,
@@ -93,8 +105,16 @@ public sealed class BridgeApiClient
         req.Content = JsonContent.Create(payload);
 
         using var res = await _http.SendAsync(req, ct);
-        if (!res.IsSuccessStatusCode) return null;
-        return await res.Content.ReadFromJsonAsync<HeartbeatResponse>(cancellationToken: ct);
+        if (res.StatusCode == HttpStatusCode.Unauthorized)
+        {
+            return new HeartbeatResult(null, Revoked: true, ErrorMessage: "Bridge workstation is disabled or revoked by Super Admin.");
+        }
+        if (!res.IsSuccessStatusCode)
+        {
+            return new HeartbeatResult(null, Revoked: false, ErrorMessage: $"Heartbeat HTTP {(int)res.StatusCode}");
+        }
+        var data = await res.Content.ReadFromJsonAsync<HeartbeatResponse>(cancellationToken: ct);
+        return new HeartbeatResult(data, Revoked: false);
     }
 
     public async Task<UploadAttemptResult> UploadOutboxItemAsync(
@@ -136,6 +156,10 @@ public sealed class BridgeApiClient
         req.Content = form;
 
         using var res = await _http.SendAsync(req, ct);
+        if (res.StatusCode == HttpStatusCode.Unauthorized)
+        {
+            return new UploadAttemptResult(false, false, false, null, "Bridge disabled by Super Admin", Revoked: true);
+        }
         if (res.IsSuccessStatusCode)
         {
             var body = await res.Content.ReadFromJsonAsync<SyncAttachmentResponse>(cancellationToken: ct);
