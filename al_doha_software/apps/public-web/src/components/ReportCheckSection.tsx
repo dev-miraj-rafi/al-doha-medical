@@ -165,7 +165,7 @@ export function ReportCheckSection() {
                         autoComplete="off"
                         value={query}
                         onChange={(e) => setQuery(e.target.value)}
-                        placeholder="e.g. A08451218 or EM-26-1230"
+                        placeholder="Enter Passport No"
                         className="h-12 w-full rounded-lg border border-slate-300 bg-slate-50/50 pl-10 pr-3.5 text-sm font-semibold uppercase tracking-wide text-slate-900 placeholder:font-normal placeholder:normal-case placeholder:tracking-normal placeholder:text-slate-400 focus:border-[#0041A2] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0041A2]/20"
                       />
                     </div>
