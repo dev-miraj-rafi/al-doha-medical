@@ -8,7 +8,7 @@ export interface GalleryImageItem {
 
 /**
  * Central gallery manifest — replace the files inside public/gallery/ with your
- * final HD clinic photographs anytime without editing any React code.
+ * final HD photographs anytime without editing any React code.
  */
 export const GALLERY_IMAGES: GalleryImageItem[] = [
   {
@@ -16,20 +16,27 @@ export const GALLERY_IMAGES: GalleryImageItem[] = [
     src: "/gallery/reception.jpg",
     title: "Reception & Registration Desk",
     category: "Reception",
-    caption: "Fast passport verification and biometric registration counter at Banani, Dhaka.",
+    caption: "Passport verification and biometric registration counter at AL Doha Medical Center.",
+  },
+  {
+    id: "reception-hall",
+    src: "/gallery/reception-hall.jpg",
+    title: "Waiting Lounge & Reception Hall",
+    category: "Reception",
+    caption: "Spacious air-conditioned seating hall for overseas medical applicants in Banani, Dhaka.",
   },
   {
     id: "laboratory",
     src: "/gallery/laboratory.jpg",
-    title: "Automated Pathology Laboratory",
+    title: "Pathology Laboratory",
     category: "Laboratory",
-    caption: "Modern clinical biochemistry, hematology, and infectious serology analyzers.",
+    caption: "Automated blood biochemistry, hematology, and infectious disease screening lab.",
   },
   {
     id: "xray-room",
     src: "/gallery/xray-room.jpg",
     title: "Digital Chest X-Ray Suite",
     category: "Radiology",
-    caption: "High-resolution digital P/A chest radiography unit for overseas health screening.",
+    caption: "Digital P/A chest X-ray room for overseas medical health screening.",
   },
 ];

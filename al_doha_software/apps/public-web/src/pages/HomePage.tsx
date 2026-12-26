@@ -330,7 +330,7 @@ export function HomePage() {
             </div>
           </Reveal>
 
-          <div className="mt-7 grid gap-6 sm:grid-cols-3">
+          <div className="mt-7 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
             {GALLERY_IMAGES.map((img, idx) => (
               <Reveal key={img.id} delayMs={idx * 70}>
                 <button
