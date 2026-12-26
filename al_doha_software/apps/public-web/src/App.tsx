@@ -9,8 +9,8 @@ import { FitnessCriteriaPage } from "./pages/FitnessCriteriaPage";
 import { GalleryPage } from "./pages/GalleryPage";
 import { HomePage } from "./pages/HomePage";
 import { MedicalProcedurePage } from "./pages/MedicalProcedurePage";
+import { ReportViewPage } from "./pages/ReportViewPage";
 import { ServicesPage } from "./pages/ServicesPage";
-import { VerifyTokenPage } from "./pages/VerifyTokenPage";
 
 function ScrollHandler() {
   const { pathname, hash } = useLocation();
@@ -34,9 +34,13 @@ export function App() {
     <BrowserRouter>
       <ScrollHandler />
       <Routes>
+        {/* Dedicated Clean Report Page (shared by Search and QR Code scan — Back button only) */}
+        <Route path="/report/:query" element={<ReportViewPage mode="search" />} />
+        <Route path="/verify/:token" element={<ReportViewPage mode="verify" />} />
+
+        {/* Main Public Website */}
         <Route element={<PublicLayout />}>
           <Route path="/" element={<HomePage />} />
-          <Route path="/verify/:token" element={<VerifyTokenPage />} />
           <Route path="/about" element={<AboutPage />} />
           <Route path="/services" element={<ServicesPage />} />
           <Route path="/fitness-criteria" element={<FitnessCriteriaPage />} />

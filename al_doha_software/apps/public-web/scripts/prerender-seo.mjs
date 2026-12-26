@@ -191,6 +191,7 @@ ${ROUTES.map(
 const robotsTxt = `User-agent: *
 Allow: /
 Disallow: /verify/
+Disallow: /report/
 
 Sitemap: ${siteUrl}/sitemap.xml
 `;

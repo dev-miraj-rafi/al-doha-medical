@@ -1,158 +1,23 @@
 import { useState, type FormEvent } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   AlertCircle,
-  CheckCircle2,
   Clock,
   FileCheck2,
   Loader2,
   MapPin,
   Phone,
-  Printer,
-  RotateCcw,
   Search,
-  XCircle,
 } from "lucide-react";
 import { CLINIC } from "../config/clinic";
-import {
-  PublicOnlineReport,
-  type PublicReportCheckResponse,
-} from "./PublicOnlineReport";
-
-function getStatusBannerStyle(medicalStatus?: string) {
-  const s = (medicalStatus ?? "").toUpperCase();
-  if (s === "FIT") {
-    return {
-      bg: "bg-emerald-50 border-emerald-300 text-emerald-950",
-      pill: "bg-emerald-600 text-white",
-      icon: CheckCircle2,
-      label: "FIT",
-    };
-  }
-  if (s === "UNFIT") {
-    return {
-      bg: "bg-red-50 border-red-300 text-red-950",
-      pill: "bg-red-600 text-white",
-      icon: XCircle,
-      label: "UNFIT",
-    };
-  }
-  if (s.includes("HELD")) {
-    return {
-      bg: "bg-amber-50 border-amber-300 text-amber-950",
-      pill: "bg-amber-600 text-white",
-      icon: AlertCircle,
-      label: "HELD UP",
-    };
-  }
-  return {
-    bg: "bg-blue-50 border-blue-300 text-blue-950",
-    pill: "bg-[#0041A2] text-white",
-    icon: Clock,
-    label: s || "PENDING",
-  };
-}
-
-export function VerifiedReportResultView({
-  result,
-  onReset,
-}: {
-  result: PublicReportCheckResponse;
-  onReset?: () => void;
-}) {
-  if (!result.found) {
-    return (
-      <div className="rounded-xl border border-amber-200 bg-amber-50 p-5 text-center text-sm font-semibold text-amber-900">
-        No medical report found. Please check your Passport Number or Medical ID, or call{" "}
-        {CLINIC.phoneRaw}.
-      </div>
-    );
-  }
-
-  if (result.status === "REVOKED") {
-    return (
-      <div className="rounded-xl border border-red-200 bg-red-50 p-5 text-center text-sm font-semibold text-red-800">
-        This report ({result.reg_no}) has been revoked. Please contact {CLINIC.name} at{" "}
-        {CLINIC.phoneRaw}.
-      </div>
-    );
-  }
-
-  const statusMeta = getStatusBannerStyle(result.medical_status);
-
-  return (
-    <div>
-      {/* 1-Line Fitness Status Banner */}
-      <div
-        className={`mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border px-5 py-4 shadow-sm print:hidden ${statusMeta.bg}`}
-      >
-        <div className="flex flex-wrap items-center gap-3">
-          <span
-            className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 text-sm font-extrabold tracking-wide ${statusMeta.pill}`}
-          >
-            <statusMeta.icon className="h-4 w-4" />
-            <span>{statusMeta.label}</span>
-          </span>
-          <div className="text-sm font-bold">
-            <span>{result.patient_name}</span>
-            {result.reg_no && (
-              <>
-                <span className="mx-2 opacity-40">&middot;</span>
-                <span className="font-mono">{result.reg_no}</span>
-              </>
-            )}
-            {result.passport_no && (
-              <>
-                <span className="mx-2 opacity-40">&middot;</span>
-                <span className="font-mono">Passport: {result.passport_no}</span>
-              </>
-            )}
-            {result.destination_country && (
-              <>
-                <span className="mx-2 opacity-40">&middot;</span>
-                <span>{result.destination_country}</span>
-              </>
-            )}
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => window.print()}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 text-xs font-bold text-white hover:bg-slate-800"
-          >
-            <Printer className="h-3.5 w-3.5" /> Print Report
-          </button>
-          {onReset && (
-            <button
-              type="button"
-              onClick={onReset}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-xs font-bold text-slate-700 hover:bg-slate-50"
-            >
-              <RotateCcw className="h-3.5 w-3.5" /> New Search
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* Full Blank-A4 Online HTML Report */}
-      {result.report && result.media && (
-        <PublicOnlineReport
-          report={result.report}
-          media={result.media}
-          withSign={result.reportFormat === "ONLINE_SIGN"}
-        />
-      )}
-    </div>
-  );
-}
+import type { PublicReportCheckResponse } from "./PublicOnlineReport";
 
 export function ReportCheckSection() {
+  const navigate = useNavigate();
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [notFound, setNotFound] = useState(false);
-  const [result, setResult] = useState<PublicReportCheckResponse | null>(null);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -165,7 +30,6 @@ export function ReportCheckSection() {
     setLoading(true);
     setErrorMsg(null);
     setNotFound(false);
-    setResult(null);
 
     try {
       const res = await fetch("/api/public/report-check", {
@@ -182,19 +46,14 @@ export function ReportCheckSection() {
         setNotFound(true);
         return;
       }
-      setResult(data);
+      navigate(`/report/${encodeURIComponent(cleaned)}`, {
+        state: { prefetchedResult: data },
+      });
     } catch {
       setErrorMsg("Network error. Please check your internet connection and try again.");
     } finally {
       setLoading(false);
     }
-  }
-
-  function handleReset() {
-    setQuery("");
-    setResult(null);
-    setNotFound(false);
-    setErrorMsg(null);
   }
 
   return (
@@ -203,10 +62,10 @@ export function ReportCheckSection() {
       className="relative overflow-hidden border-b border-slate-200 bg-gradient-to-br from-[#F2F6FC] via-white to-[#EEF5F2]"
     >
       {/* Subtle Architectural Top Accent Line */}
-      <div className="h-1 w-full bg-gradient-to-r from-[#0B2C5F] via-[#0041A2] to-[#0B6B3A] print:hidden" />
+      <div className="h-1 w-full bg-gradient-to-r from-[#0B2C5F] via-[#0041A2] to-[#0B6B3A]" />
 
       {/* Split Official Hero + Report Search Panel */}
-      <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 sm:py-14 lg:px-8 print:hidden">
+      <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 sm:py-14 lg:px-8">
         <div className="grid items-center gap-8 lg:grid-cols-12 lg:gap-10">
           {/* Left Column: Official Institutional Identity */}
           <div className="lg:col-span-7">
@@ -349,22 +208,13 @@ export function ReportCheckSection() {
                 )}
 
                 <p className="mt-4 border-t border-slate-100 pt-3 text-center text-[11px] text-slate-500">
-                  Shows your FIT / UNFIT status and full verified medical report online.
+                  Opens your official verified medical report in a clean view.
                 </p>
               </div>
             </div>
           </div>
         </div>
       </div>
-
-      {/* Live Result Area: 1-Line Status Banner + Full Blank-A4 HTML Report Below */}
-      {result && (
-        <div className="border-t border-slate-200 bg-slate-100 py-8 print:border-0 print:bg-white print:py-0">
-          <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 print:max-w-none print:px-0">
-            <VerifiedReportResultView result={result} onReset={handleReset} />
-          </div>
-        </div>
-      )}
     </section>
   );
 }
