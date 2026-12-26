@@ -23,7 +23,7 @@ const STEPS = [
     num: "1",
     icon: FileText,
     title: "Show Your Passport at Reception",
-    desc: "Bring your original valid passport and any BOESL or agency slip to our reception counter.",
+    desc: "Bring your original valid passport and any travel or agency slip to our reception counter.",
   },
   {
     num: "2",
@@ -59,9 +59,10 @@ const STEPS = [
 
 const BRING_LIST = [
   "Original valid Passport",
-  "BOESL slip or agency referral slip (if you have one)",
-  "Your glasses (if you wear glasses for reading or distance)",
-  "Any regular medicine prescription you take",
+  "Photocopy of Passport (first page)",
+  "Job visa slip or agency slip (if applicable)",
+  "Eyeglasses (if you wear glasses for reading or distance)",
+  "Current medicine prescription (if you take regular medicine)",
 ];
 
 const PREP_TIPS = [
@@ -84,7 +85,7 @@ export function MedicalProcedurePage() {
 
       <PageBanner
         title="Medical Procedure"
-        subtitle="Simple step-by-step guide on what to bring and how your medical check-up works."
+        subtitle="Simple step-by-step guide on what to bring and how your overseas medical check-up works."
         breadcrumb="Medical Procedure"
       />
 

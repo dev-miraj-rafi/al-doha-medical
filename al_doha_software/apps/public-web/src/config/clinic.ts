@@ -14,7 +14,6 @@ export const CLINIC = {
   phoneRaw: "01646560492",
   phoneDisplay: "+880 1646-560492",
   phoneTel: "+8801646560492",
-  whatsappUrl: "https://wa.me/8801646560492",
   hours: "Saturday – Thursday, 9:00 AM – 6:00 PM",
   closedDay: "Friday Closed",
   googleMapsShortUrl: "https://maps.app.goo.gl/5TfycL7ZKh5CwuobA",
@@ -40,7 +39,7 @@ export function buildClinicJsonLd() {
     name: CLINIC.name,
     alternateName: CLINIC.banglaName,
     description:
-      "Government-approved overseas medical check-up center in Banani, Dhaka serving job seekers and international travelers from all over Bangladesh.",
+      "Government-approved overseas medical check-up center in Bangladesh serving workers and travelers from all districts.",
     url: SITE_URL,
     logo: `${SITE_URL}${CLINIC.logoUrl}`,
     telephone: CLINIC.phoneTel,

@@ -1,4 +1,4 @@
-import { Clock, ExternalLink, MapPin, MessageCircle, Navigation, Phone } from "lucide-react";
+import { Clock, ExternalLink, MapPin, Navigation, Phone } from "lucide-react";
 import { PageBanner } from "../components/PageBanner";
 import { Reveal } from "../components/Reveal";
 import { SeoHead } from "../components/SeoHead";
@@ -9,7 +9,7 @@ export function ContactPage() {
     <div>
       <SeoHead
         title="Contact Us | AL Doha Medical Center Banani, Dhaka"
-        description="Visit AL Doha Medical Center at House-82, Dengue Miah Mension, South (1st Floor), Sainik Club, Banani, Dhaka-1213. Call or WhatsApp 01646560492 (Sat–Thu, 9:00 AM – 6:00 PM)."
+        description="Visit AL Doha Medical Center at House-82, Dengue Miah Mension, South (1st Floor), Sainik Club, Banani, Dhaka-1213. Call 01646560492 (Sat–Thu, 9:00 AM – 6:00 PM)."
         path="/contact"
         keywords="AL Doha Medical Center address, AL Doha Medical Center phone, Banani Sainik Club medical center contact"
         jsonLd={buildClinicJsonLd()}
@@ -17,7 +17,7 @@ export function ContactPage() {
 
       <PageBanner
         title="Contact Us"
-        subtitle="Call or message us on WhatsApp, or visit our center beside Sainik Club in Banani, Dhaka."
+        subtitle="Call our reception desk or visit AL Doha Medical Center beside Sainik Club in Banani, Dhaka."
         breadcrumb="Contact"
       />
 
@@ -53,23 +53,20 @@ export function ContactPage() {
             <div className="flex h-full flex-col justify-between rounded-xl border border-slate-200 bg-white p-6">
               <div>
                 <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-emerald-50 text-[#0B6B3A]">
-                  <MessageCircle className="h-5 w-5" />
+                  <MapPin className="h-5 w-5" />
                 </div>
-                <h2 className="mt-4 text-base font-extrabold text-[#0B2C5F]">WhatsApp</h2>
-                <p className="mt-1 text-xs text-slate-600">
-                  Send us a message on WhatsApp for directions or test information.
+                <h2 className="mt-4 text-base font-extrabold text-[#0B2C5F]">Address</h2>
+                <p className="mt-2 text-xs leading-relaxed text-slate-700 sm:text-sm">
+                  {CLINIC.address}
                 </p>
-                <div className="mt-3 font-mono text-lg font-extrabold text-[#0B6B3A]">
-                  {CLINIC.phoneRaw}
-                </div>
               </div>
               <a
-                href={CLINIC.whatsappUrl}
+                href={CLINIC.googleMapsShortUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="mt-5 inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[#0B6B3A] px-4 text-xs font-bold text-white hover:bg-[#08552E]"
               >
-                <MessageCircle className="h-4 w-4" /> Message on WhatsApp
+                <Navigation className="h-4 w-4" /> Get Directions
               </a>
             </div>
           </Reveal>
@@ -93,7 +90,7 @@ export function ContactPage() {
                 rel="noopener noreferrer"
                 className="mt-5 inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-4 text-xs font-bold text-slate-800 hover:bg-slate-50"
               >
-                <Navigation className="h-4 w-4 text-[#0041A2]" /> Open Google Maps
+                <ExternalLink className="h-4 w-4 text-[#0041A2]" /> Open Google Maps
               </a>
             </div>
           </Reveal>

@@ -21,7 +21,7 @@ export function GalleryPage() {
   return (
     <div>
       <SeoHead
-        title="Clinic Gallery | AL Doha Medical Center"
+        title="Photo Gallery | AL Doha Medical Center"
         description="Photos of AL Doha Medical Center in Banani, Dhaka including reception, pathology laboratory, and digital chest X-ray room."
         path="/gallery"
         keywords="AL Doha Medical Center photos, Banani medical center gallery, diagnostic lab photos Dhaka"
@@ -29,8 +29,8 @@ export function GalleryPage() {
       />
 
       <PageBanner
-        title="Clinic Gallery"
-        subtitle="Photos of our reception desk, laboratory, and digital X-ray room at Sainik Club, Banani."
+        title="Photo Gallery"
+        subtitle="Photos of our reception desk, pathology laboratory, and digital chest X-ray room at AL Doha Medical Center."
         breadcrumb="Gallery"
       />
 

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, NavLink, Outlet } from "react-router-dom";
-import { Clock, MapPin, Menu, MessageCircle, Phone, Search, X } from "lucide-react";
+import { Clock, MapPin, Menu, Phone, Search, X } from "lucide-react";
 import { CLINIC, PUBLIC_NAV } from "../config/clinic";
 
 export function PublicLayout() {
@@ -143,20 +143,12 @@ export function PublicLayout() {
                 </NavLink>
               ))}
             </nav>
-            <div className="space-y-2 border-t border-slate-200 p-4">
+            <div className="border-t border-slate-200 p-4">
               <a
                 href={`tel:${CLINIC.phoneTel}`}
                 className="flex h-10 items-center justify-center gap-2 rounded-lg bg-[#0041A2] text-xs font-bold text-white"
               >
                 <Phone className="h-3.5 w-3.5" /> Call {CLINIC.phoneRaw}
-              </a>
-              <a
-                href={CLINIC.whatsappUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex h-10 items-center justify-center gap-2 rounded-lg bg-[#0B6B3A] text-xs font-bold text-white"
-              >
-                <MessageCircle className="h-3.5 w-3.5" /> WhatsApp
               </a>
             </div>
           </aside>
@@ -186,8 +178,7 @@ export function PublicLayout() {
               </div>
             </div>
             <p className="text-xs leading-relaxed text-slate-300">
-              Overseas medical check-up center in Banani, Dhaka serving workers and travelers from
-              all over Bangladesh.
+              Overseas medical check-up center in Bangladesh.
             </p>
           </div>
 
@@ -226,7 +217,7 @@ export function PublicLayout() {
             <h3 className="text-xs font-bold uppercase tracking-wider text-white">Contact</h3>
             <p className="leading-relaxed text-slate-300">{CLINIC.address}</p>
             <p>
-              Phone / WhatsApp:{" "}
+              Phone:{" "}
               <a href={`tel:${CLINIC.phoneTel}`} className="font-semibold text-white hover:underline">
                 {CLINIC.phoneDisplay}
               </a>
@@ -254,18 +245,6 @@ export function PublicLayout() {
           </div>
         </div>
       </footer>
-
-      {/* Floating WhatsApp Button */}
-      <a
-        href={CLINIC.whatsappUrl}
-        target="_blank"
-        rel="noopener noreferrer"
-        aria-label="Chat on WhatsApp"
-        className="fixed bottom-5 right-5 z-40 inline-flex h-12 items-center gap-2 rounded-full bg-[#0B6B3A] px-4 text-xs font-bold text-white shadow-lg transition-transform hover:scale-105 hover:bg-[#08552E] print:hidden"
-      >
-        <MessageCircle className="h-5 w-5" />
-        <span className="hidden sm:inline">WhatsApp</span>
-      </a>
     </div>
   );
 }

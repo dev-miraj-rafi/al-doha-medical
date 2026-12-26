@@ -72,7 +72,7 @@ const ROUTES = [
   },
   {
     route: "/gallery",
-    title: "Clinic Gallery | AL Doha Medical Center",
+    title: "Photo Gallery | AL Doha Medical Center",
     description:
       "Photos of AL Doha Medical Center in Banani, Dhaka including reception, pathology laboratory, and digital chest X-ray room.",
     priority: "0.7",
@@ -81,7 +81,7 @@ const ROUTES = [
     route: "/contact",
     title: "Contact Us | AL Doha Medical Center Banani, Dhaka",
     description:
-      "Visit AL Doha Medical Center at House-82, Sainik Club, Banani, Dhaka-1213. Call or WhatsApp 01646560492 (Sat–Thu, 9:00 AM – 6:00 PM).",
+      "Visit AL Doha Medical Center at House-82, Sainik Club, Banani, Dhaka-1213. Call 01646560492 (Sat–Thu, 9:00 AM – 6:00 PM).",
     priority: "0.9",
   },
   {

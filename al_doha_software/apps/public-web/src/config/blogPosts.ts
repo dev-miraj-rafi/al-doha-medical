@@ -244,9 +244,9 @@ export const BLOG_POSTS: BlogPost[] = [
         heading: "What to Bring",
         paragraphs: ["Double-check your documents before leaving home:"],
         bullets: [
-          "Your original valid passport.",
-          "BOESL or agency slip (if you have one).",
-          "Glasses if you use them.",
+          "Your original valid passport and a photocopy of the first page.",
+          "Job visa slip or agency slip (if applicable).",
+          "Eyeglasses if you use them.",
         ],
       },
     ],

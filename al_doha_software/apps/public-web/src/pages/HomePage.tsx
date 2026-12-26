@@ -9,7 +9,6 @@ import {
   FlaskConical,
   Globe2,
   MapPin,
-  MessageCircle,
   Microscope,
   Phone,
   ScanLine,
@@ -56,10 +55,26 @@ const CORE_SERVICES = [
 ];
 
 const SIMPLE_STEPS = [
-  { step: "1", title: "Bring Your Passport", text: "Come with your original valid passport and any job or BOESL slip." },
-  { step: "2", title: "Desk Registration", text: "Quick photo and fingerprint registration at our Banani reception." },
-  { step: "3", title: "Lab, X-Ray & Doctor", text: "Complete blood test, urine test, chest X-ray, and doctor exam in one visit." },
-  { step: "4", title: "Check Report Online", text: "Search your Passport Number or Medical ID anytime to see your report." },
+  {
+    step: "1",
+    title: "Bring Your Passport",
+    text: "Come with your original valid passport and any travel or agency slip if applicable.",
+  },
+  {
+    step: "2",
+    title: "Desk Registration",
+    text: "Quick photo and fingerprint registration at our Banani reception.",
+  },
+  {
+    step: "3",
+    title: "Lab, X-Ray & Doctor",
+    text: "Complete blood test, urine test, chest X-ray, and doctor exam in one visit.",
+  },
+  {
+    step: "4",
+    title: "Check Report Online",
+    text: "Search your Passport Number or Medical ID anytime to see your report.",
+  },
 ];
 
 export function HomePage() {
@@ -69,16 +84,16 @@ export function HomePage() {
     <div>
       <SeoHead
         title="AL Doha Medical Center | Overseas Medical Check-Up Center in Bangladesh"
-        description="Check your medical report online by Passport Number or Medical ID. AL Doha Medical Center in Banani, Dhaka is a Government-approved medical center serving applicants from all over Bangladesh."
+        description="Check your medical report online by Passport Number or Medical ID. AL Doha Medical Center is a Government-approved overseas medical check-up center in Bangladesh."
         path="/"
         keywords="AL Doha Medical Center, medical report check online Bangladesh, overseas medical checkup Bangladesh, BOESL Jordan medical center Dhaka, Banani medical center"
         jsonLd={buildClinicJsonLd()}
       />
 
-      {/* 1. FIRST ON HOME PAGE: Official Header + Single-Box Report Search */}
+      {/* 1. FIRST ON HOME PAGE: Official Split Hero + Single-Box Report Search */}
       <ReportCheckSection />
 
-      {/* 2. SECOND ON HOME PAGE: Google Map & Banani Location */}
+      {/* 2. SECOND ON HOME PAGE: Google Map & Location */}
       <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
         <Reveal>
           <div className="grid items-stretch gap-6 lg:grid-cols-12">
@@ -115,8 +130,8 @@ export function HomePage() {
                   Visit Our Medical Center
                 </h2>
                 <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
-                  Our center is located beside Sainik Club in Banani, Dhaka — easy to reach from
-                  Airport Road, Kakoli, Mohakhali, and all districts of Bangladesh.
+                  Located beside Sainik Club in Banani, Dhaka — easy to reach from Airport Road,
+                  Kakoli, Mohakhali, and all districts of Bangladesh.
                 </p>
 
                 <div className="mt-5 space-y-3 text-sm">
@@ -134,7 +149,7 @@ export function HomePage() {
                     <Phone className="mt-0.5 h-4 w-4 shrink-0 text-[#0B6B3A]" />
                     <div>
                       <div className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
-                        Phone &amp; WhatsApp
+                        Phone
                       </div>
                       <a
                         href={`tel:${CLINIC.phoneTel}`}
@@ -168,12 +183,10 @@ export function HomePage() {
                   <MapPin className="h-4 w-4" /> Directions
                 </a>
                 <a
-                  href={CLINIC.whatsappUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
+                  href={`tel:${CLINIC.phoneTel}`}
                   className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[#0B6B3A] px-4 text-xs font-bold text-white hover:bg-[#08552E]"
                 >
-                  <MessageCircle className="h-4 w-4" /> WhatsApp
+                  <Phone className="h-4 w-4" /> Call {CLINIC.phoneRaw}
                 </a>
               </div>
             </div>
@@ -181,7 +194,7 @@ export function HomePage() {
         </Reveal>
       </section>
 
-      {/* 3. ABOUT US & APPROVALS (Natural, Human Section Below) */}
+      {/* 3. ABOUT US & APPROVALS */}
       <section className="border-y border-slate-200 bg-white py-12">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <Reveal>
@@ -293,25 +306,25 @@ export function HomePage() {
         </div>
       </section>
 
-      {/* 5. CLINIC GALLERY */}
+      {/* 5. CENTER PHOTO GALLERY */}
       <section className="border-t border-slate-200 bg-white py-12">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <Reveal>
             <div className="flex flex-wrap items-end justify-between gap-4">
               <div>
                 <h2 className="text-2xl font-extrabold text-[#0B2C5F] sm:text-3xl">
-                  Our Clinic Gallery
+                  Center Photo Gallery
                 </h2>
                 <p className="mt-1 text-sm text-slate-600">
-                  Reception desk, pathology laboratory, and digital X-ray room at AL Doha Medical
-                  Center.
+                  Reception desk, pathology laboratory, and digital chest X-ray room at AL Doha
+                  Medical Center.
                 </p>
               </div>
               <Link
                 to="/gallery"
                 className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-800 hover:bg-slate-50"
               >
-                <span>View Gallery</span>
+                <span>View All Photos</span>
                 <ArrowRight className="h-3.5 w-3.5" />
               </Link>
             </div>
