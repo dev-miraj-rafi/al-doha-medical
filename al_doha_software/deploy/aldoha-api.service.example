@@ -1,0 +1,28 @@
+# AL Doha Medical Center — Production systemd unit (Ubuntu 24.04 LTS, 1 vCPU / 2 GB RAM VPS)
+# Place at /etc/systemd/system/aldoha-api.service
+# Enable & start: sudo systemctl daemon-reload && sudo systemctl enable --now aldoha-api
+
+[Unit]
+Description=AL Doha Medical Center API Service
+After=network.target postgresql.service
+Requires=postgresql.service
+
+[Service]
+Type=simple
+User=aldoha
+Group=aldoha
+WorkingDirectory=/opt/aldoha/al_doha_software/apps/api
+Environment=NODE_ENV=production
+Environment=NODE_OPTIONS=--max-old-space-size=512
+EnvironmentFile=/opt/aldoha/al_doha_software/apps/api/.env
+ExecStart=/usr/bin/node dist/server.js
+Restart=always
+RestartSec=3
+MemoryMax=768M
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/aldoha
+
+[Install]
+WantedBy=multi-user.target
