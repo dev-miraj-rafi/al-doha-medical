@@ -29,9 +29,16 @@ export function createApp() {
   app.set("trust proxy", 1);
   app.use(requestIdMiddleware);
   app.use(helmet());
+  const allowedOrigins = new Set([env.webOrigin, env.publicWebOrigin]);
   app.use(
     cors({
-      origin: env.webOrigin,
+      origin: (origin, callback) => {
+        if (!origin || allowedOrigins.has(origin)) {
+          callback(null, true);
+        } else {
+          callback(null, false);
+        }
+      },
       credentials: true,
     })
   );

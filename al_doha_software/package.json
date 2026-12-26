@@ -5,15 +5,17 @@
   "workspaces": [
     "packages/shared",
     "apps/api",
-    "apps/web"
+    "apps/web",
+    "apps/public-web"
   ],
   "scripts": {
     "dev:api": "npm run dev --workspace=@aldoha/api",
     "dev:web": "npm run dev --workspace=@aldoha/web",
+    "dev:public": "npm run dev --workspace=@aldoha/public-web",
     "dev:bridge": "apps\\windows-bridge\\src\\ALDoha.Bridge.Service\\bin\\Release\\net8.0-windows\\win-x64\\ALDoha.Bridge.Service.exe",
-    "build": "npm run build --workspace=@aldoha/shared && npm run build --workspace=@aldoha/api && npm run build --workspace=@aldoha/web",
+    "build": "npm run build --workspace=@aldoha/shared && npm run build --workspace=@aldoha/api && npm run build --workspace=@aldoha/web && npm run build --workspace=@aldoha/public-web",
     "test": "npm run test --workspace=@aldoha/shared && npm run test --workspace=@aldoha/api",
-    "typecheck": "npm run typecheck --workspace=@aldoha/shared && npm run typecheck --workspace=@aldoha/api && npm run typecheck --workspace=@aldoha/web",
+    "typecheck": "npm run typecheck --workspace=@aldoha/shared && npm run typecheck --workspace=@aldoha/api && npm run typecheck --workspace=@aldoha/web && npm run typecheck --workspace=@aldoha/public-web",
     "db:migrate": "npm run db:migrate --workspace=@aldoha/api",
     "db:seed": "npm run db:seed --workspace=@aldoha/api",
     "db:seed:final": "npm run db:seed:final --workspace=@aldoha/api"

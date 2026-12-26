@@ -202,5 +202,54 @@ describe("Phase 4 Five Blank-A4 Print Formats, Snapshots, Delivery & Public Veri
     expect(
       (await itUser.get("/api/print/branding/house82_letterhead_v1.jpg")).status
     ).toBe(200);
+
+    // 8. Public Report Check (Passport + Medical ID) enforces EM* -> ONLINE_SIGN and non-EM -> ONLINE_QR
+    const nonEmCheck = await request(app)
+      .post("/api/public/report-check")
+      .send({ passportNo: "p40404040", regNo: "f-26-4040" });
+    expect(nonEmCheck.status).toBe(200);
+    expect(nonEmCheck.body.found).toBe(true);
+    expect(nonEmCheck.body.reportFormat).toBe("ONLINE_QR");
+    expect(nonEmCheck.body.medical_status).toBe("FIT");
+    expect(nonEmCheck.body.media.letterheadUrl).toContain("/api/public/media/");
+    expect(nonEmCheck.body.media.doctorSignUrl).toBeNull();
+    expect(nonEmCheck.body.media.officeSealUrl).toBeNull();
+    expect(nonEmCheck.body.report.case.receipt).toBeUndefined();
+
+    // Wrong passport + valid regNo must NOT find report
+    const mismatchCheck = await request(app)
+      .post("/api/public/report-check")
+      .send({ passportNo: "WRONG999", regNo: "F-26-4040" });
+    expect(mismatchCheck.status).toBe(200);
+    expect(mismatchCheck.body.found).toBe(false);
+    expect(mismatchCheck.body.status).toBe("NOT_FOUND");
+
+    // Case starting with 'EM' returns ONLINE_SIGN with signed doctor signature & seal URLs
+    const emCaseRes = await itUser
+      .post("/api/cases")
+      .set("x-csrf-token", itCsrf)
+      .send({
+        regNo: "EM-26-1230",
+        regDate: "2026-12-16",
+        countryId,
+        fullName: "EM SIGNED PATIENT",
+        passportNo: "EM12301230",
+        nationality: "BANGLADESHI",
+        medicalStatus: "FIT",
+      });
+    expect(emCaseRes.status).toBe(201);
+
+    const emCheck = await request(app)
+      .post("/api/public/report-check")
+      .send({ passportNo: "EM12301230", regNo: "em-26-1230" });
+    expect(emCheck.status).toBe(200);
+    expect(emCheck.body.found).toBe(true);
+    expect(emCheck.body.reportFormat).toBe("ONLINE_SIGN");
+    expect(emCheck.body.media.doctorSignUrl).toContain("/api/public/media/");
+    expect(emCheck.body.media.officeSealUrl).toContain("/api/public/media/");
+
+    // Signed letterhead media URL works; tampered media token is rejected (403)
+    expect((await request(app).get(emCheck.body.media.letterheadUrl)).status).toBe(200);
+    expect((await request(app).get("/api/public/media/tampered.signature")).status).toBe(403);
   });
 });

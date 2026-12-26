@@ -1,0 +1,66 @@
+# AL Doha Medical Center — Production Caddyfile (Spaceship 1 vCPU / 2 GB RAM VPS)
+# Replace yourdomain.com with your real domain before placing at /etc/caddy/Caddyfile
+# Reload with: sudo caddy validate --config /etc/caddy/Caddyfile && sudo systemctl reload caddy
+
+www.yourdomain.com {
+	redir https://yourdomain.com{uri} permanent
+}
+
+# 1. Public Website (Static Pre-Rendered SEO + Public Report Check API)
+yourdomain.com {
+	encode zstd gzip
+
+	header {
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		X-Frame-Options "SAMEORIGIN"
+		-Server
+	}
+
+	# Expose ONLY public report-check, QR verify, and signed media endpoints on the public domain
+	handle /api/public/* {
+		reverse_proxy 127.0.0.1:4000
+	}
+
+	handle /assets/* {
+		root * /var/www/aldoha-public
+		header Cache-Control "public, max-age=31536000, immutable"
+		file_server
+	}
+
+	handle {
+		root * /var/www/aldoha-public
+		# Serve pre-rendered SEO HTML folders (/about/index.html, /blog/*/index.html) before SPA fallback
+		try_files {path} {path}/index.html /index.html
+		file_server
+	}
+}
+
+# 2. Internal Clinic Portal (Staff Only — Hidden From Search Engines)
+portal.yourdomain.com {
+	encode zstd gzip
+
+	header {
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		X-Frame-Options "DENY"
+		X-Robots-Tag "noindex, nofollow, noarchive"
+		-Server
+	}
+
+	handle /api/* {
+		reverse_proxy 127.0.0.1:4000
+	}
+
+	handle /assets/* {
+		root * /var/www/aldoha-portal
+		header Cache-Control "public, max-age=31536000, immutable"
+		file_server
+	}
+
+	handle {
+		root * /var/www/aldoha-portal
+		try_files {path} /index.html
+		file_server
+	}
+}

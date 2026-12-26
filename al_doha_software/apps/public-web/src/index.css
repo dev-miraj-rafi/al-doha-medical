@@ -1,0 +1,105 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 5rem;
+}
+
+body {
+  font-family: "Plus Jakarta Sans", Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+    sans-serif;
+  background-color: #f5f8fc;
+  color: #0f172a;
+  overflow-x: hidden;
+}
+
+/* Smooth scroll-reveal utility (prefers-reduced-motion safe) */
+.reveal-base {
+  opacity: 0;
+  transform: translateY(18px);
+  transition:
+    opacity 520ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 520ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.reveal-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal-base {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+}
+
+/* Verified Blank-A4 Online Report Print & Screen Sheet (Matches Internal Software 1:1) */
+.public-a4-sheet {
+  width: 210mm;
+  min-height: 297mm;
+  padding: 9mm 11mm 8mm 11mm;
+  background: #ffffff;
+  color: #000000;
+  font-family: Helvetica, Arial, sans-serif;
+  box-sizing: border-box;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+.public-a4-sheet table {
+  border-collapse: collapse;
+}
+
+.a4-online-cell {
+  border: 1px solid #000000;
+  padding: 2px 5px;
+  line-height: 1.22;
+  font-size: 9.2px;
+  vertical-align: middle;
+  color: #000000;
+  box-sizing: border-box;
+}
+
+.a4-online-head {
+  border: 1px solid #000000;
+  padding: 2px 4px;
+  line-height: 1.2;
+  font-size: 9.2px;
+  font-weight: 700;
+  text-align: center;
+  vertical-align: middle;
+  color: #000000;
+  box-sizing: border-box;
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 0;
+  }
+
+  body * {
+    visibility: hidden;
+  }
+
+  .public-a4-print-root,
+  .public-a4-print-root * {
+    visibility: visible;
+  }
+
+  .public-a4-print-root {
+    position: fixed;
+    left: 0;
+    top: 0;
+    width: 210mm !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    box-shadow: none !important;
+    border: none !important;
+    transform: none !important;
+  }
+}

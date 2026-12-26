@@ -5,6 +5,7 @@ export const env = {
   nodeEnv: process.env.NODE_ENV ?? "development",
   port: Number(process.env.PORT ?? 4000),
   webOrigin: process.env.WEB_ORIGIN ?? "http://localhost:5173",
+  publicWebOrigin: process.env.PUBLIC_WEB_ORIGIN ?? "http://localhost:5174",
   databaseUrl:
     process.env.DATABASE_URL ??
     "postgresql://postgres:postgres@localhost:5432/aldoha_dev?schema=public",
