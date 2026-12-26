@@ -203,26 +203,35 @@ describe("Phase 4 Five Blank-A4 Print Formats, Snapshots, Delivery & Public Veri
       (await itUser.get("/api/print/branding/house82_letterhead_v1.jpg")).status
     ).toBe(200);
 
-    // 8. Public Report Check (Passport + Medical ID) enforces EM* -> ONLINE_SIGN and non-EM -> ONLINE_QR
-    const nonEmCheck = await request(app)
+    // 8. Public Report Check (Single box: Passport OR Medical ID) enforces EM* -> ONLINE_SIGN and non-EM -> ONLINE_QR
+    const byIdCheck = await request(app)
       .post("/api/public/report-check")
-      .send({ passportNo: "p40404040", regNo: "f-26-4040" });
-    expect(nonEmCheck.status).toBe(200);
-    expect(nonEmCheck.body.found).toBe(true);
-    expect(nonEmCheck.body.reportFormat).toBe("ONLINE_QR");
-    expect(nonEmCheck.body.medical_status).toBe("FIT");
-    expect(nonEmCheck.body.media.letterheadUrl).toContain("/api/public/media/");
-    expect(nonEmCheck.body.media.doctorSignUrl).toBeNull();
-    expect(nonEmCheck.body.media.officeSealUrl).toBeNull();
-    expect(nonEmCheck.body.report.case.receipt).toBeUndefined();
+      .send({ query: "f-26-4040" });
+    expect(byIdCheck.status).toBe(200);
+    expect(byIdCheck.body.found).toBe(true);
+    expect(byIdCheck.body.reportFormat).toBe("ONLINE_QR");
+    expect(byIdCheck.body.medical_status).toBe("FIT");
+    expect(byIdCheck.body.media.letterheadUrl).toContain("/api/public/media/");
+    expect(byIdCheck.body.media.doctorSignUrl).toBeNull();
+    expect(byIdCheck.body.media.officeSealUrl).toBeNull();
+    expect(byIdCheck.body.report.case.receipt).toBeUndefined();
 
-    // Wrong passport + valid regNo must NOT find report
-    const mismatchCheck = await request(app)
+    // Search by Passport Number alone returns the same report cleanly
+    const byPassportCheck = await request(app)
       .post("/api/public/report-check")
-      .send({ passportNo: "WRONG999", regNo: "F-26-4040" });
-    expect(mismatchCheck.status).toBe(200);
-    expect(mismatchCheck.body.found).toBe(false);
-    expect(mismatchCheck.body.status).toBe("NOT_FOUND");
+      .send({ query: "p40404040" });
+    expect(byPassportCheck.status).toBe(200);
+    expect(byPassportCheck.body.found).toBe(true);
+    expect(byPassportCheck.body.reg_no).toBe("F-26-4040");
+    expect(byPassportCheck.body.reportFormat).toBe("ONLINE_QR");
+
+    // Unknown ID/Passport returns NOT_FOUND
+    const unknownCheck = await request(app)
+      .post("/api/public/report-check")
+      .send({ query: "UNKNOWN999999" });
+    expect(unknownCheck.status).toBe(200);
+    expect(unknownCheck.body.found).toBe(false);
+    expect(unknownCheck.body.status).toBe("NOT_FOUND");
 
     // Case starting with 'EM' returns ONLINE_SIGN with signed doctor signature & seal URLs
     const emCaseRes = await itUser
@@ -241,7 +250,7 @@ describe("Phase 4 Five Blank-A4 Print Formats, Snapshots, Delivery & Public Veri
 
     const emCheck = await request(app)
       .post("/api/public/report-check")
-      .send({ passportNo: "EM12301230", regNo: "em-26-1230" });
+      .send({ query: "em-26-1230" });
     expect(emCheck.status).toBe(200);
     expect(emCheck.body.found).toBe(true);
     expect(emCheck.body.reportFormat).toBe("ONLINE_SIGN");

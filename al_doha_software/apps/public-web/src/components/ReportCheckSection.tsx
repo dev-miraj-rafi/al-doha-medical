@@ -1,51 +1,50 @@
 import { useState, type FormEvent } from "react";
 import {
-  AlertTriangle,
+  AlertCircle,
   CheckCircle2,
   Clock,
-  FileSearch,
+  Loader2,
   Printer,
   RotateCcw,
-  ShieldCheck,
+  Search,
   XCircle,
 } from "lucide-react";
 import { CLINIC } from "../config/clinic";
-import { PublicOnlineReport, type PublicReportCheckResponse } from "./PublicOnlineReport";
+import {
+  PublicOnlineReport,
+  type PublicReportCheckResponse,
+} from "./PublicOnlineReport";
 
-function statusBannerStyle(medicalStatus: string | undefined) {
+function getStatusBannerStyle(medicalStatus?: string) {
   const s = (medicalStatus ?? "").toUpperCase();
   if (s === "FIT") {
     return {
-      wrap: "border-emerald-300 bg-emerald-50 text-emerald-950",
+      bg: "bg-emerald-50 border-emerald-300 text-emerald-950",
       pill: "bg-emerald-600 text-white",
       icon: CheckCircle2,
-      iconColor: "text-emerald-600",
       label: "FIT",
     };
   }
   if (s === "UNFIT") {
     return {
-      wrap: "border-rose-300 bg-rose-50 text-rose-950",
-      pill: "bg-rose-600 text-white",
+      bg: "bg-red-50 border-red-300 text-red-950",
+      pill: "bg-red-600 text-white",
       icon: XCircle,
-      iconColor: "text-rose-600",
       label: "UNFIT",
     };
   }
   if (s.includes("HELD")) {
     return {
-      wrap: "border-amber-300 bg-amber-50 text-amber-950",
+      bg: "bg-amber-50 border-amber-300 text-amber-950",
       pill: "bg-amber-600 text-white",
-      icon: AlertTriangle,
-      iconColor: "text-amber-600",
+      icon: AlertCircle,
       label: "HELD UP",
     };
   }
   return {
-    wrap: "border-blue-200 bg-blue-50 text-slate-900",
-    pill: "bg-brand-600 text-white",
+    bg: "bg-blue-50 border-blue-300 text-blue-950",
+    pill: "bg-[#0041A2] text-white",
     icon: Clock,
-    iconColor: "text-brand-600",
     label: s || "PENDING",
   };
 }
@@ -57,60 +56,53 @@ export function VerifiedReportResultView({
   result: PublicReportCheckResponse;
   onReset?: () => void;
 }) {
-  if (!result.found || result.status === "NOT_FOUND") {
+  if (!result.found) {
     return (
-      <div className="mt-6 rounded-2xl border border-rose-200 bg-rose-50/90 p-5 text-center shadow-sm">
-        <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-rose-100 text-rose-600">
-          <XCircle className="h-6 w-6" />
-        </div>
-        <h3 className="mt-3 text-base font-bold text-rose-950">Medical Report Not Found</h3>
-        <p className="mx-auto mt-1 max-w-lg text-sm text-rose-800">
-          No active medical report matched that Passport Number and Medical ID. Please check both
-          entries carefully or call{" "}
-          <a href={`tel:${CLINIC.phoneTel}`} className="font-bold underline">
-            {CLINIC.phoneRaw}
-          </a>
-          .
-        </p>
+      <div className="rounded-xl border border-amber-200 bg-amber-50 p-5 text-center text-sm font-semibold text-amber-900">
+        No medical report found. Please check your Passport Number or Medical ID, or call{" "}
+        {CLINIC.phoneRaw}.
       </div>
     );
   }
 
   if (result.status === "REVOKED") {
     return (
-      <div className="mt-6 rounded-2xl border border-rose-300 bg-rose-50 p-5 text-center shadow-sm">
-        <h3 className="text-base font-bold text-rose-900">Report Revoked</h3>
-        <p className="mt-1 text-sm text-rose-800">
-          Report <span className="font-mono font-bold">{result.reg_no}</span> has been revoked by{" "}
-          {result.center_name ?? CLINIC.name}.
-        </p>
+      <div className="rounded-xl border border-red-200 bg-red-50 p-5 text-center text-sm font-semibold text-red-800">
+        This report ({result.reg_no}) has been revoked. Please contact {CLINIC.name} at{" "}
+        {CLINIC.phoneRaw}.
       </div>
     );
   }
 
-  const banner = statusBannerStyle(result.medical_status);
-  const StatusIcon = banner.icon;
-  const withSign = result.reportFormat === "ONLINE_SIGN";
+  const statusMeta = getStatusBannerStyle(result.medical_status);
 
   return (
-    <div className="mt-7 space-y-5">
-      {/* 1-Line Instant Status Banner */}
+    <div>
+      {/* 1-Line Fitness Status Banner */}
       <div
-        className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-5 py-4 shadow-sm print:hidden ${banner.wrap}`}
+        className={`mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border px-5 py-4 shadow-sm print:hidden ${statusMeta.bg}`}
       >
         <div className="flex flex-wrap items-center gap-3">
-          <StatusIcon className={`h-6 w-6 shrink-0 ${banner.iconColor}`} />
           <span
-            className={`inline-flex items-center rounded-full px-3.5 py-1 text-xs font-extrabold tracking-wider ${banner.pill}`}
+            className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 text-sm font-extrabold tracking-wide ${statusMeta.pill}`}
           >
-            {banner.label}
+            <statusMeta.icon className="h-4 w-4" />
+            <span>{statusMeta.label}</span>
           </span>
-          <div className="text-sm font-semibold">
+          <div className="text-sm font-bold">
             <span>{result.patient_name}</span>
-            <span className="mx-2 opacity-40">&middot;</span>
-            <span className="font-mono text-xs">{result.reg_no}</span>
-            <span className="mx-2 opacity-40">&middot;</span>
-            <span className="font-mono text-xs">Passport: {result.passport_no}</span>
+            {result.reg_no && (
+              <>
+                <span className="mx-2 opacity-40">&middot;</span>
+                <span className="font-mono">{result.reg_no}</span>
+              </>
+            )}
+            {result.passport_no && (
+              <>
+                <span className="mx-2 opacity-40">&middot;</span>
+                <span className="font-mono">Passport: {result.passport_no}</span>
+              </>
+            )}
             {result.destination_country && (
               <>
                 <span className="mx-2 opacity-40">&middot;</span>
@@ -118,18 +110,13 @@ export function VerifiedReportResultView({
               </>
             )}
           </div>
-          {result.status === "EXPIRED" && (
-            <span className="rounded-full bg-slate-800 px-2.5 py-0.5 text-[11px] font-bold text-white">
-              EXPIRED ({result.expiry_date})
-            </span>
-          )}
         </div>
 
         <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={() => window.print()}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 text-xs font-bold text-white shadow-sm transition-colors hover:bg-slate-800"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 text-xs font-bold text-white hover:bg-slate-800"
           >
             <Printer className="h-3.5 w-3.5" /> Print Report
           </button>
@@ -137,7 +124,7 @@ export function VerifiedReportResultView({
             <button
               type="button"
               onClick={onReset}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-xs font-bold text-slate-700 hover:bg-slate-50"
             >
               <RotateCcw className="h-3.5 w-3.5" /> New Search
             </button>
@@ -145,178 +132,183 @@ export function VerifiedReportResultView({
         </div>
       </div>
 
-      {/* Full Official HTML Medical Report (Exact Internal A4 Format) */}
+      {/* Full Blank-A4 Online HTML Report */}
       {result.report && result.media && (
-        <PublicOnlineReport report={result.report} media={result.media} withSign={withSign} />
+        <PublicOnlineReport
+          report={result.report}
+          media={result.media}
+          withSign={result.reportFormat === "ONLINE_SIGN"}
+        />
       )}
     </div>
   );
 }
 
 export function ReportCheckSection() {
-  const [passportNo, setPassportNo] = useState("");
-  const [regNo, setRegNo] = useState("");
+  const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [notFound, setNotFound] = useState(false);
   const [result, setResult] = useState<PublicReportCheckResponse | null>(null);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    setErrorMsg(null);
-    const p = passportNo.trim();
-    const r = regNo.trim();
-    if (!p || !r) {
-      setErrorMsg("Please enter both your Passport Number and Medical ID.");
+    const cleaned = query.trim();
+    if (!cleaned) {
+      setErrorMsg("Please enter your Passport Number or Medical ID.");
       return;
     }
 
     setLoading(true);
+    setErrorMsg(null);
+    setNotFound(false);
+    setResult(null);
+
     try {
       const res = await fetch("/api/public/report-check", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ passportNo: p, regNo: r }),
+        body: JSON.stringify({ query: cleaned }),
       });
-      const body = (await res.json()) as PublicReportCheckResponse;
+      const data = (await res.json()) as PublicReportCheckResponse & { error?: string };
       if (!res.ok) {
-        setErrorMsg(body.error ?? "Unable to check report right now. Please try again.");
-        setResult(null);
+        setErrorMsg(data?.error || "Could not check the report right now. Please try again.");
         return;
       }
-      setResult(body);
+      if (!data.found) {
+        setNotFound(true);
+        return;
+      }
+      setResult(data);
     } catch {
-      setErrorMsg("Network error while checking report. Please try again.");
-      setResult(null);
+      setErrorMsg("Network error. Please check your internet connection and try again.");
     } finally {
       setLoading(false);
     }
   }
 
+  function handleReset() {
+    setQuery("");
+    setResult(null);
+    setNotFound(false);
+    setErrorMsg(null);
+  }
+
   return (
     <section
       id="report-check"
-      className="relative overflow-hidden border-b border-slate-200/80 bg-gradient-to-b from-[#071a3c] via-[#0a2a66] to-[#0d3b8c] pb-14 pt-12 text-white sm:pb-16 sm:pt-14"
+      className="border-b border-slate-200 bg-gradient-to-b from-[#EDF3FA] via-[#F7FAFE] to-white"
     >
-      {/* Subtle architectural background glow */}
-      <div
-        className="pointer-events-none absolute inset-0 opacity-20"
-        style={{
-          backgroundImage:
-            "radial-gradient(circle at 20% 20%, rgba(56, 189, 248, 0.35), transparent 45%), radial-gradient(circle at 80% 15%, rgba(16, 185, 129, 0.3), transparent 40%)",
-        }}
-      />
-
-      <div className="relative mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-        <div className="mx-auto max-w-3xl text-center">
-          <div className="inline-flex flex-wrap items-center justify-center gap-2 rounded-full border border-white/15 bg-white/10 px-4 py-1.5 text-xs font-semibold text-blue-100 backdrop-blur">
-            <ShieldCheck className="h-4 w-4 text-emerald-300" />
-            <span>Government Approved &middot; BOESL Approved (Jordan) &middot; Worldwide Medicals</span>
+      {/* Official Institutional Header + Single-Box Report Search */}
+      <div className="mx-auto max-w-5xl px-4 pb-12 pt-8 sm:px-6 sm:pb-14 sm:pt-10 lg:px-8 print:hidden">
+        {/* Official Clinic Masthead */}
+        <div className="flex flex-col items-center text-center">
+          <div className="flex flex-col items-center gap-3 sm:flex-row sm:gap-4">
+            <img
+              src={CLINIC.logoUrl}
+              alt="AL Doha Medical Center Official Logo"
+              className="h-20 w-20 rounded-full bg-white p-1 shadow-sm ring-1 ring-slate-200 sm:h-[84px] sm:w-[84px]"
+            />
+            <div className="text-center sm:text-left">
+              <h1 className="text-2xl font-extrabold tracking-tight text-[#0B2C5F] sm:text-3xl lg:text-4xl">
+                {CLINIC.name}
+              </h1>
+              <p className="mt-1 font-['Noto_Sans_Bengali',sans-serif] text-xl font-bold text-[#0B6B3A] sm:text-2xl">
+                {CLINIC.banglaName}
+              </p>
+            </div>
           </div>
 
-          <h1 className="mt-5 text-3xl font-extrabold tracking-tight text-white sm:text-4xl lg:text-[42px] lg:leading-[1.15]">
-            AL Doha Medical Center
-            <span className="mt-1 block text-lg font-semibold text-blue-200 sm:text-xl">
-              Overseas &amp; Foreign Employment Health Check-Up Center — Banani, Dhaka
+          {/* Official Government Approved Seal */}
+          <div className="mt-4 inline-flex items-center gap-2.5 rounded-full border border-emerald-200 bg-white px-4 py-1.5 shadow-2xs">
+            <img
+              src={CLINIC.bdGovtSealUrl}
+              alt="Government of the People's Republic of Bangladesh Seal"
+              className="h-7 w-7 shrink-0 object-contain"
+            />
+            <span className="text-xs font-bold text-slate-800 sm:text-sm">
+              Government Approved Medical Center
             </span>
-          </h1>
+          </div>
 
-          <p className="mx-auto mt-3 max-w-2xl text-sm leading-relaxed text-blue-100/90 sm:text-[15px]">
-            Verify your official medical fitness status and view your complete digital medical
-            report instantly using your Passport Number and Medical ID.
+          <p className="mt-3 max-w-xl text-sm text-slate-600">
+            Overseas medical check-up center in Banani, Dhaka serving applicants from all over
+            Bangladesh.
           </p>
         </div>
 
-        {/* Report Check Search Card */}
-        <div className="mx-auto mt-8 max-w-3xl rounded-2xl border border-white/15 bg-white p-5 text-slate-900 shadow-2xl sm:p-6">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-50 text-brand-600">
-                <FileSearch className="h-4 w-4" />
-              </span>
-              <div>
-                <h2 className="text-base font-extrabold text-slate-900">
-                  Online Medical Report Check
-                </h2>
-                <p className="text-xs text-slate-500">
-                  Enter both Passport Number and Medical ID to verify your report
-                </p>
-              </div>
-            </div>
-            <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700 ring-1 ring-emerald-200">
-              24/7 Instant Verification
-            </span>
+        {/* Single-Box Online Medical Report Search */}
+        <div className="mx-auto mt-7 max-w-2xl rounded-xl border border-slate-200 bg-white p-5 shadow-md sm:p-6">
+          <div className="text-center sm:text-left">
+            <h2 className="text-base font-bold text-slate-900 sm:text-lg">
+              Online Medical Report Check
+            </h2>
+            <p className="mt-0.5 text-xs text-slate-500 sm:text-sm">
+              Enter your Passport Number or Medical ID to view your medical status and report.
+            </p>
           </div>
 
-          <form onSubmit={(e) => void handleSubmit(e)} className="grid gap-3 sm:grid-cols-12">
-            <div className="sm:col-span-5">
-              <label
-                htmlFor="rc-passport"
-                className="mb-1 block text-xs font-bold uppercase tracking-wide text-slate-600"
-              >
-                Passport Number *
-              </label>
+          <form onSubmit={handleSubmit} className="mt-4 flex flex-col gap-3 sm:flex-row">
+            <div className="relative flex-1">
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <input
-                id="rc-passport"
+                id="public-report-query"
                 type="text"
-                value={passportNo}
-                onChange={(e) => setPassportNo(e.target.value)}
                 autoComplete="off"
-                required
-                className="h-11 w-full rounded-xl border border-slate-300 bg-slate-50/70 px-3.5 font-mono text-sm font-semibold uppercase text-slate-900 outline-none transition-all focus:border-brand-600 focus:bg-white focus:ring-2 focus:ring-brand-600/20"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Enter Passport Number or Medical ID"
+                aria-label="Passport Number or Medical ID"
+                className="h-12 w-full rounded-lg border border-slate-300 bg-white pl-10 pr-3.5 text-sm font-semibold uppercase tracking-wide text-slate-900 placeholder:font-normal placeholder:normal-case placeholder:tracking-normal placeholder:text-slate-400 focus:border-[#0041A2] focus:outline-none focus:ring-2 focus:ring-[#0041A2]/20"
               />
             </div>
 
-            <div className="sm:col-span-4">
-              <label
-                htmlFor="rc-regno"
-                className="mb-1 block text-xs font-bold uppercase tracking-wide text-slate-600"
-              >
-                Medical ID *
-              </label>
-              <input
-                id="rc-regno"
-                type="text"
-                value={regNo}
-                onChange={(e) => setRegNo(e.target.value)}
-                autoComplete="off"
-                required
-                className="h-11 w-full rounded-xl border border-slate-300 bg-slate-50/70 px-3.5 font-mono text-sm font-semibold uppercase text-slate-900 outline-none transition-all focus:border-brand-600 focus:bg-white focus:ring-2 focus:ring-brand-600/20"
-              />
-            </div>
-
-            <div className="flex items-end sm:col-span-3">
-              <button
-                type="submit"
-                disabled={loading}
-                className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-brand-600 px-4 text-sm font-bold text-white shadow-md transition-all hover:bg-brand-700 active:scale-[0.98] disabled:opacity-60"
-              >
-                <FileSearch className="h-4 w-4" />
-                <span>{loading ? "Checking..." : "Check Report"}</span>
-              </button>
-            </div>
+            <button
+              type="submit"
+              disabled={loading}
+              className="inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-lg bg-[#0041A2] px-6 text-sm font-bold text-white transition-colors hover:bg-[#00317D] disabled:opacity-60"
+            >
+              {loading ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <span>Checking...</span>
+                </>
+              ) : (
+                <>
+                  <Search className="h-4 w-4" />
+                  <span>Check Report</span>
+                </>
+              )}
+            </button>
           </form>
 
           {errorMsg && (
-            <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800">
-              {errorMsg}
+            <div className="mt-3 flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-semibold text-red-700">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>{errorMsg}</span>
+            </div>
+          )}
+
+          {notFound && (
+            <div className="mt-3 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-semibold text-amber-900">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+              <span>
+                No report found for this Passport Number or Medical ID. Please check the number
+                carefully or call {CLINIC.phoneRaw}.
+              </span>
             </div>
           )}
         </div>
-
-        {/* Full Verified Report Output Container */}
-        {result && (
-          <div className="mx-auto mt-6 max-w-5xl rounded-2xl bg-white/95 p-4 text-slate-900 shadow-2xl sm:p-6">
-            <VerifiedReportResultView
-              result={result}
-              onReset={() => {
-                setResult(null);
-                setPassportNo("");
-                setRegNo("");
-              }}
-            />
-          </div>
-        )}
       </div>
+
+      {/* Live Result Area: 1-Line Status Banner + Full Blank-A4 HTML Report Below */}
+      {result && (
+        <div className="border-t border-slate-200 bg-slate-100 py-8 print:border-0 print:bg-white print:py-0">
+          <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 print:max-w-none print:px-0">
+            <VerifiedReportResultView result={result} onReset={handleReset} />
+          </div>
+        </div>
+      )}
     </section>
   );
 }

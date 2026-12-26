@@ -1,35 +1,25 @@
 import { useState } from "react";
 import { Link, NavLink, Outlet } from "react-router-dom";
-import {
-  Clock,
-  FileSearch,
-  HeartPulse,
-  MapPin,
-  Menu,
-  MessageCircle,
-  Phone,
-  ShieldCheck,
-  X,
-} from "lucide-react";
+import { Clock, MapPin, Menu, MessageCircle, Phone, Search, X } from "lucide-react";
 import { CLINIC, PUBLIC_NAV } from "../config/clinic";
 
 export function PublicLayout() {
   const [mobileOpen, setMobileOpen] = useState(false);
 
   return (
-    <div className="flex min-h-screen flex-col bg-clinical-canvas text-slate-900">
-      {/* Top Clinical Utility Strip */}
-      <div className="bg-brand-900 text-xs text-slate-200">
+    <div className="flex min-h-screen flex-col bg-[#F7F9FC] text-slate-900">
+      {/* Top Info Strip */}
+      <div className="bg-[#0B2C5F] text-xs text-slate-100">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-2 sm:px-6 lg:px-8">
           <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
             <a
               href={`tel:${CLINIC.phoneTel}`}
-              className="inline-flex items-center gap-1.5 font-medium text-white hover:text-blue-200"
+              className="inline-flex items-center gap-1.5 font-semibold text-white hover:text-blue-200"
             >
               <Phone className="h-3.5 w-3.5 text-emerald-400" />
               <span>{CLINIC.phoneDisplay}</span>
             </a>
-            <span className="hidden items-center gap-1.5 text-slate-300 sm:inline-flex">
+            <span className="hidden items-center gap-1.5 text-slate-200 sm:inline-flex">
               <Clock className="h-3.5 w-3.5 text-blue-300" />
               <span>
                 {CLINIC.hours} ({CLINIC.closedDay})
@@ -40,7 +30,7 @@ export function PublicLayout() {
             href={CLINIC.googleMapsShortUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 text-slate-200 hover:text-white"
+            className="inline-flex items-center gap-1.5 text-slate-100 hover:text-white"
           >
             <MapPin className="h-3.5 w-3.5 text-emerald-400" />
             <span className="truncate">{CLINIC.shortAddress}</span>
@@ -48,35 +38,37 @@ export function PublicLayout() {
         </div>
       </div>
 
-      {/* Main Sticky Header */}
-      <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/95 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
-          <Link to="/" className="flex items-center gap-2.5">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-brand-600 to-brand-700 text-white shadow-sm">
-              <HeartPulse className="h-5 w-5" />
-            </div>
+      {/* Official Header with Real AL Doha Logo */}
+      <header className="sticky top-0 z-40 border-b border-slate-200 bg-white shadow-2xs">
+        <div className="mx-auto flex h-[70px] max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+          <Link to="/" className="flex items-center gap-3">
+            <img
+              src={CLINIC.logoUrl}
+              alt="AL Doha Medical Center Logo"
+              className="h-12 w-12 shrink-0 rounded-full object-contain"
+            />
             <div className="leading-tight">
-              <div className="text-[15px] font-extrabold tracking-tight text-slate-900">
-                AL DOHA
+              <div className="text-[15px] font-extrabold tracking-tight text-[#0B2C5F] sm:text-base">
+                AL DOHA MEDICAL CENTER
               </div>
-              <div className="text-[11px] font-semibold tracking-wide text-brand-600">
-                MEDICAL CENTER
+              <div className="text-[11px] font-medium text-slate-500">
+                Sainik Club, Banani, Dhaka-1213
               </div>
             </div>
           </Link>
 
-          {/* Desktop 8-Item Navigation */}
-          <nav className="hidden items-center gap-1 xl:flex" aria-label="Main Navigation">
+          {/* Desktop 8-Item Menu */}
+          <nav className="hidden items-center gap-0.5 xl:flex" aria-label="Main Navigation">
             {PUBLIC_NAV.map((item) => (
               <NavLink
                 key={item.to}
                 to={item.to}
                 end={item.end}
                 className={({ isActive }) =>
-                  `rounded-lg px-2.5 py-2 text-[13px] font-semibold transition-colors ${
+                  `rounded-md px-2.5 py-2 text-[13px] font-semibold transition-colors ${
                     isActive
-                      ? "bg-brand-50 text-brand-600"
-                      : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                      ? "bg-[#EAF1FB] text-[#0041A2]"
+                      : "text-slate-700 hover:bg-slate-100 hover:text-[#0B2C5F]"
                   }`
                 }
               >
@@ -88,9 +80,9 @@ export function PublicLayout() {
           <div className="flex items-center gap-2">
             <Link
               to="/#report-check"
-              className="hidden h-9 items-center gap-1.5 rounded-lg bg-brand-600 px-3.5 text-xs font-bold text-white shadow-sm transition-colors hover:bg-brand-700 sm:inline-flex"
+              className="hidden h-9 items-center gap-1.5 rounded-lg bg-[#0041A2] px-3.5 text-xs font-bold text-white transition-colors hover:bg-[#00317D] sm:inline-flex"
             >
-              <FileSearch className="h-3.5 w-3.5" />
+              <Search className="h-3.5 w-3.5" />
               <span>Check Report</span>
             </Link>
             <button
@@ -105,19 +97,24 @@ export function PublicLayout() {
         </div>
       </header>
 
-      {/* Mobile Drawer */}
+      {/* Mobile Navigation Drawer */}
       {mobileOpen && (
         <div className="fixed inset-0 z-50 flex xl:hidden">
           <div
-            className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs"
+            className="fixed inset-0 bg-slate-950/60"
             onClick={() => setMobileOpen(false)}
             aria-hidden="true"
           />
           <aside className="relative z-10 flex w-72 max-w-[85vw] flex-col bg-white shadow-2xl">
             <div className="flex h-16 items-center justify-between border-b border-slate-200 px-4">
-              <span className="text-sm font-extrabold tracking-tight text-brand-700">
-                AL DOHA MEDICAL CENTER
-              </span>
+              <div className="flex items-center gap-2">
+                <img
+                  src={CLINIC.logoUrl}
+                  alt="AL Doha Medical Center Logo"
+                  className="h-8 w-8 rounded-full object-contain"
+                />
+                <span className="text-sm font-extrabold text-[#0B2C5F]">AL DOHA MEDICAL</span>
+              </div>
               <button
                 type="button"
                 aria-label="Close navigation menu"
@@ -137,7 +134,7 @@ export function PublicLayout() {
                   className={({ isActive }) =>
                     `block rounded-lg px-3 py-2.5 text-sm font-semibold ${
                       isActive
-                        ? "bg-brand-50 text-brand-600"
+                        ? "bg-[#EAF1FB] text-[#0041A2]"
                         : "text-slate-700 hover:bg-slate-100"
                     }`
                   }
@@ -146,10 +143,10 @@ export function PublicLayout() {
                 </NavLink>
               ))}
             </nav>
-            <div className="border-t border-slate-200 p-4 space-y-2">
+            <div className="space-y-2 border-t border-slate-200 p-4">
               <a
                 href={`tel:${CLINIC.phoneTel}`}
-                className="flex h-10 items-center justify-center gap-2 rounded-lg bg-brand-600 text-xs font-bold text-white"
+                className="flex h-10 items-center justify-center gap-2 rounded-lg bg-[#0041A2] text-xs font-bold text-white"
               >
                 <Phone className="h-3.5 w-3.5" /> Call {CLINIC.phoneRaw}
               </a>
@@ -157,9 +154,9 @@ export function PublicLayout() {
                 href={CLINIC.whatsappUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex h-10 items-center justify-center gap-2 rounded-lg bg-emerald-600 text-xs font-bold text-white"
+                className="flex h-10 items-center justify-center gap-2 rounded-lg bg-[#0B6B3A] text-xs font-bold text-white"
               >
-                <MessageCircle className="h-3.5 w-3.5" /> WhatsApp Inquiry
+                <MessageCircle className="h-3.5 w-3.5" /> WhatsApp
               </a>
             </div>
           </aside>
@@ -171,29 +168,31 @@ export function PublicLayout() {
         <Outlet />
       </main>
 
-      {/* SEO-Rich Clinical Footer */}
-      <footer className="border-t border-slate-200 bg-brand-900 text-slate-300">
+      {/* Clean Official Footer */}
+      <footer className="border-t border-slate-200 bg-[#0B2C5F] text-slate-200">
         <div className="mx-auto grid max-w-7xl gap-10 px-4 py-12 sm:px-6 md:grid-cols-2 lg:grid-cols-4 lg:px-8">
           <div className="space-y-3">
-            <div className="flex items-center gap-2.5">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-600 text-white">
-                <HeartPulse className="h-5 w-5" />
+            <div className="flex items-center gap-3">
+              <img
+                src={CLINIC.logoUrl}
+                alt="AL Doha Medical Center Logo"
+                className="h-11 w-11 rounded-full bg-white p-0.5 object-contain"
+              />
+              <div>
+                <div className="text-sm font-extrabold text-white">{CLINIC.name}</div>
+                <div className="font-['Noto_Sans_Bengali',sans-serif] text-xs text-blue-200">
+                  {CLINIC.banglaName}
+                </div>
               </div>
-              <div className="text-base font-extrabold text-white">AL Doha Medical Center</div>
             </div>
             <p className="text-xs leading-relaxed text-slate-300">
-              Government-approved &amp; BOESL (Jordan) approved overseas health check-up and
-              diagnostic center in Banani, Dhaka serving international employment and travel
-              applicants worldwide.
+              Overseas medical check-up center in Banani, Dhaka serving workers and travelers from
+              all over Bangladesh.
             </p>
-            <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-3 py-1 text-[11px] font-semibold text-emerald-300">
-              <ShieldCheck className="h-3.5 w-3.5" />
-              <span>Govt. &amp; BOESL (Jordan) Approved</span>
-            </div>
           </div>
 
           <div>
-            <h3 className="text-xs font-bold uppercase tracking-wider text-white">Quick Links</h3>
+            <h3 className="text-xs font-bold uppercase tracking-wider text-white">Pages</h3>
             <ul className="mt-3 space-y-2 text-xs">
               {PUBLIC_NAV.slice(0, 5).map((n) => (
                 <li key={n.to}>
@@ -206,9 +205,7 @@ export function PublicLayout() {
           </div>
 
           <div>
-            <h3 className="text-xs font-bold uppercase tracking-wider text-white">
-              Resources &amp; Info
-            </h3>
+            <h3 className="text-xs font-bold uppercase tracking-wider text-white">Information</h3>
             <ul className="mt-3 space-y-2 text-xs">
               {PUBLIC_NAV.slice(5).map((n) => (
                 <li key={n.to}>
@@ -218,17 +215,15 @@ export function PublicLayout() {
                 </li>
               ))}
               <li>
-                <Link to="/#report-check" className="text-blue-300 hover:text-white">
+                <Link to="/#report-check" className="text-blue-200 hover:text-white">
                   Online Medical Report Check
                 </Link>
               </li>
             </ul>
           </div>
 
-          <div className="space-y-2.5 text-xs">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-white">
-              Visit Our Banani Center
-            </h3>
+          <div className="space-y-2 text-xs">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-white">Contact</h3>
             <p className="leading-relaxed text-slate-300">{CLINIC.address}</p>
             <p>
               Phone / WhatsApp:{" "}
@@ -236,7 +231,7 @@ export function PublicLayout() {
                 {CLINIC.phoneDisplay}
               </a>
             </p>
-            <p className="text-slate-400">
+            <p className="text-slate-300">
               {CLINIC.hours} &middot; {CLINIC.closedDay}
             </p>
             <a
@@ -245,13 +240,13 @@ export function PublicLayout() {
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1.5 pt-1 font-semibold text-emerald-300 hover:text-emerald-200"
             >
-              <MapPin className="h-3.5 w-3.5" /> Open in Google Maps &rarr;
+              <MapPin className="h-3.5 w-3.5" /> View on Google Maps &rarr;
             </a>
           </div>
         </div>
 
-        <div className="border-t border-slate-800">
-          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-4 text-[11px] text-slate-400 sm:px-6 lg:px-8">
+        <div className="border-t border-white/10">
+          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-4 text-[11px] text-slate-300 sm:px-6 lg:px-8">
             <span>
               &copy; {new Date().getFullYear()} {CLINIC.name}. All rights reserved.
             </span>
@@ -266,7 +261,7 @@ export function PublicLayout() {
         target="_blank"
         rel="noopener noreferrer"
         aria-label="Chat on WhatsApp"
-        className="fixed bottom-5 right-5 z-40 inline-flex h-12 items-center gap-2 rounded-full bg-emerald-600 px-4 text-xs font-bold text-white shadow-lg transition-transform hover:scale-105 hover:bg-emerald-700 print:hidden"
+        className="fixed bottom-5 right-5 z-40 inline-flex h-12 items-center gap-2 rounded-full bg-[#0B6B3A] px-4 text-xs font-bold text-white shadow-lg transition-transform hover:scale-105 hover:bg-[#08552E] print:hidden"
       >
         <MessageCircle className="h-5 w-5" />
         <span className="hidden sm:inline">WhatsApp</span>

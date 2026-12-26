@@ -1,11 +1,9 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import {
-  Activity,
   ArrowRight,
   Award,
   CheckCircle2,
-  ClipboardList,
   Clock,
   ExternalLink,
   FlaskConical,
@@ -15,7 +13,6 @@ import {
   Microscope,
   Phone,
   ScanLine,
-  ShieldCheck,
   Stethoscope,
   X,
 } from "lucide-react";
@@ -28,41 +25,41 @@ import { GALLERY_IMAGES, type GalleryImageItem } from "../config/gallery";
 const CORE_SERVICES = [
   {
     icon: Stethoscope,
-    title: "General Physical Examination",
-    desc: "Complete physician evaluation covering cardiovascular, respiratory, ENT, vision, systemic health, and medical history.",
+    title: "Physical Examination",
+    desc: "Full check-up by our medical doctor covering heart, lungs, blood pressure, vision, ENT, and general health.",
   },
   {
     icon: ScanLine,
-    title: "Digital Chest X-Ray (P/A View)",
-    desc: "High-resolution digital radiography evaluated by qualified specialists for cardiopulmonary and pulmonary screening.",
+    title: "Digital Chest X-Ray",
+    desc: "Clear digital chest X-ray (P/A view) checked carefully by qualified specialists.",
   },
   {
     icon: FlaskConical,
-    title: "Biochemistry & Hematology Lab",
-    desc: "Automated Haemoglobin, Blood Grouping, RBS/FBS, S. Bilirubin, SGPT, SGOT, and Serum Creatinine analysis.",
+    title: "Blood & Urine Lab Tests",
+    desc: "Blood group, Hb%, blood sugar, liver function (SGPT, SGOT, Bilirubin), kidney Creatinine, and urine tests.",
   },
   {
     icon: Microscope,
-    title: "Infectious Disease Serology",
-    desc: "Accurate ELISA & serological screening for HIV I & II, HBsAg, Anti-HCV, VDRL, TPHA, Malaria, and Microfilaria.",
+    title: "Infectious Disease Tests",
+    desc: "Accurate laboratory screening for HIV I & II, Hepatitis B (HBsAg), Hepatitis C, VDRL, TPHA, and Malaria.",
   },
   {
     icon: Award,
-    title: "BOESL Jordan Medical Check-Up",
-    desc: "Officially approved by BOESL for Jordan employment applicants with verified reporting and streamlined processing.",
+    title: "BOESL Jordan Medical",
+    desc: "Medical check-up for BOESL Jordan applicants with clear documentation and timely reports.",
   },
   {
     icon: Globe2,
-    title: "Worldwide Overseas Medicals",
-    desc: "Trusted pre-departure health screening for workers, professionals, and travelers heading to destinations worldwide.",
+    title: "Worldwide Overseas Medical",
+    desc: "Health check-ups for foreign employment and international travel to countries around the world.",
   },
 ];
 
-const QUICK_STEPS = [
-  { step: "01", title: "Bring Passport & Documents", text: "Visit our Banani center with your original passport and required visa/BOESL slip." },
-  { step: "02", title: "Registration & Biometrics", text: "Fast desk registration with digital photo & fingerprint verification." },
-  { step: "03", title: "Lab, X-Ray & Doctor Exam", text: "All blood/urine tests, digital chest X-ray, and physical check-up under one roof." },
-  { step: "04", title: "Online Report Verification", text: "Check your FIT/UNFIT status and full verified medical report online anytime." },
+const SIMPLE_STEPS = [
+  { step: "1", title: "Bring Your Passport", text: "Come with your original valid passport and any job or BOESL slip." },
+  { step: "2", title: "Desk Registration", text: "Quick photo and fingerprint registration at our Banani reception." },
+  { step: "3", title: "Lab, X-Ray & Doctor", text: "Complete blood test, urine test, chest X-ray, and doctor exam in one visit." },
+  { step: "4", title: "Check Report Online", text: "Search your Passport Number or Medical ID anytime to see your report." },
 ];
 
 export function HomePage() {
@@ -71,34 +68,34 @@ export function HomePage() {
   return (
     <div>
       <SeoHead
-        title="AL Doha Medical Center | Govt. & BOESL Approved Overseas Medical Check-Up Center in Banani, Dhaka"
-        description="Check your overseas medical report online by Passport Number and Medical ID. AL Doha Medical Center in Banani, Dhaka is Government-approved and BOESL (Jordan) approved for foreign employment medical check-ups worldwide."
+        title="AL Doha Medical Center | Overseas Medical Check-Up Center in Bangladesh"
+        description="Check your medical report online by Passport Number or Medical ID. AL Doha Medical Center in Banani, Dhaka is a Government-approved medical center serving applicants from all over Bangladesh."
         path="/"
-        keywords="AL Doha Medical Center, overseas medical checkup center Dhaka, Banani medical center, BOESL approved medical center Jordan, foreign medical checkup Bangladesh, online medical report check by passport number"
+        keywords="AL Doha Medical Center, medical report check online Bangladesh, overseas medical checkup Bangladesh, BOESL Jordan medical center Dhaka, Banani medical center"
         jsonLd={buildClinicJsonLd()}
       />
 
-      {/* 1. FIRST ON HOME PAGE: Hero + Online Medical Report Check */}
+      {/* 1. FIRST ON HOME PAGE: Official Header + Single-Box Report Search */}
       <ReportCheckSection />
 
-      {/* 2. SECOND ON HOME PAGE: Google Map & Official Banani Location */}
-      <section className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
+      {/* 2. SECOND ON HOME PAGE: Google Map & Banani Location */}
+      <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
         <Reveal>
           <div className="grid items-stretch gap-6 lg:grid-cols-12">
-            {/* Map Frame */}
-            <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-md lg:col-span-7">
+            {/* Map */}
+            <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm lg:col-span-7">
               <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-5 py-3">
                 <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
-                  <MapPin className="h-4 w-4 text-brand-600" />
-                  <span>AL Doha Medical Center — Google Map Location</span>
+                  <MapPin className="h-4 w-4 text-[#0041A2]" />
+                  <span>Location Map — Banani, Dhaka</span>
                 </div>
                 <a
                   href={CLINIC.googleMapsShortUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 text-xs font-bold text-brand-600 hover:text-brand-700"
+                  className="inline-flex items-center gap-1 text-xs font-bold text-[#0041A2] hover:underline"
                 >
-                  <span>Open Map</span>
+                  <span>Open Google Maps</span>
                   <ExternalLink className="h-3.5 w-3.5" />
                 </a>
               </div>
@@ -107,55 +104,52 @@ export function HomePage() {
                 src={CLINIC.googleMapsEmbedUrl}
                 loading="lazy"
                 referrerPolicy="no-referrer-when-downgrade"
-                className="h-[340px] w-full border-0 sm:h-[380px]"
+                className="h-[340px] w-full border-0 sm:h-[370px]"
               />
             </div>
 
-            {/* Direct Clinic Location & Contact Box */}
-            <div className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-6 shadow-md lg:col-span-5">
+            {/* Direct Address & Hours */}
+            <div className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-5">
               <div>
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-50 px-3 py-1 text-xs font-bold text-brand-700">
-                  <MapPin className="h-3.5 w-3.5" /> Sainik Club, Banani, Dhaka
-                </span>
-                <h2 className="mt-3 text-2xl font-extrabold tracking-tight text-slate-900">
-                  Visit AL Doha Medical Center
+                <h2 className="text-xl font-extrabold text-[#0B2C5F] sm:text-2xl">
+                  Visit Our Medical Center
                 </h2>
-                <p className="mt-2 text-sm leading-relaxed text-slate-600">
-                  Conveniently located near Sainik Club &amp; Kakoli in Banani, Dhaka for fast,
-                  accurate overseas employment and international travel medical check-ups.
+                <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
+                  Our center is located beside Sainik Club in Banani, Dhaka — easy to reach from
+                  Airport Road, Kakoli, Mohakhali, and all districts of Bangladesh.
                 </p>
 
-                <div className="mt-5 space-y-3.5 text-sm">
-                  <div className="flex items-start gap-3 rounded-xl bg-slate-50 p-3.5">
-                    <MapPin className="mt-0.5 h-5 w-5 shrink-0 text-brand-600" />
+                <div className="mt-5 space-y-3 text-sm">
+                  <div className="flex items-start gap-3 rounded-lg bg-slate-50 p-3">
+                    <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#0041A2]" />
                     <div>
-                      <div className="text-xs font-bold uppercase tracking-wide text-slate-500">
-                        Official Address
+                      <div className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
+                        Address
                       </div>
                       <div className="mt-0.5 font-semibold text-slate-900">{CLINIC.address}</div>
                     </div>
                   </div>
 
-                  <div className="flex items-start gap-3 rounded-xl bg-slate-50 p-3.5">
-                    <Phone className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
+                  <div className="flex items-start gap-3 rounded-lg bg-slate-50 p-3">
+                    <Phone className="mt-0.5 h-4 w-4 shrink-0 text-[#0B6B3A]" />
                     <div>
-                      <div className="text-xs font-bold uppercase tracking-wide text-slate-500">
-                        Phone &amp; WhatsApp Desk
+                      <div className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
+                        Phone &amp; WhatsApp
                       </div>
                       <a
                         href={`tel:${CLINIC.phoneTel}`}
-                        className="mt-0.5 block font-mono text-base font-bold text-slate-900 hover:text-brand-600"
+                        className="mt-0.5 block font-mono text-base font-bold text-slate-900 hover:text-[#0041A2]"
                       >
                         {CLINIC.phoneDisplay}
                       </a>
                     </div>
                   </div>
 
-                  <div className="flex items-start gap-3 rounded-xl bg-slate-50 p-3.5">
-                    <Clock className="mt-0.5 h-5 w-5 shrink-0 text-brand-600" />
+                  <div className="flex items-start gap-3 rounded-lg bg-slate-50 p-3">
+                    <Clock className="mt-0.5 h-4 w-4 shrink-0 text-[#0041A2]" />
                     <div>
-                      <div className="text-xs font-bold uppercase tracking-wide text-slate-500">
-                        Visiting Hours
+                      <div className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
+                        Opening Hours
                       </div>
                       <div className="mt-0.5 font-semibold text-slate-900">{CLINIC.hours}</div>
                       <div className="text-xs text-slate-500">{CLINIC.closedDay}</div>
@@ -164,22 +158,22 @@ export function HomePage() {
                 </div>
               </div>
 
-              <div className="mt-6 grid grid-cols-2 gap-3">
+              <div className="mt-5 grid grid-cols-2 gap-3">
                 <a
                   href={CLINIC.googleMapsShortUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-brand-600 px-4 text-xs font-bold text-white shadow-sm transition-colors hover:bg-brand-700"
+                  className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[#0041A2] px-4 text-xs font-bold text-white hover:bg-[#00317D]"
                 >
-                  <MapPin className="h-4 w-4" /> Get Directions
+                  <MapPin className="h-4 w-4" /> Directions
                 </a>
                 <a
                   href={CLINIC.whatsappUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 text-xs font-bold text-white shadow-sm transition-colors hover:bg-emerald-700"
+                  className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[#0B6B3A] px-4 text-xs font-bold text-white hover:bg-[#08552E]"
                 >
-                  <MessageCircle className="h-4 w-4" /> WhatsApp Us
+                  <MessageCircle className="h-4 w-4" /> WhatsApp
                 </a>
               </div>
             </div>
@@ -187,81 +181,69 @@ export function HomePage() {
         </Reveal>
       </section>
 
-      {/* 3. OFFICIAL APPROVALS & WHY AL DOHA */}
-      <section className="border-y border-slate-200/80 bg-white py-14">
+      {/* 3. ABOUT US & APPROVALS (Natural, Human Section Below) */}
+      <section className="border-y border-slate-200 bg-white py-12">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <Reveal>
             <div className="grid gap-8 lg:grid-cols-12 lg:items-center">
               <div className="lg:col-span-6">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700 ring-1 ring-emerald-200">
-                  <ShieldCheck className="h-3.5 w-3.5" /> Trusted Diagnostic Center in Bangladesh
-                </span>
-                <h2 className="mt-3 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
-                  Government &amp; BOESL Approved Overseas Health Check-Up Center
+                <h2 className="text-2xl font-extrabold text-[#0B2C5F] sm:text-3xl">
+                  About AL Doha Medical Center
                 </h2>
                 <p className="mt-3 text-sm leading-relaxed text-slate-600 sm:text-[15px]">
-                  <strong>AL Doha Medical Center</strong> provides reliable, transparent, and
-                  timely pre-departure medical examinations in Banani, Dhaka for Bangladeshi
-                  professionals, skilled workers, and travelers bound for destinations worldwide.
+                  AL Doha Medical Center provides honest and reliable overseas medical check-ups
+                  for workers, professionals, and travelers from all across Bangladesh. All tests,
+                  from blood work and digital chest X-ray to doctor check-up, are done inside our
+                  Banani center.
+                </p>
+                <p className="mt-3 text-sm leading-relaxed text-slate-600 sm:text-[15px]">
+                  We are a Government-approved medical center and hold official{" "}
+                  <strong>BOESL approval for Jordan</strong>, while also serving applicants going
+                  to countries worldwide.
                 </p>
 
-                <ul className="mt-5 space-y-2.5 text-sm font-medium text-slate-700">
-                  <li className="flex items-start gap-2.5">
-                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
-                    <span>
-                      <strong>Government Approved</strong> diagnostic &amp; overseas health check-up
-                      facility in Dhaka.
-                    </span>
+                <ul className="mt-4 space-y-2 text-sm text-slate-700">
+                  <li className="flex items-start gap-2">
+                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#0B6B3A]" />
+                    <span>Serving applicants from all 64 districts of Bangladesh.</span>
                   </li>
-                  <li className="flex items-start gap-2.5">
-                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
-                    <span>
-                      <strong>BOESL Approved for Jordan</strong> employment medical examinations.
-                    </span>
+                  <li className="flex items-start gap-2">
+                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#0B6B3A]" />
+                    <span>BOESL approved medical check-up center for Jordan.</span>
                   </li>
-                  <li className="flex items-start gap-2.5">
-                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
-                    <span>
-                      Comprehensive medical screening for <strong>worldwide destinations</strong>{" "}
-                      across Asia, Europe, and the Middle East.
-                    </span>
-                  </li>
-                  <li className="flex items-start gap-2.5">
-                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
-                    <span>
-                      Automated digital laboratory, digital chest X-ray, and instant 24/7 online
-                      report verification.
-                    </span>
+                  <li className="flex items-start gap-2">
+                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#0B6B3A]" />
+                    <span>Overseas medical screening for destinations worldwide.</span>
                   </li>
                 </ul>
 
                 <div className="mt-6 flex flex-wrap gap-3">
                   <Link
                     to="/about"
-                    className="inline-flex h-10 items-center gap-2 rounded-xl bg-brand-600 px-5 text-xs font-bold text-white shadow-sm hover:bg-brand-700"
+                    className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#0041A2] px-5 text-xs font-bold text-white hover:bg-[#00317D]"
                   >
-                    <span>About Our Center</span>
+                    <span>Read More About Us</span>
                     <ArrowRight className="h-3.5 w-3.5" />
                   </Link>
                   <Link
-                    to="/fitness-criteria"
-                    className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-300 bg-white px-5 text-xs font-bold text-slate-800 hover:bg-slate-50"
+                    to="/medical-procedure"
+                    className="inline-flex h-10 items-center gap-2 rounded-lg border border-slate-300 bg-white px-5 text-xs font-bold text-slate-800 hover:bg-slate-50"
                   >
-                    <span>View Fitness Criteria</span>
+                    <span>See Medical Steps</span>
                   </Link>
                 </div>
               </div>
 
-              {/* 4-Step Medical Procedure Summary */}
+              {/* 4 Simple Visit Steps */}
               <div className="grid gap-4 sm:grid-cols-2 lg:col-span-6">
-                {QUICK_STEPS.map((item, idx) => (
-                  <Reveal key={item.step} delayMs={idx * 70}>
-                    <div className="h-full rounded-2xl border border-slate-200 bg-slate-50/80 p-5 transition-all hover:border-brand-200 hover:bg-white hover:shadow-md">
-                      <div className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-brand-600 font-mono text-xs font-extrabold text-white">
+                {SIMPLE_STEPS.map((item, idx) => (
+                  <Reveal key={item.step} delayMs={idx * 60}>
+                    <div className="h-full rounded-xl border border-slate-200 bg-[#F7F9FC] p-5">
+                      <div className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-[#0041A2] text-xs font-extrabold text-white">
                         {item.step}
                       </div>
                       <h3 className="mt-3 text-sm font-bold text-slate-900">{item.title}</h3>
-                      <p className="mt-1.5 text-xs leading-relaxed text-slate-600">{item.text}</p>
+                      <p className="mt-1 text-xs leading-relaxed text-slate-600">{item.text}</p>
                     </div>
                   </Reveal>
                 ))}
@@ -271,43 +253,39 @@ export function HomePage() {
         </div>
       </section>
 
-      {/* 4. CORE MEDICAL SERVICES GRID */}
-      <section className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
+      {/* 4. SERVICES */}
+      <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
         <Reveal>
           <div className="flex flex-wrap items-end justify-between gap-4">
-            <div className="max-w-2xl">
-              <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-brand-600">
-                <Activity className="h-3.5 w-3.5" /> Diagnostic &amp; Screening Capabilities
-              </span>
-              <h2 className="mt-1.5 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
-                Our Medical Check-Up Services
+            <div>
+              <h2 className="text-2xl font-extrabold text-[#0B2C5F] sm:text-3xl">
+                Our Medical Services
               </h2>
-              <p className="mt-2 text-sm text-slate-600">
-                Complete physical, radiological, and laboratory investigations under one roof in
-                Banani, Dhaka.
+              <p className="mt-1 text-sm text-slate-600">
+                Complete health check-up, laboratory tests, and digital X-ray under one roof.
               </p>
             </div>
             <Link
               to="/services"
-              className="inline-flex items-center gap-1.5 text-xs font-bold text-brand-600 hover:text-brand-700"
+              className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0041A2] hover:underline"
             >
-              <span>Explore All Services</span>
+              <span>All Services</span>
               <ArrowRight className="h-3.5 w-3.5" />
             </Link>
           </div>
         </Reveal>
 
-        <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-7 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {CORE_SERVICES.map((svc, idx) => {
             const Icon = svc.icon;
             return (
-              <Reveal key={svc.title} delayMs={idx * 60}>
-                <div className="group h-full rounded-2xl border border-slate-200 bg-white p-6 shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-brand-300 hover:shadow-lg">
-                  <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-50 text-brand-600 transition-colors group-hover:bg-brand-600 group-hover:text-white">
+              <Reveal key={svc.title} delayMs={idx * 50}>
+                <div className="h-full rounded-xl border border-slate-200 bg-white p-5 shadow-2xs transition-shadow hover:shadow-md">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#EAF1FB] text-[#0041A2]">
                     <Icon className="h-5 w-5" />
                   </div>
-                  <h3 className="mt-4 text-base font-bold text-slate-900">{svc.title}</h3>
-                  <p className="mt-2 text-xs leading-relaxed text-slate-600">{svc.desc}</p>
+                  <h3 className="mt-3.5 text-base font-bold text-slate-900">{svc.title}</h3>
+                  <p className="mt-1.5 text-xs leading-relaxed text-slate-600">{svc.desc}</p>
                 </div>
               </Reveal>
             );
@@ -315,40 +293,37 @@ export function HomePage() {
         </div>
       </section>
 
-      {/* 5. BOTTOM OF HOME PAGE: Animated Clinic Gallery Showcase */}
-      <section className="border-t border-slate-200/80 bg-gradient-to-b from-white to-slate-100/80 py-14">
+      {/* 5. CLINIC GALLERY */}
+      <section className="border-t border-slate-200 bg-white py-12">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <Reveal>
             <div className="flex flex-wrap items-end justify-between gap-4">
               <div>
-                <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-clinical-teal">
-                  <ClipboardList className="h-3.5 w-3.5" /> Inside AL Doha Medical Center
-                </span>
-                <h2 className="mt-1.5 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
-                  Our Facility &amp; Diagnostic Gallery
+                <h2 className="text-2xl font-extrabold text-[#0B2C5F] sm:text-3xl">
+                  Our Clinic Gallery
                 </h2>
-                <p className="mt-1.5 text-sm text-slate-600">
-                  Clean clinical environment, automated lab analyzers, and digital radiology at
-                  Sainik Club, Banani.
+                <p className="mt-1 text-sm text-slate-600">
+                  Reception desk, pathology laboratory, and digital X-ray room at AL Doha Medical
+                  Center.
                 </p>
               </div>
               <Link
                 to="/gallery"
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-800 shadow-xs hover:bg-slate-50"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-800 hover:bg-slate-50"
               >
-                <span>View Full Gallery</span>
+                <span>View Gallery</span>
                 <ArrowRight className="h-3.5 w-3.5" />
               </Link>
             </div>
           </Reveal>
 
-          <div className="mt-8 grid gap-6 sm:grid-cols-3">
+          <div className="mt-7 grid gap-6 sm:grid-cols-3">
             {GALLERY_IMAGES.map((img, idx) => (
-              <Reveal key={img.id} delayMs={idx * 80}>
+              <Reveal key={img.id} delayMs={idx * 70}>
                 <button
                   type="button"
                   onClick={() => setLightbox(img)}
-                  className="group block w-full overflow-hidden rounded-2xl border border-slate-200 bg-white text-left shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-xl"
+                  className="group block w-full overflow-hidden rounded-xl border border-slate-200 bg-white text-left shadow-xs transition-all duration-300 hover:-translate-y-1 hover:shadow-lg"
                 >
                   <div className="relative aspect-[4/3] overflow-hidden bg-slate-100">
                     <img
@@ -357,17 +332,12 @@ export function HomePage() {
                       loading="lazy"
                       className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
                     />
-                    <span className="absolute left-3 top-3 rounded-full bg-slate-900/75 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white backdrop-blur">
-                      {img.category}
-                    </span>
                   </div>
                   <div className="p-4">
-                    <h3 className="text-sm font-bold text-slate-900 group-hover:text-brand-600">
+                    <h3 className="text-sm font-bold text-slate-900 group-hover:text-[#0041A2]">
                       {img.title}
                     </h3>
-                    <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-slate-500">
-                      {img.caption}
-                    </p>
+                    <p className="mt-1 line-clamp-2 text-xs text-slate-500">{img.caption}</p>
                   </div>
                 </button>
               </Reveal>
@@ -376,14 +346,14 @@ export function HomePage() {
         </div>
       </section>
 
-      {/* Lightbox Modal */}
+      {/* Lightbox */}
       {lightbox && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 p-4"
           onClick={() => setLightbox(null)}
         >
           <div
-            className="relative max-w-4xl overflow-hidden rounded-2xl bg-white shadow-2xl"
+            className="relative max-w-4xl overflow-hidden rounded-xl bg-white shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <button
@@ -397,7 +367,7 @@ export function HomePage() {
             <img
               src={lightbox.src}
               alt={lightbox.title}
-              className="max-h-[75vh] w-full object-contain bg-slate-900"
+              className="max-h-[75vh] w-full bg-slate-900 object-contain"
             />
             <div className="p-4">
               <div className="text-sm font-bold text-slate-900">{lightbox.title}</div>

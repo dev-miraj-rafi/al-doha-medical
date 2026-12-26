@@ -4,8 +4,10 @@ export const SITE_URL = (
 
 export const CLINIC = {
   name: "AL Doha Medical Center",
+  banglaName: "আল-দোহা মেডিকেল সেন্টার",
   shortName: "AL DOHA",
-  tagline: "Government & BOESL (Jordan) Approved Overseas Health Check-Up Center",
+  logoUrl: "/logo-aldoha.png",
+  bdGovtSealUrl: "/bd-govt-seal.svg",
   address:
     "House-82, Dengue Miah Mension, South (1st Floor), Sainik Club, Banani, Dhaka-1213, Bangladesh",
   shortAddress: "House-82, Sainik Club, Banani, Dhaka-1213",
@@ -36,9 +38,11 @@ export function buildClinicJsonLd() {
     "@context": "https://schema.org",
     "@type": "MedicalClinic",
     name: CLINIC.name,
+    alternateName: CLINIC.banglaName,
     description:
-      "Government-approved and BOESL (Jordan) approved overseas medical check-up and diagnostic health center in Banani, Dhaka, Bangladesh serving international travelers and foreign employment applicants worldwide.",
+      "Government-approved overseas medical check-up center in Banani, Dhaka serving job seekers and international travelers from all over Bangladesh.",
     url: SITE_URL,
+    logo: `${SITE_URL}${CLINIC.logoUrl}`,
     telephone: CLINIC.phoneTel,
     hasMap: CLINIC.googleMapsShortUrl,
     medicalSpecialty: ["Diagnostic", "PublicHealth"],

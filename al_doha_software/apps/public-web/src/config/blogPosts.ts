@@ -30,303 +30,266 @@ export const BLOG_POSTS: BlogPost[] = [
     title: "How to Check Your Overseas Medical Report Online in Bangladesh",
     metaTitle: "How to Check Overseas Medical Report Online in Bangladesh | AL Doha Medical Center",
     description:
-      "Step-by-step guide to checking your foreign employment medical report online in Bangladesh using your Passport Number and Medical ID.",
+      "Simple guide to checking your overseas medical report online in Bangladesh using your Passport Number or Medical ID.",
     keywords:
-      "check overseas medical report online Bangladesh, medical report check by passport number Dhaka, AL Doha medical report check, fit unfit medical status online",
+      "check overseas medical report online Bangladesh, medical report check by passport number, AL Doha medical report check",
     category: "Report Check",
-    readTime: "4 min read",
+    readTime: "3 min read",
     publishedDate: "2026-01-10",
     image: "/gallery/reception.jpg",
     excerpt:
-      "Need to confirm whether your medical status is FIT, HELD UP, or UNFIT? Here is how to check your official digital medical report in seconds using your Passport Number and Medical ID.",
+      "Want to check whether your medical report is FIT, HELD UP, or UNFIT from home? Use your Passport Number or Medical ID on our home page.",
     sections: [
       {
-        heading: "Why Online Medical Report Verification Matters",
+        heading: "Check Your Report From Anywhere in Bangladesh",
         paragraphs: [
-          "After completing an overseas employment or travel medical examination in Dhaka, applicants and recruiting coordinators want quick confirmation without making extra trips across city traffic.",
-          "AL Doha Medical Center provides 24/7 direct online report verification right on our homepage so you can see both your 1-line fitness decision and your complete official digital medical report anytime.",
+          "After finishing your medical check-up, you do not have to travel back to Dhaka just to ask whether your report is ready.",
+          "AL Doha Medical Center lets you check your report online 24 hours a day from your phone or computer.",
         ],
       },
       {
-        heading: "Step-by-Step: Check Your Report by Passport Number & Medical ID",
+        heading: "How to Search Online",
         paragraphs: [
-          "Keep your original passport and the Medical ID (REG. NO) printed on your registration slip ready, then follow these simple steps:",
+          "Keep your Passport Number or Medical ID (printed on your slip) ready and follow these steps:",
         ],
         bullets: [
-          "Visit the AL Doha Medical Center homepage and locate the Online Medical Report Check box at the top.",
-          "Type your exact Passport Number without extra spaces.",
-          "Enter your Medical ID (for example: EM-26-1230 or BR-26-506).",
-          "Click 'Check Report' to instantly view your 1-line fitness banner (FIT / UNFIT / HELD UP / PENDING) and full medical report below.",
-          "You can also scan the QR code printed on your physical medical report with any smartphone camera to verify authenticity directly.",
+          "Go to the AL Doha Medical Center home page.",
+          "Type either your Passport Number or your Medical ID in the search box.",
+          "Click 'Check Report'.",
+          "Your result (FIT, UNFIT, HELD UP, or PENDING) and full medical report will appear on screen.",
+          "You can also scan the QR code on your printed report using your phone camera.",
         ],
       },
       {
-        heading: "What If Your Report Says 'Pending'?",
+        heading: "What If Your Status Shows Pending?",
         paragraphs: [
-          "If your report shows PENDING, it simply means laboratory testing or physician verification is still in progress. Check again after a few hours or contact our Banani desk at 01646560492 during visiting hours (Saturday – Thursday, 9:00 AM – 6:00 PM).",
+          "Pending means your lab or doctor check is still being finished. Please check again after a few hours or call 01646560492 (Saturday – Thursday, 9:00 AM – 6:00 PM).",
         ],
       },
     ],
     faqs: [
       {
-        q: "Can I check my medical report using only my passport number?",
-        a: "To protect patient privacy, AL Doha Medical Center requires both your Passport Number and your Medical ID (REG. NO) together before displaying your medical report.",
+        q: "Can I search using only my Passport Number or only my Medical ID?",
+        a: "Yes. Our search box accepts either your Passport Number or your Medical ID.",
       },
       {
-        q: "Is the online medical report printable?",
-        a: "Yes. Once your report loads on screen, click the 'Print Report' button above the report sheet to print a clean A4 copy.",
+        q: "Can I print my online medical report?",
+        a: "Yes. Once your report opens, click the 'Print Report' button to print an A4 copy.",
       },
     ],
   },
   {
     slug: "boesl-jordan-medical-checkup-dhaka-guide",
-    title: "BOESL Jordan Medical Check-Up in Dhaka: Requirements & Procedure",
-    metaTitle:
-      "BOESL Jordan Medical Check-Up in Dhaka: Requirements & Procedure | AL Doha Medical Center",
+    title: "BOESL Jordan Medical Check-Up Guide for Bangladesh Applicants",
+    metaTitle: "BOESL Jordan Medical Check-Up Guide | AL Doha Medical Center Bangladesh",
     description:
-      "Complete guide for BOESL Jordan applicants in Bangladesh: approved Banani medical center, required documents, lab tests, and report verification.",
+      "Guide for BOESL Jordan applicants in Bangladesh: what documents to bring, medical tests included, and how to check your report online.",
     keywords:
-      "BOESL Jordan medical checkup Dhaka, BOESL approved medical center Banani, Jordan visa medical test Bangladesh, AL Doha Medical Center Jordan",
+      "BOESL Jordan medical checkup Bangladesh, BOESL approved medical center Dhaka, Jordan visa medical test Bangladesh",
     category: "BOESL Jordan",
-    readTime: "5 min read",
+    readTime: "4 min read",
     publishedDate: "2026-01-14",
     image: "/gallery/laboratory.jpg",
     excerpt:
-      "Selected through BOESL for employment in Jordan? Learn what documents to bring, which clinical tests are included, and how to complete your medical check-up smoothly in Banani, Dhaka.",
+      "Selected by BOESL for work in Jordan? Here is what you need to bring, which tests are done, and how to check your result online.",
     sections: [
       {
-        heading: "BOESL Approved Medical Center in Banani, Dhaka",
+        heading: "BOESL Approved Center for Jordan",
         paragraphs: [
-          "Bangladesh Overseas Employment and Services Limited (BOESL) sends thousands of skilled workers and garments/industrial professionals to Jordan every year through transparent government channels.",
-          "AL Doha Medical Center at House-82, Sainik Club, Banani, Dhaka-1213 is officially Government-approved and BOESL-approved for Jordan medical examinations, helping applicants complete all required screenings cleanly under one roof.",
+          "AL Doha Medical Center in Banani, Dhaka is officially BOESL approved for Jordan employment medical check-ups. Applicants from every district of Bangladesh visit our center to complete their tests in one place.",
         ],
       },
       {
-        heading: "Documents Required for BOESL Jordan Medical",
-        paragraphs: [
-          "Bring the following original items when visiting our reception desk between 9:00 AM and 6:00 PM (Saturday to Thursday):",
-        ],
+        heading: "Documents to Bring",
+        paragraphs: ["Please bring these items when you come to our center:"],
         bullets: [
           "Original valid Bangladesh Passport.",
-          "BOESL selection / medical referral slip (printed copy).",
-          "National ID card photocopy (if requested on your BOESL slip).",
-          "Corrective eyeglasses if you wear them for distant or near vision.",
+          "Printed BOESL selection or medical referral slip.",
+          "NID photocopy (if mentioned on your BOESL slip).",
+          "Eyeglasses if you wear them.",
         ],
       },
       {
-        heading: "Medical Tests Included in the Screening",
+        heading: "Tests Done During the Check-Up",
         paragraphs: [
-          "During your visit, our clinical team performs biometric registration, physical & optical evaluation, blood biochemistry (Hb%, blood group, sugar, liver & kidney markers), infectious serology (HIV, HBsAg, Anti-HCV, VDRL/TPHA), routine urine analysis, and digital chest X-ray (P/A view).",
+          "The check-up includes photo and fingerprint registration, physical exam, eye test, blood and urine lab tests, infectious disease screening, and a digital chest X-ray.",
         ],
       },
     ],
     faqs: [
       {
-        q: "Where is AL Doha Medical Center located for BOESL Jordan check-ups?",
-        a: "We are located at House-82, Dengue Miah Mension, South (1st Floor), Sainik Club, Banani, Dhaka-1213 — very close to Kakoli & Sainik Club.",
+        q: "Where is AL Doha Medical Center located?",
+        a: "House-82, Dengue Miah Mension, South (1st Floor), Sainik Club, Banani, Dhaka-1213.",
       },
       {
         q: "How do I check my BOESL Jordan medical result?",
-        a: "Enter your Passport Number and Medical ID in the Online Medical Report Check form on our homepage to check your FIT/UNFIT status anytime.",
+        a: "Enter your Passport Number or Medical ID in the search box on our home page.",
       },
     ],
   },
   {
     slug: "foreign-employment-medical-tests-banani-dhaka",
-    title: "Complete Foreign Employment Medical Test List in Banani, Dhaka",
-    metaTitle: "Foreign Employment Medical Test List in Banani, Dhaka | AL Doha Medical Center",
+    title: "Overseas Job Medical Test List in Bangladesh",
+    metaTitle: "Overseas Job Medical Test List in Bangladesh | AL Doha Medical Center",
     description:
-      "Full list of blood, urine, serology, physical, and digital chest X-ray examinations conducted during foreign visa medical check-ups in Dhaka.",
+      "Simple list of physical exams, blood tests, urine tests, and chest X-ray done during foreign employment medical check-ups in Bangladesh.",
     keywords:
-      "foreign employment medical test list Bangladesh, overseas visa medical checkup tests Dhaka, blood test chest x-ray Banani medical center",
+      "foreign employment medical test list Bangladesh, overseas medical checkup tests, blood test chest x-ray medical center",
     category: "Medical Guide",
-    readTime: "5 min read",
+    readTime: "4 min read",
     publishedDate: "2026-01-18",
     image: "/gallery/xray-room.jpg",
     excerpt:
-      "Wondering exactly what doctors test during an overseas visa medical check-up in Dhaka? Here is the complete breakdown of physical, lab, and radiology examinations.",
+      "Here is the full list of doctor check-ups, lab tests, and chest X-ray done during an overseas employment medical exam.",
     sections: [
       {
-        heading: "1. Physical & Optical Examination",
-        paragraphs: [
-          "Every overseas applicant begins with a structured clinical check-up performed by a registered physician:",
-        ],
+        heading: "1. Doctor & Eye Check-Up",
+        paragraphs: ["Our doctor checks your basic physical health and eyesight:"],
         bullets: [
-          "Height, weight, pulse, and blood pressure measurements.",
-          "Cardiovascular (heart) and respiratory (lung) auscultation.",
-          "Ear, Nose, Throat (ENT), abdominal, hernia, and musculoskeletal assessment.",
-          "Distant and near vision testing for both eyes.",
+          "Height, weight, pulse, and blood pressure.",
+          "Heart, lungs, ears, nose, throat, and general body check.",
+          "Distant and near eye vision test.",
         ],
       },
       {
-        heading: "2. Pathology, Biochemistry & Serology Laboratory",
-        paragraphs: [
-          "Automated analyzers test blood and urine samples to screen both general organ function and communicable infections:",
-        ],
+        heading: "2. Blood & Urine Lab Tests",
+        paragraphs: ["Our in-house laboratory checks your blood and urine samples for:"],
         bullets: [
-          "Hematology: Haemoglobin (Hb%), Blood Grouping & Rh Factor, Malaria & Microfilaria.",
-          "Biochemistry: Blood Sugar (RBS/FBS), S. Bilirubin, SGPT, SGOT, and Serum Creatinine.",
-          "Infectious Serology: HIV I & II, HBsAg (Hepatitis B), Anti-HCV (Hepatitis C), VDRL & TPHA.",
-          "Urine Analysis: Urine Sugar, Albumin, and pregnancy test where required.",
+          "Haemoglobin (Hb%), Blood Group, Malaria, and Microfilaria.",
+          "Blood Sugar, Liver (S. Bilirubin, SGPT, SGOT), and Kidney (Creatinine).",
+          "HIV I & II, Hepatitis B (HBsAg), Hepatitis C (Anti-HCV), VDRL, and TPHA.",
+          "Urine Sugar, Albumin, and pregnancy test when needed.",
         ],
       },
       {
-        heading: "3. Digital Chest X-Ray (P/A View)",
+        heading: "3. Digital Chest X-Ray",
         paragraphs: [
-          "A high-resolution posteroanterior (P/A) chest radiograph evaluates lung fields, cardiac silhouette, and thoracic structures to ensure applicants are free of active pulmonary tuberculosis or severe cardiopulmonary pathology.",
+          "A standard digital chest X-ray (P/A view) is taken to check lung and chest health.",
         ],
       },
     ],
     faqs: [
       {
-        q: "Are all blood tests and X-rays done inside AL Doha Medical Center?",
-        a: "Yes. Reception, biometric capture, phlebotomy, automated pathology lab, digital chest X-ray, and physician exam are all completed in-house at our Banani facility.",
+        q: "Are all tests done in the same building?",
+        a: "Yes. Registration, lab sample collection, digital X-ray, and doctor examination are all inside our Banani center.",
       },
     ],
   },
   {
     slug: "causes-of-medical-unfit-or-held-up-bangladesh",
-    title: "Why Overseas Medical Reports Become Unfit or Held Up in Bangladesh",
-    metaTitle: "Why Foreign Medical Reports Become Unfit or Held Up | AL Doha Medical Center",
+    title: "Why Medical Reports Become Unfit or Held Up",
+    metaTitle: "Why Overseas Medical Reports Become Unfit or Held Up | AL Doha Medical Center",
     description:
-      "Common medical reasons behind Unfit or Held Up results in overseas health screenings and what applicants in Bangladesh should know.",
+      "Plain explanation of the difference between Held Up and Unfit results and common health reasons behind them.",
     keywords:
-      "medical unfit reasons Bangladesh, held up medical report meaning Dhaka, overseas visa medical fitness criteria Bangladesh",
+      "medical unfit reasons Bangladesh, held up medical report meaning, overseas medical fitness Bangladesh",
     category: "Medical Guide",
-    readTime: "4 min read",
+    readTime: "3 min read",
     publishedDate: "2026-01-22",
     image: "/gallery/laboratory.jpg",
     excerpt:
-      "Understand the difference between HELD UP and UNFIT medical results, the most common clinical causes, and how proper health preparation helps avoid preventable delays.",
+      "Learn the difference between HELD UP and UNFIT medical results and what causes delays during overseas health check-ups.",
     sections: [
       {
-        heading: "Difference Between 'Held Up' and 'Unfit'",
+        heading: "Held Up vs. Unfit",
         paragraphs: [
-          "A HELD UP status does not automatically mean permanent disqualification. It indicates that a parameter—such as temporarily high blood pressure, elevated blood sugar, or a shadow needing a repeat chest view—needs medical review or follow-up.",
-          "An UNFIT status is issued when confirmed laboratory or radiological tests identify a condition that does not meet the destination country's mandatory health standards.",
+          "HELD UP means a temporary result—such as high blood pressure, high sugar, or a chest X-ray that needs a second look—must be checked again before a final answer.",
+          "UNFIT means confirmed tests found a health condition that does not pass the receiving country's rules.",
         ],
       },
       {
-        heading: "Most Common Reasons for Held Up or Unfit Decisions",
-        paragraphs: [
-          "Across international employment health check-ups in Bangladesh, the most frequent findings include:",
-        ],
+        heading: "Common Causes",
+        paragraphs: ["The most common reasons for Held Up or Unfit results include:"],
         bullets: [
-          "Reactive infectious screening (Hepatitis B, Hepatitis C, HIV, or untreated VDRL/TPHA).",
-          "Active pulmonary TB or major lung scarring visible on digital chest X-ray.",
-          "Uncontrolled high blood pressure or severely elevated blood sugar.",
-          "Markedly raised liver enzymes (SGPT/SGOT) or kidney Serum Creatinine.",
-          "Uncorrected severe vision deficits when glasses were not brought to the exam.",
-        ],
-      },
-      {
-        heading: "Smart Steps Applicants Can Take",
-        paragraphs: [
-          "If you wear prescription glasses, always bring them on your exam day. Get adequate sleep the night before, stay hydrated, and avoid heavy oily food or excessive caffeine prior to testing so temporary stress does not skew blood pressure or metabolic readings.",
+          "Positive Hepatitis B, Hepatitis C, HIV, or untreated VDRL/TPHA.",
+          "Active TB or serious lung marks on chest X-ray.",
+          "Uncontrolled high blood pressure or blood sugar.",
+          "Very high liver or kidney lab readings.",
+          "Forgetting to bring prescription glasses for the eye test.",
         ],
       },
     ],
     faqs: [
       {
-        q: "Can a Held Up status turn into FIT after follow-up?",
-        a: "Yes, in many temporary cases (like borderline blood pressure or repeat lab confirmation), once re-evaluated and cleared by our physician, the status can be finalized.",
+        q: "Can a Held Up report become FIT later?",
+        a: "Yes, if the issue was temporary and the follow-up test clears, the doctor can update the final status.",
       },
     ],
   },
   {
     slug: "prepare-for-overseas-medical-checkup-bangladesh",
-    title: "How to Prepare Before Your Overseas Medical Check-Up in Bangladesh",
-    metaTitle:
-      "How to Prepare Before Your Overseas Medical Check-Up in Bangladesh | AL Doha Medical Center",
+    title: "How to Prepare Before Your Overseas Medical Check-Up",
+    metaTitle: "How to Prepare Before Your Overseas Medical Check-Up | AL Doha Medical Center",
     description:
-      "Essential checklist before visiting AL Doha Medical Center in Banani, Dhaka: sleep, hydration, diet, documents, and original passport requirements.",
+      "Simple checklist before visiting AL Doha Medical Center: rest, water, food, and what documents to carry.",
     keywords:
-      "how to prepare for overseas medical checkup Bangladesh, foreign medical test tips Dhaka, fasting before visa medical checkup Bangladesh",
+      "prepare for overseas medical checkup Bangladesh, foreign medical test tips, visa medical checklist Bangladesh",
     category: "Preparation",
-    readTime: "4 min read",
+    readTime: "3 min read",
     publishedDate: "2026-01-26",
     image: "/gallery/reception.jpg",
     excerpt:
-      "Simple day-before habits—from proper hydration and sleep to bringing the right passport documents—help ensure accurate readings and a fast, stress-free check-up.",
+      "A few simple steps the night before and morning of your test help keep your check-up smooth and your readings accurate.",
     sections: [
       {
-        heading: "The Night Before Your Examination",
-        paragraphs: [
-          "Small lifestyle choices during the 24 hours before your visit can make a noticeable difference in blood pressure, pulse rate, and routine chemistry values:",
-        ],
+        heading: "Before You Come",
+        paragraphs: ["Follow these simple habits before your check-up day:"],
         bullets: [
-          "Sleep at least 7–8 hours so fatigue does not elevate blood pressure.",
-          "Eat a balanced, light dinner and avoid very oily, salty, or sugary foods.",
-          "Drink plenty of clean drinking water to stay comfortably hydrated for blood and urine tests.",
-          "Avoid tobacco, energy drinks, and unnecessary over-the-counter painkillers unless prescribed.",
+          "Sleep 7 to 8 hours the night before.",
+          "Drink clean water and avoid heavy, very oily, or sugary meals.",
+          "Avoid energy drinks or smoking on the test morning so blood pressure stays steady.",
         ],
       },
       {
-        heading: "What to Pack on Exam Morning",
-        paragraphs: [
-          "Double-check your folder before leaving for Banani, Dhaka:",
-        ],
+        heading: "What to Bring",
+        paragraphs: ["Double-check your documents before leaving home:"],
         bullets: [
-          "Original valid Passport (photocopies alone cannot replace the original).",
-          "Any BOESL slip or employer medical referral document.",
-          "Prescription glasses or contact lenses if you use them.",
-          "Comfortable clothing without heavy metallic buttons on the chest for a quick X-ray.",
-        ],
-      },
-      {
-        heading: "Best Time to Visit Our Banani Center",
-        paragraphs: [
-          "AL Doha Medical Center is open Saturday to Thursday from 9:00 AM to 6:00 PM (Friday Closed). Arriving in the morning allows smooth registration, lab work, X-ray, and physician evaluation with minimal waiting.",
+          "Your original valid passport.",
+          "BOESL or agency slip (if you have one).",
+          "Glasses if you use them.",
         ],
       },
     ],
     faqs: [
       {
-        q: "Do I need an advance appointment to visit AL Doha Medical Center?",
-        a: "Walk-in registration is available Saturday through Thursday from 9:00 AM to 6:00 PM. You can also call or WhatsApp 01646560492 before visiting.",
+        q: "Do I need an appointment first?",
+        a: "No appointment is required. Walk in Saturday to Thursday from 9:00 AM to 6:00 PM, or call 01646560492.",
       },
     ],
   },
   {
     slug: "govt-approved-medical-center-dhaka-worldwide-visa",
-    title: "Government-Approved Medical Center in Dhaka for Worldwide Visas",
-    metaTitle:
-      "Government-Approved Medical Center in Dhaka for Worldwide Visas | AL Doha Medical Center",
+    title: "Overseas Medical Check-Up Center Serving All Over Bangladesh",
+    metaTitle: "Overseas Medical Check-Up Center for Bangladesh | AL Doha Medical Center",
     description:
-      "How AL Doha Medical Center supports overseas job seekers and travelers across Asia, Europe, and the Middle East with fast verified health reports.",
+      "How AL Doha Medical Center in Banani, Dhaka serves overseas job seekers and travelers from all 64 districts of Bangladesh.",
     keywords:
-      "government approved medical center Dhaka, Banani overseas medical center, worldwide visa medical checkup Bangladesh, foreign work medical Dhaka",
+      "overseas medical center Bangladesh, government approved medical center Dhaka, worldwide visa medical checkup Bangladesh",
     category: "Medical Guide",
-    readTime: "4 min read",
+    readTime: "3 min read",
     publishedDate: "2026-02-01",
     image: "/gallery/xray-room.jpg",
     excerpt:
-      "Looking for a trusted Government-approved medical center in Dhaka for foreign employment or international travel? Discover how AL Doha Medical Center serves worldwide destinations.",
+      "Workers and travelers from every district of Bangladesh visit AL Doha Medical Center in Banani for reliable overseas medical reports.",
     sections: [
       {
-        heading: "Serving International Applicants Across Worldwide Destinations",
+        heading: "Serving Applicants Across Bangladesh",
         paragraphs: [
-          "Every year, skilled Bangladeshi professionals, technical workers, hospitality staff, and international travelers require reliable health clearance for destinations across Asia, Europe, the Middle East, and beyond.",
-          "AL Doha Medical Center combines Government-approved diagnostic standards, official BOESL approval for Jordan, modern in-house pathology & digital radiology, and instant online report verification.",
+          "People travel from Chattogram, Sylhet, Cumilla, Rajshahi, Khulna, Barishal, Rangpur, Mymensingh, and every other district of Bangladesh to complete their overseas medical tests in Dhaka.",
+          "AL Doha Medical Center provides check-ups for BOESL Jordan applicants as well as workers and travelers going to destinations worldwide.",
         ],
       },
       {
-        heading: "Why Banani, Dhaka Is Ideal for Applicants From All Districts",
+        heading: "Easy Location & Online Report Access",
         paragraphs: [
-          "Located at House-82, Dengue Miah Mension, South (1st Floor), Sainik Club, Banani, Dhaka-1213, our center sits along Dhaka's central Airport Road corridor—making access quick from Hazrat Shahjalal International Airport, Mohakhali, Uttara, and major inter-district bus terminals.",
-        ],
-      },
-      {
-        heading: "Transparent Verification for Applicants & Employers",
-        paragraphs: [
-          "Every issued report includes a unique Medical ID, barcode, and QR code linked directly to our official online verification portal. Employers and applicants anywhere in the world can confirm authenticity within seconds.",
+          "Our center at House-82, Sainik Club, Banani is right beside Dhaka Airport Road, making travel easy from major bus terminals and the airport. Once your test is done, you can check your report online from your hometown without returning just to ask for results.",
         ],
       },
     ],
     faqs: [
       {
-        q: "Which countries does AL Doha Medical Center provide medical check-ups for?",
-        a: "We are Government-approved and BOESL-approved for Jordan, and provide comprehensive overseas health check-ups for workers and travelers heading to destinations worldwide.",
+        q: "Do you serve people outside Dhaka?",
+        a: "Yes. We serve applicants coming from all 64 districts of Bangladesh.",
       },
     ],
   },

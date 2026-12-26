@@ -21,22 +21,20 @@ export function GalleryPage() {
   return (
     <div>
       <SeoHead
-        title="Clinic Gallery | AL Doha Medical Center Banani, Dhaka"
-        description="Explore photos of AL Doha Medical Center in Banani, Dhaka including our reception desk, automated pathology laboratory, and digital chest X-ray suite."
+        title="Clinic Gallery | AL Doha Medical Center"
+        description="Photos of AL Doha Medical Center in Banani, Dhaka including reception, pathology laboratory, and digital chest X-ray room."
         path="/gallery"
-        keywords="AL Doha Medical Center photos, Banani medical center gallery, diagnostic laboratory Dhaka photos, digital chest x-ray room Banani"
+        keywords="AL Doha Medical Center photos, Banani medical center gallery, diagnostic lab photos Dhaka"
         jsonLd={buildClinicJsonLd()}
       />
 
       <PageBanner
-        badge="Inside Our Banani Facility"
-        title="Clinic & Diagnostic Gallery"
-        subtitle="Take a look inside AL Doha Medical Center at Sainik Club, Banani, Dhaka — designed for fast, hygienic, and comfortable overseas health check-ups."
+        title="Clinic Gallery"
+        subtitle="Photos of our reception desk, laboratory, and digital X-ray room at Sainik Club, Banani."
         breadcrumb="Gallery"
       />
 
-      <section className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
-        {/* Category Filter Pills */}
+      <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex flex-wrap gap-2">
             {CATEGORIES.map((cat) => (
@@ -44,9 +42,9 @@ export function GalleryPage() {
                 key={cat}
                 type="button"
                 onClick={() => setFilter(cat)}
-                className={`rounded-full px-4 py-2 text-xs font-bold transition-colors ${
+                className={`rounded-lg px-4 py-2 text-xs font-bold transition-colors ${
                   filter === cat
-                    ? "bg-brand-600 text-white shadow-sm"
+                    ? "bg-[#0041A2] text-white"
                     : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
                 }`}
               >
@@ -58,22 +56,21 @@ export function GalleryPage() {
             href={CLINIC.googleMapsShortUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 text-xs font-bold text-brand-600 hover:text-brand-700"
+            className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0041A2] hover:underline"
           >
             <MapPin className="h-3.5 w-3.5" />
-            <span>View Location on Google Maps</span>
+            <span>Open on Google Maps</span>
             <ExternalLink className="h-3.5 w-3.5" />
           </a>
         </div>
 
-        {/* Gallery Cards */}
-        <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-7 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
           {visibleImages.map((img, idx) => (
-            <Reveal key={img.id} delayMs={idx * 70}>
+            <Reveal key={img.id} delayMs={idx * 60}>
               <button
                 type="button"
                 onClick={() => setLightbox(img)}
-                className="group block w-full overflow-hidden rounded-2xl border border-slate-200 bg-white text-left shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-xl"
+                className="group block w-full overflow-hidden rounded-xl border border-slate-200 bg-white text-left shadow-xs transition-all duration-300 hover:-translate-y-1 hover:shadow-lg"
               >
                 <div className="relative aspect-[4/3] overflow-hidden bg-slate-100">
                   <img
@@ -82,35 +79,29 @@ export function GalleryPage() {
                     loading="lazy"
                     className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
                   />
-                  <span className="absolute left-3 top-3 rounded-full bg-slate-900/75 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-white backdrop-blur">
-                    {img.category}
-                  </span>
                 </div>
-                <div className="p-5">
-                  <h2 className="text-base font-bold text-slate-900 group-hover:text-brand-600">
+                <div className="p-4">
+                  <h2 className="text-base font-bold text-slate-900 group-hover:text-[#0041A2]">
                     {img.title}
                   </h2>
-                  <p className="mt-1.5 text-xs leading-relaxed text-slate-600">{img.caption}</p>
+                  <p className="mt-1 text-xs leading-relaxed text-slate-600">{img.caption}</p>
                 </div>
               </button>
             </Reveal>
           ))}
         </div>
 
-        {/* Visit Notice */}
-        <Reveal className="mt-12">
-          <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
+        <Reveal className="mt-10">
+          <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 bg-white p-6">
             <div>
-              <h3 className="text-base font-extrabold text-slate-900">
-                Visit Our Center in Person
-              </h3>
+              <h3 className="text-base font-extrabold text-[#0B2C5F]">Visit Our Center</h3>
               <p className="mt-1 text-xs text-slate-600 sm:text-sm">
                 {CLINIC.address} &middot; {CLINIC.hours} ({CLINIC.closedDay})
               </p>
             </div>
             <a
               href={`tel:${CLINIC.phoneTel}`}
-              className="inline-flex h-10 items-center gap-2 rounded-xl bg-brand-600 px-5 text-xs font-bold text-white hover:bg-brand-700"
+              className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#0041A2] px-5 text-xs font-bold text-white hover:bg-[#00317D]"
             >
               <Phone className="h-3.5 w-3.5" /> Call {CLINIC.phoneRaw}
             </a>
@@ -118,14 +109,13 @@ export function GalleryPage() {
         </Reveal>
       </section>
 
-      {/* Lightbox */}
       {lightbox && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 p-4"
           onClick={() => setLightbox(null)}
         >
           <div
-            className="relative max-w-4xl overflow-hidden rounded-2xl bg-white shadow-2xl"
+            className="relative max-w-4xl overflow-hidden rounded-xl bg-white shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <button

@@ -10,9 +10,11 @@ const CLINIC_JSON_LD = {
   "@context": "https://schema.org",
   "@type": "MedicalClinic",
   name: "AL Doha Medical Center",
+  alternateName: "আল-দোহা মেডিকেল সেন্টার",
   description:
-    "Government-approved and BOESL (Jordan) approved overseas health check-up and diagnostic medical center in Banani, Dhaka, Bangladesh.",
+    "Government-approved overseas medical check-up center in Banani, Dhaka serving job seekers and travelers from all over Bangladesh.",
   url: siteUrl,
+  logo: `${siteUrl}/logo-aldoha.png`,
   telephone: "+8801646560492",
   hasMap: "https://maps.app.goo.gl/5TfycL7ZKh5CwuobA",
   address: {
@@ -35,101 +37,100 @@ const CLINIC_JSON_LD = {
 const ROUTES = [
   {
     route: "/",
-    title:
-      "AL Doha Medical Center | Govt. & BOESL Approved Overseas Medical Check-Up Center in Banani, Dhaka",
+    title: "AL Doha Medical Center | Overseas Medical Check-Up Center in Bangladesh",
     description:
-      "Check your overseas medical report online by Passport Number and Medical ID. AL Doha Medical Center in Banani, Dhaka is Government & BOESL (Jordan) approved for worldwide foreign employment medical check-ups.",
+      "Check your medical report online by Passport Number or Medical ID. AL Doha Medical Center in Banani, Dhaka is a Government-approved medical center serving all over Bangladesh.",
     priority: "1.0",
   },
   {
     route: "/about",
-    title: "About Us | AL Doha Medical Center — Banani, Dhaka",
+    title: "About Us | AL Doha Medical Center Bangladesh",
     description:
-      "Learn about AL Doha Medical Center in Banani, Dhaka — a Government-approved and BOESL (Jordan) approved foreign health check-up center serving overseas applicants worldwide.",
+      "Learn about AL Doha Medical Center, a Government-approved and BOESL (Jordan) approved overseas medical check-up center serving applicants from all over Bangladesh.",
     priority: "0.8",
   },
   {
     route: "/services",
-    title: "Medical Check-Up Services | AL Doha Medical Center Dhaka",
+    title: "Medical Services | AL Doha Medical Center Bangladesh",
     description:
-      "Complete overseas employment medical screening in Banani, Dhaka: physical examination, digital chest X-ray, blood biochemistry, infectious serology, BOESL Jordan & worldwide visa medicals.",
+      "Complete overseas medical check-up services at AL Doha Medical Center: physical check-up, eye test, digital chest X-ray, blood tests, urine tests, and BOESL Jordan medicals.",
     priority: "0.9",
   },
   {
     route: "/fitness-criteria",
-    title: "Medical Fitness Criteria | AL Doha Medical Center Bangladesh",
+    title: "Fitness Criteria | AL Doha Medical Center Bangladesh",
     description:
-      "Understand official overseas medical fitness criteria, infectious and chronic health screening standards, and Fit, Unfit, or Held Up medical statuses.",
+      "Simple guide to overseas medical fitness results (FIT, HELD UP, UNFIT, PENDING) and common health conditions checked during foreign medical exams in Bangladesh.",
     priority: "0.8",
   },
   {
     route: "/medical-procedure",
-    title: "Overseas Medical Check-Up Procedure & Documents | AL Doha Medical Center",
+    title: "Medical Procedure | AL Doha Medical Center Bangladesh",
     description:
-      "Step-by-step foreign medical check-up procedure in Dhaka: required documents, biometric registration, laboratory tests, chest X-ray, doctor exam, and online report check.",
+      "Simple step-by-step overseas medical check-up process at AL Doha Medical Center: required documents, lab tests, chest X-ray, and online report checking.",
     priority: "0.8",
   },
   {
     route: "/gallery",
-    title: "Clinic Gallery | AL Doha Medical Center Banani, Dhaka",
+    title: "Clinic Gallery | AL Doha Medical Center",
     description:
-      "View photos of AL Doha Medical Center in Banani, Dhaka including reception, automated laboratory, digital X-ray suite, and patient lounge.",
+      "Photos of AL Doha Medical Center in Banani, Dhaka including reception, pathology laboratory, and digital chest X-ray room.",
     priority: "0.7",
   },
   {
     route: "/contact",
-    title: "Contact & Location Map | AL Doha Medical Center Banani, Dhaka",
+    title: "Contact Us | AL Doha Medical Center Banani, Dhaka",
     description:
       "Visit AL Doha Medical Center at House-82, Sainik Club, Banani, Dhaka-1213. Call or WhatsApp 01646560492 (Sat–Thu, 9:00 AM – 6:00 PM).",
     priority: "0.9",
   },
   {
     route: "/blog",
-    title: "Overseas Medical Guides & Bangladesh Visa Health Blog | AL Doha Medical Center",
+    title: "Medical Guides & Blog | AL Doha Medical Center Bangladesh",
     description:
-      "Helpful Bangladesh guides on overseas medical report check online, BOESL Jordan medical check-up in Dhaka, foreign job medical test list, and fitness preparation.",
+      "Helpful guides on checking overseas medical reports online in Bangladesh, BOESL Jordan medical check-ups, medical test lists, and exam preparation.",
     priority: "0.9",
   },
   {
     route: "/blog/check-overseas-medical-report-online-bangladesh",
     title: "How to Check Overseas Medical Report Online in Bangladesh | AL Doha Medical Center",
     description:
-      "Step-by-step guide to checking your foreign employment medical report online in Bangladesh using your Passport Number and Medical ID.",
+      "Simple guide to checking your overseas medical report online in Bangladesh using your Passport Number or Medical ID.",
     priority: "0.8",
   },
   {
     route: "/blog/boesl-jordan-medical-checkup-dhaka-guide",
-    title: "BOESL Jordan Medical Check-Up in Dhaka: Requirements & Procedure | AL Doha Medical Center",
+    title: "BOESL Jordan Medical Check-Up Guide | AL Doha Medical Center Bangladesh",
     description:
-      "Complete guide for BOESL Jordan applicants in Bangladesh: approved Banani medical center, required documents, lab tests, and report verification.",
+      "Guide for BOESL Jordan applicants in Bangladesh: what documents to bring, medical tests included, and how to check your report online.",
     priority: "0.8",
   },
   {
     route: "/blog/foreign-employment-medical-tests-banani-dhaka",
-    title: "Foreign Employment Medical Test List in Banani, Dhaka | AL Doha Medical Center",
+    title: "Overseas Job Medical Test List in Bangladesh | AL Doha Medical Center",
     description:
-      "Full list of blood, urine, serology, physical, and digital chest X-ray examinations conducted during foreign visa medical check-ups in Dhaka.",
+      "Simple list of physical exams, blood tests, urine tests, and chest X-ray done during foreign employment medical check-ups in Bangladesh.",
     priority: "0.8",
   },
   {
     route: "/blog/causes-of-medical-unfit-or-held-up-bangladesh",
-    title: "Why Foreign Medical Reports Become Unfit or Held Up | AL Doha Medical Center",
+    title: "Why Overseas Medical Reports Become Unfit or Held Up | AL Doha Medical Center",
     description:
-      "Common medical reasons behind Unfit or Held Up results in overseas health screenings and what applicants in Bangladesh should know.",
+      "Plain explanation of the difference between Held Up and Unfit results and common health reasons behind them.",
     priority: "0.8",
   },
   {
     route: "/blog/prepare-for-overseas-medical-checkup-bangladesh",
-    title: "How to Prepare Before Your Overseas Medical Check-Up in Bangladesh | AL Doha Medical Center",
+    title: "How to Prepare Before Your Overseas Medical Check-Up | AL Doha Medical Center",
     description:
-      "Essential checklist before visiting AL Doha Medical Center in Banani, Dhaka: fasting, sleep, hydration, and original passport requirements.",
+      "Simple checklist before visiting AL Doha Medical Center: rest, water, food, and what documents to carry.",
     priority: "0.8",
   },
   {
     route: "/blog/govt-approved-medical-center-dhaka-worldwide-visa",
-    title: "Government-Approved Medical Center in Dhaka for Worldwide Visas | AL Doha Medical Center",
+    title: "Overseas Medical Check-Up Center for Bangladesh | AL Doha Medical Center",
     description:
-      "How AL Doha Medical Center supports overseas job seekers and travelers across Asia, Europe, and the Middle East with fast verified health reports.",
+      "How AL Doha Medical Center in Banani, Dhaka serves overseas job seekers and travelers from all 64 districts of Bangladesh.",
     priority: "0.8",
   },
 ];

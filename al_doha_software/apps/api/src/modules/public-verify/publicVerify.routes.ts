@@ -35,10 +35,16 @@ const reportCheckRateLimiter = rateLimit({
   message: { error: "Too many report check attempts. Please try again in a few minutes." },
 });
 
-const reportCheckSchema = z.object({
-  passportNo: z.string().trim().min(3).max(40),
-  regNo: z.string().trim().min(2).max(60),
-});
+const reportCheckSchema = z
+  .object({
+    query: z.string().trim().min(2).max(60).optional(),
+    passportNo: z.string().trim().min(3).max(40).optional(),
+    regNo: z.string().trim().min(2).max(60).optional(),
+  })
+  .refine(
+    (d) => Boolean(d.query) || (Boolean(d.passportNo) && Boolean(d.regNo)),
+    { message: "Please enter a Passport Number or Medical ID." }
+  );
 
 const ALLOWED_BRANDING_FILES: Record<string, string> = {
   "house82_letterhead_v1.jpg": "image/jpeg",
@@ -171,7 +177,7 @@ function stripReceiptFromReport(payload: IssuedReportSnapshotV1) {
 }
 
 // ============================================================
-// 1. PUBLIC ONLINE REPORT CHECK (Passport No + Medical ID)
+// 1. PUBLIC ONLINE REPORT CHECK (Single Box: Passport No OR Medical ID)
 // ============================================================
 
 publicVerifyRouter.post("/report-check", reportCheckRateLimiter, async (req, res, next) => {
@@ -181,23 +187,51 @@ publicVerifyRouter.post("/report-check", reportCheckRateLimiter, async (req, res
       res.status(400).json({
         found: false,
         status: "INVALID_INPUT",
-        error: "Please enter both Passport Number and Medical ID.",
+        error: "Please enter your Passport Number or Medical ID.",
       });
       return;
     }
 
-    const normRegNo = normalizeRegNo(parsed.data.regNo);
-    const normPassport = normalizePassportNo(parsed.data.passportNo);
+    let matchedIds: Array<{ id: string }> = [];
 
-    const matchedIds = await prisma.$queryRaw<Array<{ id: string }>>`
-      SELECT mc.id
-      FROM medical_cases mc
-      INNER JOIN patient_passports pp ON pp.id = mc.passport_id
-      WHERE mc.is_archived = false
-        AND UPPER(TRIM(mc.reg_no)) = ${normRegNo}
-        AND pp.passport_no_norm = ${normPassport}
-      LIMIT 1
-    `;
+    if (parsed.data.query) {
+      const normRegNo = normalizeRegNo(parsed.data.query);
+      const normPassport = normalizePassportNo(parsed.data.query);
+
+      // Try exact Medical ID (REG. NO) first, then latest case matching Passport Number
+      matchedIds = await prisma.$queryRaw<Array<{ id: string }>>`
+        SELECT mc.id
+        FROM medical_cases mc
+        WHERE mc.is_archived = false
+          AND UPPER(TRIM(mc.reg_no)) = ${normRegNo}
+        ORDER BY mc.created_at DESC
+        LIMIT 1
+      `;
+
+      if (!matchedIds[0]?.id && normPassport.length >= 3) {
+        matchedIds = await prisma.$queryRaw<Array<{ id: string }>>`
+          SELECT mc.id
+          FROM medical_cases mc
+          INNER JOIN patient_passports pp ON pp.id = mc.passport_id
+          WHERE mc.is_archived = false
+            AND pp.passport_no_norm = ${normPassport}
+          ORDER BY mc.created_at DESC
+          LIMIT 1
+        `;
+      }
+    } else if (parsed.data.regNo && parsed.data.passportNo) {
+      const normRegNo = normalizeRegNo(parsed.data.regNo);
+      const normPassport = normalizePassportNo(parsed.data.passportNo);
+      matchedIds = await prisma.$queryRaw<Array<{ id: string }>>`
+        SELECT mc.id
+        FROM medical_cases mc
+        INNER JOIN patient_passports pp ON pp.id = mc.passport_id
+        WHERE mc.is_archived = false
+          AND UPPER(TRIM(mc.reg_no)) = ${normRegNo}
+          AND pp.passport_no_norm = ${normPassport}
+        LIMIT 1
+      `;
+    }
 
     const caseId = matchedIds[0]?.id;
     if (!caseId) {
