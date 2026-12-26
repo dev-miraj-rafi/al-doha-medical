@@ -59,66 +59,86 @@ export function AppLayout() {
 
   function renderSidebarContent(isMobileDrawer: boolean) {
     return (
-      <div className="flex h-full flex-col">
+      <div className="flex h-full flex-col px-4 py-4">
         {/* Official Logo Above Clinic Name */}
-        <div className="relative flex shrink-0 flex-col items-center justify-center border-b border-blue-200/80 px-5 py-5">
+        <div className="relative flex shrink-0 flex-col items-center gap-2.5 border-b border-subtle pb-4 text-center">
           {isMobileDrawer && (
             <button
               type="button"
               aria-label="Close navigation menu"
               onClick={() => setMobileMenuOpen(false)}
-              className="absolute right-3 top-3 rounded-lg p-1.5 text-[#102a4c]/70 hover:bg-blue-200/60 hover:text-[#0b1f3a]"
+              className="absolute right-0 top-0 inline-flex h-8 w-8 items-center justify-center rounded-lg border border-subtle bg-surface text-muted transition-colors hover:bg-surface-alt hover:text-ink"
             >
-              <X className="h-5 w-5" />
+              <X className="h-4 w-4" />
             </button>
           )}
-          <img
-            src="/logo-aldoha.png"
-            alt="AL Doha Medical Center"
-            className="h-16 w-16 rounded-full bg-white object-contain p-0.5 shadow-sm ring-2 ring-blue-200/90"
-          />
-          <div className="mt-2.5 text-center text-[15px] font-extrabold leading-tight tracking-tight text-[#0f3460]">
-            AL DOHA MEDICAL CENTER
+          <div className="flex h-[52px] w-[52px] items-center justify-center rounded-full border border-subtle bg-surface p-1 shadow-[0_1px_2px_rgba(25,27,35,0.05)]">
+            <img
+              src="/logo-aldoha.png"
+              alt="AL Doha Medical Center"
+              className="h-11 w-11 rounded-full object-contain"
+            />
           </div>
+          <span className="text-xs font-semibold uppercase tracking-wide text-ink">
+            AL DOHA MEDICAL CENTER
+          </span>
         </div>
 
-        {/* Navigation Links (Strictly 7 Items — No Icons, Larger Crisp Text) */}
-        <nav className="flex-1 space-y-1.5 overflow-y-auto px-3.5 py-5">
-          {visibleNav.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              end={item.end}
-              onClick={() => setMobileMenuOpen(false)}
-              className={({ isActive }) =>
-                `block rounded-xl px-4 py-3 text-[17px] font-semibold tracking-tight transition-colors ${
-                  item.superAdminOnly
-                    ? "mt-3 border border-cyan-500/40 bg-[#0d1422] text-cyan-300 shadow-sm hover:bg-[#152036]"
-                    : isActive
-                      ? "bg-accent text-white shadow-sm"
-                      : "text-[#102a4c] hover:bg-blue-200/60 hover:text-[#0b1f3a]"
-                }`
-              }
-            >
-              {item.label}
-            </NavLink>
-          ))}
-        </nav>
+        {/* 7 Text-Only Navigation Links (Top-Stacked with gap-2, Natural Open Space Below) */}
+        <div className="flex flex-1 flex-col overflow-y-auto pt-4">
+          <nav aria-label="Primary Navigation" className="flex flex-col gap-2">
+            {visibleNav.map((item) =>
+              item.superAdminOnly ? (
+                <div key={item.to} className="pt-2">
+                  <NavLink
+                    to={item.to}
+                    end={item.end}
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="block rounded-lg border border-[#006B64] bg-[#1E2430] px-4 py-2.5 text-center text-xs font-semibold tracking-wide text-[#93E9DF] shadow-sm transition-colors duration-100 hover:bg-[#00514B] hover:text-white"
+                  >
+                    {item.label}
+                  </NavLink>
+                </div>
+              ) : (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  end={item.end}
+                  onClick={() => setMobileMenuOpen(false)}
+                  className={({ isActive }) =>
+                    `block rounded-lg px-3.5 py-2.5 text-[14px] font-semibold leading-5 transition-colors duration-100 ${
+                      isActive
+                        ? "bg-accent text-accent-fg shadow-[0_1px_2px_rgba(0,65,162,0.18)]"
+                        : "text-ink hover:bg-sidebar-hover"
+                    }`
+                  }
+                >
+                  {item.label}
+                </NavLink>
+              )
+            )}
+          </nav>
 
-        {/* Pinned Colorful Bottom User Card (Zero Initials) & Logout */}
-        <div className="shrink-0 border-t border-blue-200/80 p-3.5">
-          <div className="rounded-xl bg-gradient-to-r from-[#1d63dc] via-[#1976d2] to-[#0284c7] px-4 py-3 text-white shadow-md">
-            <div className="truncate text-[15px] font-bold leading-snug text-white">
+          {/* Natural Open Breathing Space Below Menu */}
+          <div className="min-h-4 flex-1" />
+        </div>
+
+        {/* Pinned Bottom User Card (Zero Initials) & 38px Logout */}
+        <div className="shrink-0 space-y-2.5 border-t border-subtle pt-3">
+          <div className="rounded-xl border border-subtle bg-surface p-3 shadow-[0_1px_2px_rgba(25,27,35,0.04)]">
+            <div className="truncate text-sm font-semibold leading-5 text-ink">
               {user!.fullName}
             </div>
-            <span className="mt-1 inline-block rounded-full bg-white/20 px-2.5 py-0.5 text-xs font-semibold text-white">
-              {user!.roleName}
-            </span>
+            <div className="mt-1.5">
+              <Badge tone="info" dot={false}>
+                {user!.roleName}
+              </Badge>
+            </div>
           </div>
           <button
             type="button"
             onClick={() => void logout()}
-            className="mt-2.5 flex w-full items-center justify-center gap-2 rounded-xl border border-red-200 bg-white px-3 py-2.5 text-sm font-semibold text-red-600 shadow-sm transition-colors hover:border-red-600 hover:bg-red-600 hover:text-white"
+            className="inline-flex h-[38px] w-full items-center justify-center gap-2 rounded-lg border border-danger/30 bg-surface px-4 text-sm font-semibold text-danger transition-colors duration-100 hover:border-danger hover:bg-danger hover:text-white"
           >
             <LogOut className="h-4 w-4" />
             <span>Logout</span>
@@ -130,11 +150,8 @@ export function AppLayout() {
 
   return (
     <div className="min-h-screen bg-app text-ink">
-      {/* Desktop Fixed Non-Scrolling Left Sidebar */}
-      <aside
-        className="hidden border-r border-blue-200/80 shadow-md lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:flex lg:w-64 lg:flex-col"
-        style={{ backgroundColor: "var(--bg-sidebar)", color: "var(--text-sidebar)" }}
-      >
+      {/* Desktop Strictly Fixed Non-Scrolling Left Sidebar (#EDF2FA) */}
+      <aside className="hidden border-r border-subtle bg-sidebar text-ink lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:flex lg:h-screen lg:w-60 lg:flex-col">
         {renderSidebarContent(false)}
       </aside>
 
@@ -142,51 +159,53 @@ export function AppLayout() {
       {mobileMenuOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden">
           <div
-            className="fixed inset-0 bg-slate-950/55 backdrop-blur-[1px]"
+            className="fixed inset-0 bg-slate-950/50 backdrop-blur-[1px]"
             onClick={() => setMobileMenuOpen(false)}
             aria-hidden="true"
           />
-          <aside
-            className="relative z-10 flex w-72 max-w-[85vw] flex-col border-r border-blue-200/80 shadow-2xl"
-            style={{ backgroundColor: "var(--bg-sidebar)", color: "var(--text-sidebar)" }}
-          >
+          <aside className="relative z-10 flex h-full w-64 max-w-[85vw] flex-col border-r border-subtle bg-sidebar text-ink shadow-2xl">
             {renderSidebarContent(true)}
           </aside>
         </div>
       )}
 
-      {/* Main Content Area (offset by fixed sidebar on desktop) */}
-      <div className="flex min-h-screen flex-col lg:pl-64">
-        {/* Mobile Top Header */}
-        <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-subtle bg-header px-4 shadow-sm lg:hidden">
+      {/* Main Content Area (Offset by Fixed 240px Sidebar on Desktop) */}
+      <div className="flex min-h-screen flex-col lg:pl-60">
+        {/* Mobile Top Utility Header */}
+        <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-subtle bg-header px-4 lg:hidden">
           <div className="flex items-center gap-3">
             <button
               type="button"
               aria-label="Open navigation menu"
               onClick={() => setMobileMenuOpen(true)}
-              className="rounded-lg border border-subtle bg-surface-alt p-2 text-ink hover:bg-app"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-subtle bg-surface text-ink transition-colors hover:bg-surface-alt"
             >
-              <Menu className="h-5 w-5" />
+              <Menu className="h-4 w-4" />
             </button>
             <div className="flex items-center gap-2">
               <img
                 src="/logo-aldoha.png"
                 alt="AL Doha Medical Center"
-                className="h-8 w-8 rounded-full bg-white object-contain ring-1 ring-blue-200"
+                className="h-8 w-8 rounded-full border border-subtle bg-surface object-contain p-0.5"
               />
-              <span className="text-sm font-bold text-[#0f3460]">AL DOHA MEDICAL CENTER</span>
+              <span className="text-xs font-semibold uppercase tracking-wide text-ink">
+                AL DOHA MEDICAL CENTER
+              </span>
             </div>
           </div>
-          <Badge tone="info">{user.roleName}</Badge>
+          <Badge tone="info" dot={false}>
+            {user.roleName}
+          </Badge>
         </header>
 
-        {/* Desktop Minimal Top Header */}
+        {/* Desktop 56px Top Utility Bar */}
         <header className="hidden lg:sticky lg:top-0 lg:z-20 lg:flex lg:h-14 lg:items-center lg:justify-between lg:border-b lg:border-subtle lg:bg-header lg:px-6">
-          <div className="text-sm font-semibold text-ink">
-            AL Doha Medical Center{" "}
-            <span className="ml-2 font-normal text-muted">· {dhakaDate} (Dhaka)</span>
-          </div>
-          <Badge tone="info">{user.roleName}</Badge>
+          <p className="text-sm text-muted tabular-nums">
+            <span className="font-medium text-ink">AL Doha Medical Center</span> · {dhakaDate} (Dhaka)
+          </p>
+          <Badge tone="info" dot={false}>
+            {user.roleName}
+          </Badge>
         </header>
 
         <main className="flex-1 p-4 sm:p-6">

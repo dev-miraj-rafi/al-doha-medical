@@ -1,6 +1,5 @@
 import { useState, type FormEvent } from "react";
 import { Navigate } from "react-router-dom";
-import { Activity } from "lucide-react";
 import { apiFetch } from "../lib/api";
 import { useAuth } from "../lib/authContext";
 import { Alert, Button, Card, Input, Modal } from "../components/ui/Primitives";
@@ -52,22 +51,28 @@ export function LoginPage() {
 
   return (
     <div
-      className="flex min-h-screen items-center justify-center p-4"
+      className="flex min-h-screen items-center justify-center bg-app p-4"
       style={{
-        background:
-          "radial-gradient(circle at top left, #dbeafe 0%, #f3f6fb 45%, #e8f0fe 100%)",
+        backgroundImage:
+          "radial-gradient(circle at 50% 0%, rgba(11, 87, 208, 0.08) 0%, rgba(246, 248, 252, 0) 55%)",
       }}
     >
       <div className="w-full max-w-md space-y-5">
         <div className="flex flex-col items-center text-center">
-          <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-accent text-accent-fg shadow-lg shadow-blue-600/25">
-            <Activity className="h-7 w-7" />
+          <div className="mb-3 flex h-16 w-16 items-center justify-center rounded-full border border-subtle bg-surface p-1.5 shadow-sm">
+            <img
+              src="/logo-aldoha.png"
+              alt="AL Doha Medical Center"
+              className="h-full w-full rounded-full object-contain"
+            />
           </div>
-          <h1 className="text-2xl font-bold tracking-tight text-ink">AL Doha Medical Center</h1>
+          <h1 className="font-headline text-[24px] font-normal leading-8 tracking-tight text-ink">
+            AL Doha Medical Center
+          </h1>
           <p className="mt-1 text-sm text-muted">Medical Report &amp; Center Management</p>
         </div>
 
-        <Card title="Sign In" className="shadow-lg shadow-slate-900/5">
+        <Card title="Sign In">
           <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
             {error && <Alert tone="danger">{error}</Alert>}
 
@@ -101,7 +106,7 @@ export function LoginPage() {
                   setResetMsg(null);
                   setResetOpen(true);
                 }}
-                className="text-xs font-medium text-accent hover:underline"
+                className="text-xs font-semibold text-accent hover:underline"
               >
                 Forgot password? Submit reset request
               </button>
@@ -115,7 +120,7 @@ export function LoginPage() {
         title="Request Password Reset"
         onClose={() => setResetOpen(false)}
       >
-        <form onSubmit={(e) => void handleResetSubmit(e)} className="space-y-3">
+        <form onSubmit={(e) => void handleResetSubmit(e)} className="space-y-3.5">
           <p className="text-xs text-muted">
             Password resets are authorized by the Super Admin.
           </p>

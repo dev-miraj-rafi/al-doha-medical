@@ -135,29 +135,24 @@ export function PrintReportPage() {
   }
 
   return (
-    <div className="print-shell min-h-screen bg-[#eef3fa]">
-      <header className="no-print sticky top-0 z-30 w-full border-b border-blue-200 bg-white/95 shadow-sm backdrop-blur">
-        <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <Button
-            type="button"
-            variant="secondary"
-            onClick={handleCancel}
-            className="rounded-xl px-4 py-2 text-sm font-semibold"
-          >
+    <div className="print-shell min-h-screen bg-[#E9EEF6]">
+      <header className="no-print sticky top-0 z-30 w-full border-b border-subtle bg-surface/95 shadow-[0_1px_2px_rgba(25,27,35,0.05)] backdrop-blur">
+        <div className="mx-auto flex min-h-14 w-full max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-2 sm:px-6">
+          <Button type="button" variant="secondary" onClick={handleCancel}>
             <X className="h-4 w-4" />
-            Cancel
+            <span>Cancel</span>
           </Button>
 
           <div className="flex min-w-0 flex-wrap items-center justify-center gap-2.5 text-center">
             {snap ? (
               <>
-                <span className="truncate text-base font-bold text-ink">
+                <span className="truncate text-sm font-semibold text-ink">
                   {snap.payload.patient.full_name}
                 </span>
-                <span className="font-mono text-sm font-semibold text-accent">
+                <span className="font-mono text-[13px] font-medium text-accent tabular-nums">
                   {snap.payload.case.reg_no}
                 </span>
-                <span className="hidden text-xs font-medium text-muted sm:inline">
+                <span className="hidden text-xs text-muted sm:inline">
                   &middot; {REPORT_FORMAT_LABELS[snap.formatCode]}
                 </span>
                 <Badge tone={effectiveStatus === "DELIVERED" ? "success" : "warning"}>
@@ -165,7 +160,7 @@ export function PrintReportPage() {
                 </Badge>
               </>
             ) : (
-              <span className="text-sm font-medium text-muted">Loading A4 Print View...</span>
+              <span className="text-sm text-muted">Loading A4 Print View...</span>
             )}
           </div>
 
@@ -173,10 +168,12 @@ export function PrintReportPage() {
             type="button"
             disabled={!snap || !imagesReady || printing}
             onClick={() => void handlePrint()}
-            className="rounded-xl px-7 py-2.5 text-base font-bold shadow-md"
+            className="px-5"
           >
-            <Printer className="h-5 w-5" />
-            {printing ? "Preparing..." : !imagesReady && snap ? "Loading..." : "Print"}
+            <Printer className="h-4 w-4" />
+            <span>
+              {printing ? "Preparing..." : !imagesReady && snap ? "Loading..." : "Print"}
+            </span>
           </Button>
         </div>
       </header>

@@ -582,8 +582,8 @@ export function CaseFormPage() {
   const xrayDone = isAttachmentDone(attByType.get("XRAY")?.computedStatus);
 
   const inputCls =
-    "w-full rounded-lg border border-subtle bg-surface px-2.5 py-1.5 text-sm text-ink outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/20";
-  const labelCls = "text-xs font-semibold uppercase tracking-wide text-muted";
+    "h-[34px] w-full rounded-lg border border-subtle bg-surface px-3 text-[13.5px] text-ink outline-none transition-colors duration-100 focus:border-accent focus:ring-2 focus:ring-accent/20 read-only:bg-surface-alt read-only:text-muted";
+  const labelCls = "text-xs font-semibold tracking-[0.01em] text-muted";
 
   function handleFormSubmit(e: FormEvent) {
     e.preventDefault();
@@ -593,10 +593,10 @@ export function CaseFormPage() {
   const isDelivered = caseQ.data?.caseStatus === "DELIVERED";
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2.5">
-          <h1 className="text-xl font-bold text-ink">
+          <h1 className="font-headline text-[24px] font-normal leading-8 tracking-tight text-ink">
             {isEdit
               ? `Edit Patient (${caseQ.data?.regNo ?? ""})`
               : "Add Patient"}
@@ -609,12 +609,12 @@ export function CaseFormPage() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {isEdit && allowedFormats.length > 0 && (
-            <div className="flex items-center overflow-hidden rounded-lg border border-accent/30 bg-surface">
+            <div className="inline-flex h-8 items-center overflow-hidden rounded-lg border border-subtle bg-surface">
               <select
                 aria-label="Print Format"
                 value={printFormat}
                 onChange={(e) => setPrintFormat(e.target.value as ReportFormatCode)}
-                className="bg-surface px-2.5 py-1.5 text-xs font-medium text-ink outline-none"
+                className="h-8 bg-transparent px-2.5 text-xs font-semibold text-ink outline-none"
               >
                 {allowedFormats.map((code) => (
                   <option key={code} value={code}>
@@ -626,7 +626,7 @@ export function CaseFormPage() {
                 type="button"
                 disabled={printing}
                 onClick={() => void handlePrint()}
-                className="inline-flex items-center gap-1.5 bg-accent px-3 py-1.5 text-xs font-semibold text-accent-fg transition hover:bg-accent-hover disabled:opacity-50"
+                className="inline-flex h-8 items-center gap-1.5 border-l border-subtle bg-accent px-3 text-xs font-semibold text-accent-fg transition-colors duration-100 hover:bg-accent-hover disabled:opacity-50"
               >
                 <Printer className="h-3.5 w-3.5" />
                 {printing ? "..." : "Print"}
@@ -635,27 +635,27 @@ export function CaseFormPage() {
           )}
           <Button variant="secondary" size="sm" onClick={() => navigate("/reports")}>
             <ArrowLeft className="h-3.5 w-3.5" />
-            Back to Reports
+            <span>Back to Reports</span>
           </Button>
         </div>
       </div>
 
       {/* Spacious 3-Column Attachment Cards (Photo, Fingerprint, X-Ray) */}
       <div className="grid gap-4 sm:grid-cols-3">
-        <div className="flex items-center justify-between gap-3 rounded-xl border border-subtle bg-surface p-4 shadow-sm">
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-subtle bg-surface p-4 shadow-[0_1px_2px_rgba(25,27,35,0.04)]">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-accent">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-subtle bg-surface-alt text-accent">
               <Image className="h-5 w-5" />
             </div>
             <div className="space-y-1">
-              <div className="text-sm font-bold text-ink">Photo</div>
+              <div className="text-sm font-semibold text-ink">Photo</div>
               <Badge tone={photoDone ? "success" : "neutral"}>
                 {photoDone ? "Done" : "Not Available"}
               </Badge>
             </div>
           </div>
           {isEdit && hasPermission(PERMISSIONS.ATTACHMENT_UPLOAD) && (
-            <label className="cursor-pointer rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-accent transition hover:bg-blue-100">
+            <label className="inline-flex h-8 cursor-pointer items-center justify-center rounded-lg border border-subtle bg-surface px-3 text-xs font-semibold text-ink shadow-[0_1px_2px_rgba(25,27,35,0.04)] transition-colors duration-100 hover:bg-surface-alt">
               Change
               <input
                 type="file"
@@ -667,13 +667,13 @@ export function CaseFormPage() {
           )}
         </div>
 
-        <div className="flex items-center justify-between gap-3 rounded-xl border border-subtle bg-surface p-4 shadow-sm">
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-subtle bg-surface p-4 shadow-[0_1px_2px_rgba(25,27,35,0.04)]">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-subtle bg-surface-alt text-success">
               <Fingerprint className="h-5 w-5" />
             </div>
             <div className="space-y-1">
-              <div className="text-sm font-bold text-ink">Fingerprint</div>
+              <div className="text-sm font-semibold text-ink">Fingerprint</div>
               <Badge tone={fingerDone ? "success" : "neutral"}>
                 {fingerDone ? "Done" : "Not Available"}
               </Badge>
@@ -682,27 +682,27 @@ export function CaseFormPage() {
           {isEdit && (
             <Link
               to="/"
-              className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-100"
+              className="inline-flex h-8 items-center justify-center rounded-lg border border-subtle bg-surface px-3 text-xs font-semibold text-ink shadow-[0_1px_2px_rgba(25,27,35,0.04)] transition-colors duration-100 hover:bg-surface-alt"
             >
               Change
             </Link>
           )}
         </div>
 
-        <div className="flex items-center justify-between gap-3 rounded-xl border border-subtle bg-surface p-4 shadow-sm">
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-subtle bg-surface p-4 shadow-[0_1px_2px_rgba(25,27,35,0.04)]">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-indigo-700">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-subtle bg-surface-alt text-teal">
               <FileScan className="h-5 w-5" />
             </div>
             <div className="space-y-1">
-              <div className="text-sm font-bold text-ink">X-Ray</div>
+              <div className="text-sm font-semibold text-ink">X-Ray</div>
               <Badge tone={xrayDone ? "success" : "neutral"}>
                 {xrayDone ? "Done" : "Not Available"}
               </Badge>
             </div>
           </div>
           {isEdit && hasPermission(PERMISSIONS.ATTACHMENT_VERIFY) && (
-            <label className="cursor-pointer rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100">
+            <label className="inline-flex h-8 cursor-pointer items-center justify-center rounded-lg border border-subtle bg-surface px-3 text-xs font-semibold text-ink shadow-[0_1px_2px_rgba(25,27,35,0.04)] transition-colors duration-100 hover:bg-surface-alt">
               Change
               <input
                 type="file"
@@ -1445,10 +1445,10 @@ export function CaseFormPage() {
             </div>
           </div>
 
-          <div className="mt-6 flex justify-end">
-            <Button type="submit" disabled={submitting}>
+          <div className="mt-6 flex justify-end border-t border-subtle pt-4">
+            <Button type="submit" disabled={submitting} className="px-6">
               <Save className="h-4 w-4" />
-              {submitting ? "Saving..." : "Save"}
+              <span>{submitting ? "Saving..." : "Save"}</span>
             </Button>
           </div>
         </Card>

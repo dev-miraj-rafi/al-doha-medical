@@ -35,17 +35,17 @@ export function MasterDataPage() {
   const countriesQ = useQuery({
     queryKey: ["master", "countries"],
     queryFn: () =>
-      apiFetch<{ items: Array<{ id: string; name: string; isoCode: string | null; isActive: boolean }> }>(
-        "/api/master/countries"
-      ),
+      apiFetch<{
+        items: Array<{ id: string; name: string; isoCode: string | null; isActive: boolean }>;
+      }>("/api/master/countries"),
   });
 
   const agenciesQ = useQuery({
     queryKey: ["master", "agencies"],
     queryFn: () =>
-      apiFetch<{ items: Array<{ id: string; name: string; rlNumber: string | null; isActive: boolean }> }>(
-        "/api/master/agencies"
-      ),
+      apiFetch<{
+        items: Array<{ id: string; name: string; rlNumber: string | null; isActive: boolean }>;
+      }>("/api/master/agencies"),
   });
 
   const refsQ = useQuery({
@@ -169,16 +169,24 @@ export function MasterDataPage() {
   }
 
   return (
-    <div className="space-y-4">
-      <h1 className="text-lg font-bold text-ink">Master Data &amp; Configuration</h1>
+    <div className="space-y-5">
+      <div>
+        <h1 className="font-headline text-[24px] leading-8 tracking-tight text-ink">
+          Master Data &amp; Configuration
+        </h1>
+        <p className="mt-0.5 text-[13px] text-muted">
+          Manage destination countries, recruiting agencies, financial references, and medical
+          service prices.
+        </p>
+      </div>
 
-      <div className="flex flex-wrap gap-2 border-b border-subtle pb-2">
+      {/* Unified 38px Tab Bar */}
+      <div className="flex flex-wrap gap-2 border-b border-subtle pb-3">
         {tabs
           .filter((t) => t.show)
           .map((t) => (
             <Button
               key={t.id}
-              size="sm"
               variant={tab === t.id ? "primary" : "secondary"}
               onClick={() => {
                 setErr(null);
@@ -192,100 +200,121 @@ export function MasterDataPage() {
 
       {err && <Alert tone="danger">{err}</Alert>}
 
-      {tab === "countries" && (() => {
-        const allCountries = countriesQ.data?.items ?? [];
-        const needle = countrySearch.trim().toLowerCase();
-        const filteredCountries = needle
-          ? allCountries.filter(
-              (c) =>
-                c.name.toLowerCase().includes(needle) ||
-                (c.isoCode?.toLowerCase().includes(needle) ?? false)
-            )
-          : allCountries;
+      {tab === "countries" &&
+        (() => {
+          const allCountries = countriesQ.data?.items ?? [];
+          const needle = countrySearch.trim().toLowerCase();
+          const filteredCountries = needle
+            ? allCountries.filter(
+                (c) =>
+                  c.name.toLowerCase().includes(needle) ||
+                  (c.isoCode?.toLowerCase().includes(needle) ?? false)
+              )
+            : allCountries;
 
-        return (
-          <Card title={`Destination Countries (${allCountries.length} Countries)`}>
-            {canManageMaster && (
-              <form
-                onSubmit={handleForm(() => addCountry.mutate())}
-                className="mb-4 flex flex-wrap items-end gap-2"
-              >
-                <Input
-                  label="Country Name"
-                  value={countryName}
-                  onChange={(e) => setCountryName(e.target.value)}
-                  required
-                />
-                <Input
-                  label="ISO Code"
-                  value={countryIso}
-                  onChange={(e) => setCountryIso(e.target.value)}
-                />
-                <Button type="submit">Add Country</Button>
-              </form>
-            )}
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <div className="w-full max-w-sm">
-                <Input
-                  label="Search Countries"
-                  placeholder="Search by name or ISO code..."
-                  value={countrySearch}
-                  onChange={(e) => setCountrySearch(e.target.value)}
-                />
-              </div>
-              <Badge tone="neutral">
-                Showing {filteredCountries.length} of {allCountries.length}
-              </Badge>
-            </div>
-            <div className="max-h-[55vh] divide-y divide-subtle overflow-y-auto pr-1 text-sm">
-              {filteredCountries.map((c) => (
-                <div key={c.id} className="flex items-center justify-between py-2">
-                  <span>
-                    {c.name} {c.isoCode ? `(${c.isoCode})` : ""}
-                  </span>
-                  <Badge tone={c.isActive ? "success" : "danger"}>
-                    {c.isActive ? "Active" : "Inactive"}
-                  </Badge>
-                </div>
-              ))}
-              {filteredCountries.length === 0 && (
-                <div className="py-6 text-center text-xs text-muted">
-                  No matching countries found.
-                </div>
+          return (
+            <Card title={`Destination Countries (${allCountries.length} Countries)`}>
+              {canManageMaster && (
+                <form
+                  onSubmit={handleForm(() => addCountry.mutate())}
+                  className="mb-4 flex flex-wrap items-end gap-3"
+                >
+                  <div className="min-w-[220px] flex-1 sm:max-w-xs">
+                    <Input
+                      label="Country Name"
+                      value={countryName}
+                      onChange={(e) => setCountryName(e.target.value)}
+                      required
+                    />
+                  </div>
+                  <div className="w-32">
+                    <Input
+                      label="ISO Code"
+                      value={countryIso}
+                      onChange={(e) => setCountryIso(e.target.value)}
+                    />
+                  </div>
+                  <Button type="submit">Add Country</Button>
+                </form>
               )}
-            </div>
-          </Card>
-        );
-      })()}
+              <div className="mb-3.5 flex flex-wrap items-end justify-between gap-3">
+                <div className="w-full max-w-sm">
+                  <Input
+                    label="Search Countries"
+                    placeholder="Search by name or ISO code..."
+                    value={countrySearch}
+                    onChange={(e) => setCountrySearch(e.target.value)}
+                  />
+                </div>
+                <Badge tone="neutral">
+                  Showing {filteredCountries.length} of {allCountries.length}
+                </Badge>
+              </div>
+              <div className="max-h-[55vh] divide-y divide-subtle/70 overflow-y-auto rounded-lg border border-subtle text-sm">
+                {filteredCountries.map((c) => (
+                  <div
+                    key={c.id}
+                    className="flex items-center justify-between px-4 py-2.5 hover:bg-surface-alt/50"
+                  >
+                    <span className="font-medium text-ink">
+                      {c.name}{" "}
+                      {c.isoCode && (
+                        <span className="font-mono text-xs text-muted">({c.isoCode})</span>
+                      )}
+                    </span>
+                    <Badge dot tone={c.isActive ? "success" : "danger"}>
+                      {c.isActive ? "Active" : "Inactive"}
+                    </Badge>
+                  </div>
+                ))}
+                {filteredCountries.length === 0 && (
+                  <div className="py-8 text-center text-xs text-muted">
+                    No matching countries found.
+                  </div>
+                )}
+              </div>
+            </Card>
+          );
+        })()}
 
       {tab === "agencies" && (
         <Card title="Agencies (Printed on Reports)">
           {canManageMaster && (
             <form
               onSubmit={handleForm(() => addAgency.mutate())}
-              className="mb-4 flex flex-wrap items-end gap-2"
+              className="mb-4 flex flex-wrap items-end gap-3"
             >
-              <Input
-                label="Agency Name"
-                value={agencyName}
-                onChange={(e) => setAgencyName(e.target.value)}
-                required
-              />
-              <Input
-                label="RL Number"
-                value={agencyRl}
-                onChange={(e) => setAgencyRl(e.target.value)}
-              />
+              <div className="min-w-[220px] flex-1 sm:max-w-xs">
+                <Input
+                  label="Agency Name"
+                  value={agencyName}
+                  onChange={(e) => setAgencyName(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="w-40">
+                <Input
+                  label="RL Number"
+                  value={agencyRl}
+                  onChange={(e) => setAgencyRl(e.target.value)}
+                />
+              </div>
               <Button type="submit">Add Agency</Button>
             </form>
           )}
-          <div className="divide-y divide-subtle text-sm">
+          <div className="divide-y divide-subtle/70 rounded-lg border border-subtle text-sm">
             {(agenciesQ.data?.items ?? []).map((a) => (
-              <div key={a.id} className="flex items-center justify-between py-2">
-                <span>
-                  {a.name} {a.rlNumber ? `· ${a.rlNumber}` : ""}
+              <div
+                key={a.id}
+                className="flex items-center justify-between px-4 py-2.5 hover:bg-surface-alt/50"
+              >
+                <span className="font-medium text-ink">
+                  {a.name}{" "}
+                  {a.rlNumber && (
+                    <span className="font-mono text-xs text-muted">&middot; {a.rlNumber}</span>
+                  )}
                 </span>
-                <Badge tone={a.isActive ? "success" : "danger"}>
+                <Badge dot tone={a.isActive ? "success" : "danger"}>
                   {a.isActive ? "Active" : "Inactive"}
                 </Badge>
               </div>
@@ -299,33 +328,45 @@ export function MasterDataPage() {
           {canManageRef && (
             <form
               onSubmit={handleForm(() => addRef.mutate())}
-              className="mb-4 flex flex-wrap items-end gap-2"
+              className="mb-4 flex flex-wrap items-end gap-3"
             >
-              <Input
-                label="Reference Name"
-                value={refName}
-                onChange={(e) => setRefName(e.target.value)}
-                required
-              />
-              <Input
-                label="Phone"
-                value={refPhone}
-                onChange={(e) => setRefPhone(e.target.value)}
-              />
+              <div className="min-w-[220px] flex-1 sm:max-w-xs">
+                <Input
+                  label="Reference Name"
+                  value={refName}
+                  onChange={(e) => setRefName(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="w-44">
+                <Input
+                  label="Phone"
+                  value={refPhone}
+                  onChange={(e) => setRefPhone(e.target.value)}
+                />
+              </div>
               <Button type="submit">Add Reference</Button>
             </form>
           )}
-          <div className="divide-y divide-subtle text-sm">
+          <div className="divide-y divide-subtle/70 rounded-lg border border-subtle text-sm">
             {(refsQ.data?.items ?? []).map((r) => (
-              <div key={r.id} className="flex items-center justify-between py-2">
-                <span>
-                  {r.name} {r.phone ? `· ${r.phone}` : ""}
-                </span>
-                <div className="flex items-center gap-2">
-                  {r.openingBalance !== undefined && (
-                    <span className="text-xs text-muted">Opening: {r.openingBalance}</span>
+              <div
+                key={r.id}
+                className="flex items-center justify-between px-4 py-2.5 hover:bg-surface-alt/50"
+              >
+                <span className="font-medium text-ink">
+                  {r.name}{" "}
+                  {r.phone && (
+                    <span className="font-mono text-xs text-muted">&middot; {r.phone}</span>
                   )}
-                  <Badge tone={r.isActive ? "success" : "danger"}>
+                </span>
+                <div className="flex items-center gap-2.5">
+                  {r.openingBalance !== undefined && (
+                    <span className="font-mono text-xs text-muted tabular-nums">
+                      Opening: {r.openingBalance}
+                    </span>
+                  )}
+                  <Badge dot tone={r.isActive ? "success" : "danger"}>
                     {r.isActive ? "Active" : "Inactive"}
                   </Badge>
                 </div>
@@ -337,21 +378,24 @@ export function MasterDataPage() {
 
       {tab === "medicalTypes" && (
         <Card title="Medical Types">
-          <p className="mb-3 text-xs text-muted">
+          <p className="mb-3.5 text-xs text-muted">
             System-defined medical types. Super Admin manages effective prices and status.
           </p>
-          <div className="divide-y divide-subtle text-sm">
+          <div className="divide-y divide-subtle/70 rounded-lg border border-subtle text-sm">
             {(medTypesQ.data?.items ?? []).map((mt) => (
-              <div key={mt.id} className="flex items-center justify-between py-2.5">
+              <div
+                key={mt.id}
+                className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 hover:bg-surface-alt/50"
+              >
                 <div>
-                  <span className="font-medium">{mt.name}</span>{" "}
-                  <span className="text-xs text-muted">({mt.code})</span>
+                  <span className="font-medium text-ink">{mt.name}</span>{" "}
+                  <span className="font-mono text-xs text-muted">({mt.code})</span>
                 </div>
                 <div className="flex items-center gap-3">
                   {canSeePrices && (
                     <>
-                      <span className="text-sm font-semibold">
-                        {mt.currentPrice ?? "—"}
+                      <span className="font-mono text-sm font-semibold text-accent tabular-nums">
+                        {mt.currentPrice ? `৳ ${mt.currentPrice}` : "—"}
                       </span>
                       <Button
                         size="sm"
@@ -362,7 +406,7 @@ export function MasterDataPage() {
                       </Button>
                     </>
                   )}
-                  <Badge tone={mt.isActive ? "success" : "danger"}>
+                  <Badge dot tone={mt.isActive ? "success" : "danger"}>
                     {mt.isActive ? "Active" : "Inactive"}
                   </Badge>
                 </div>
@@ -381,39 +425,47 @@ export function MasterDataPage() {
           {canManagePrices && (
             <form
               onSubmit={handleForm(() => addPrice.mutate())}
-              className="flex flex-wrap items-end gap-2"
+              className="flex flex-wrap items-end gap-2.5"
             >
-              <Input
-                label="New Unit Price"
-                type="text"
-                inputMode="decimal"
-                placeholder="e.g. 500"
-                value={newUnitPrice}
-                onWheel={(e) => e.currentTarget.blur()}
-                onChange={(e) => {
-                  const cleaned = e.target.value.replace(/[^0-9.]/g, "");
-                  const parts = cleaned.split(".");
-                  setNewUnitPrice(
-                    parts.length <= 1 ? cleaned : `${parts[0]}.${parts.slice(1).join("").slice(0, 2)}`
-                  );
-                }}
-                required
-              />
-              <Input
-                label="Effective From"
-                type="date"
-                value={newEffectiveFrom}
-                onChange={(e) => setNewEffectiveFrom(e.target.value)}
-                required
-              />
+              <div className="flex-1 min-w-[140px]">
+                <Input
+                  label="New Unit Price"
+                  type="text"
+                  inputMode="decimal"
+                  placeholder="e.g. 500"
+                  value={newUnitPrice}
+                  onWheel={(e) => e.currentTarget.blur()}
+                  onChange={(e) => {
+                    const cleaned = e.target.value.replace(/[^0-9.]/g, "");
+                    const parts = cleaned.split(".");
+                    setNewUnitPrice(
+                      parts.length <= 1
+                        ? cleaned
+                        : `${parts[0]}.${parts.slice(1).join("").slice(0, 2)}`
+                    );
+                  }}
+                  required
+                />
+              </div>
+              <div className="flex-1 min-w-[140px]">
+                <Input
+                  label="Effective From"
+                  type="date"
+                  value={newEffectiveFrom}
+                  onChange={(e) => setNewEffectiveFrom(e.target.value)}
+                  required
+                />
+              </div>
               <Button type="submit">Set New Price</Button>
             </form>
           )}
-          <div className="divide-y divide-subtle text-sm">
+          <div className="divide-y divide-subtle/70 rounded-lg border border-subtle text-sm">
             {(priceHistoryQ.data?.items ?? []).map((p) => (
-              <div key={p.id} className="flex justify-between py-2">
-                <span className="font-medium">{p.unitPrice}</span>
-                <span className="text-xs text-muted">
+              <div key={p.id} className="flex items-center justify-between px-3.5 py-2.5">
+                <span className="font-mono font-semibold text-ink tabular-nums">
+                  ৳ {p.unitPrice}
+                </span>
+                <span className="font-mono text-xs text-muted tabular-nums">
                   {p.effectiveFrom} &rarr; {p.effectiveTo ?? "Current"}
                 </span>
               </div>

@@ -52,9 +52,7 @@ export function AdminHrStaffPage() {
   });
 
   async function refresh() {
-    await Promise.all([
-      qc.invalidateQueries({ queryKey: ["hr"] }),
-    ]);
+    await Promise.all([qc.invalidateQueries({ queryKey: ["hr"] })]);
   }
 
   async function handleAdd(e: FormEvent) {
@@ -155,19 +153,21 @@ export function AdminHrStaffPage() {
   }
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center gap-2">
-        <h1 className="text-xl font-bold text-ink">HR Staff &amp; Salaries</h1>
+    <div className="space-y-5">
+      <div>
+        <h1 className="font-headline text-[24px] leading-8 tracking-tight text-ink">
+          HR Staff &amp; Salaries
+        </h1>
+        <p className="mt-0.5 text-[13px] text-muted">
+          Add or deactivate clinic employees, bind ZKTeco attendance IDs, and manage monthly salary
+          structures.
+        </p>
       </div>
 
       {notice && <Alert tone={notice.tone}>{notice.text}</Alert>}
 
-      <Card>
-        <div className="mb-3 flex items-center gap-2 text-sm font-bold text-ink">
-          <UserPlus className="h-4 w-4 text-accent" />
-          Add New Staff Member
-        </div>
-        <form onSubmit={handleAdd} className="grid gap-3 md:grid-cols-3">
+      <Card title="Add New Staff Member">
+        <form onSubmit={handleAdd} className="grid gap-3.5 md:grid-cols-3">
           <Input
             label="Full Name *"
             value={fullName}
@@ -186,6 +186,7 @@ export function AdminHrStaffPage() {
             min="0"
             step="any"
             value={baseSalary}
+            onWheel={(e) => e.currentTarget.blur()}
             onChange={(e) => setBaseSalary(e.target.value)}
             required
           />
@@ -206,38 +207,39 @@ export function AdminHrStaffPage() {
             value={zkId}
             onChange={(e) => setZkId(e.target.value)}
           />
-          <div className="md:col-span-3 flex justify-end">
+          <div className="flex justify-end md:col-span-3">
             <Button type="submit" disabled={adding}>
+              <UserPlus className="h-4 w-4" />
               {adding ? "Adding..." : "Add Staff"}
             </Button>
           </div>
         </form>
       </Card>
 
-      <Card className="overflow-hidden p-0">
+      <Card title="Registered Employees" noPadding>
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-left text-sm">
-            <thead className="border-b border-subtle bg-surface-alt text-xs font-semibold uppercase text-muted">
+            <thead className="border-b border-subtle bg-surface-alt text-xs font-semibold text-muted">
               <tr>
-                <th className="px-4 py-3">Code</th>
-                <th className="px-4 py-3">Name</th>
-                <th className="px-4 py-3">Role</th>
-                <th className="px-4 py-3 text-right">Monthly Salary</th>
-                <th className="px-4 py-3">Status</th>
-                <th className="px-4 py-3 text-right">Actions</th>
+                <th className="px-4 py-2.5">Code</th>
+                <th className="px-4 py-2.5">Name</th>
+                <th className="px-4 py-2.5">Role</th>
+                <th className="px-4 py-2.5 text-right">Monthly Salary</th>
+                <th className="px-4 py-2.5">Status</th>
+                <th className="px-4 py-2.5 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-subtle">
+            <tbody className="divide-y divide-subtle/70">
               {(staffQ.data?.employees ?? []).map((row) => (
-                <tr key={row.id}>
+                <tr key={row.id} className="hover:bg-surface-alt/50">
                   <td className="px-4 py-3 font-mono text-xs text-muted">{row.employeeCode}</td>
                   <td className="px-4 py-3 font-medium text-ink">{row.fullName}</td>
                   <td className="px-4 py-3 text-muted">{row.designation}</td>
-                  <td className="px-4 py-3 text-right font-semibold text-ink">
+                  <td className="px-4 py-3 text-right font-mono font-semibold text-ink tabular-nums">
                     {fmtMoney(row.activeSalary?.baseSalary ?? 0)}
                   </td>
                   <td className="px-4 py-3">
-                    <Badge tone={row.employmentStatus === "ACTIVE" ? "success" : "danger"}>
+                    <Badge dot tone={row.employmentStatus === "ACTIVE" ? "success" : "danger"}>
                       {row.employmentStatus}
                     </Badge>
                   </td>
@@ -280,7 +282,7 @@ export function AdminHrStaffPage() {
       {/* Edit Staff Modal */}
       <Modal open={Boolean(editing)} title="Edit Staff" onClose={() => setEditing(null)}>
         {editing && (
-          <form onSubmit={handleSaveEdit} className="space-y-3">
+          <form onSubmit={handleSaveEdit} className="space-y-3.5">
             <Input
               label="Full Name"
               value={editing.fullName}
@@ -310,7 +312,7 @@ export function AdminHrStaffPage() {
               value={editing.zkDeviceUserId ?? ""}
               onChange={(e) => setEditing({ ...editing, zkDeviceUserId: e.target.value })}
             />
-            <div className="flex justify-end gap-2">
+            <div className="flex justify-end gap-2 pt-1">
               <Button type="button" variant="secondary" onClick={() => setEditing(null)}>
                 Cancel
               </Button>
@@ -327,13 +329,14 @@ export function AdminHrStaffPage() {
         onClose={() => setSalaryTarget(null)}
       >
         {salaryTarget && (
-          <form onSubmit={handleChangeSalary} className="space-y-3">
+          <form onSubmit={handleChangeSalary} className="space-y-3.5">
             <Input
               label="New Monthly Salary"
               type="number"
               min="0"
               step="any"
               value={newSalary}
+              onWheel={(e) => e.currentTarget.blur()}
               onChange={(e) => setNewSalary(e.target.value)}
               required
             />
@@ -344,7 +347,7 @@ export function AdminHrStaffPage() {
               onChange={(e) => setNewSalaryDate(e.target.value)}
               required
             />
-            <div className="flex justify-end gap-2">
+            <div className="flex justify-end gap-2 pt-1">
               <Button type="button" variant="secondary" onClick={() => setSalaryTarget(null)}>
                 Cancel
               </Button>

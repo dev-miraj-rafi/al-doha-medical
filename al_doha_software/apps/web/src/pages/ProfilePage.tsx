@@ -62,11 +62,11 @@ export function ProfilePage() {
   if (!user) return null;
 
   return (
-    <div className="max-w-3xl space-y-6">
+    <div className="max-w-3xl space-y-5">
       <div>
-        <h1 className="text-xl font-bold text-ink">Profile</h1>
-        <p className="mt-0.5 text-sm text-muted">
-          Your account information and password reset requests.
+        <h1 className="font-headline text-[24px] leading-8 tracking-tight text-ink">Profile</h1>
+        <p className="mt-0.5 text-[13px] text-muted">
+          Your account information, report activity, and password reset requests.
         </p>
       </div>
 
@@ -74,7 +74,11 @@ export function ProfilePage() {
         <Alert tone={feedback.tone}>
           <div className="flex items-center justify-between gap-4">
             <span>{feedback.message}</span>
-            <button type="button" className="text-xs underline" onClick={() => setFeedback(null)}>
+            <button
+              type="button"
+              className="text-xs font-semibold underline"
+              onClick={() => setFeedback(null)}
+            >
               Dismiss
             </button>
           </div>
@@ -82,71 +86,69 @@ export function ProfilePage() {
       )}
 
       <Card title="Account Details">
-        <dl className="grid grid-cols-1 gap-4 text-sm sm:grid-cols-2">
-          <div>
-            <dt className="text-xs font-medium uppercase tracking-wide text-muted">Username</dt>
-            <dd className="mt-1 font-semibold text-ink">{user.username}</dd>
+        <dl className="grid grid-cols-1 gap-3.5 text-sm sm:grid-cols-2">
+          <div className="rounded-lg border border-subtle bg-surface-alt/70 px-3.5 py-3">
+            <dt className="text-xs font-semibold uppercase tracking-wide text-muted">Username</dt>
+            <dd className="mt-1 font-mono text-sm font-semibold text-ink">{user.username}</dd>
           </div>
-          <div>
-            <dt className="text-xs font-medium uppercase tracking-wide text-muted">Full Name</dt>
-            <dd className="mt-1 font-semibold text-ink">{user.fullName}</dd>
+          <div className="rounded-lg border border-subtle bg-surface-alt/70 px-3.5 py-3">
+            <dt className="text-xs font-semibold uppercase tracking-wide text-muted">Full Name</dt>
+            <dd className="mt-1 text-sm font-semibold text-ink">{user.fullName}</dd>
           </div>
-          <div>
-            <dt className="text-xs font-medium uppercase tracking-wide text-muted">Role</dt>
-            <dd className="mt-1">
+          <div className="rounded-lg border border-subtle bg-surface-alt/70 px-3.5 py-3">
+            <dt className="text-xs font-semibold uppercase tracking-wide text-muted">Role</dt>
+            <dd className="mt-1.5">
               <Badge tone="info">{user.roleName}</Badge>
             </dd>
           </div>
-          <div>
-            <dt className="text-xs font-medium uppercase tracking-wide text-muted">
+          <div className="rounded-lg border border-subtle bg-surface-alt/70 px-3.5 py-3">
+            <dt className="text-xs font-semibold uppercase tracking-wide text-muted">
               Account Status
             </dt>
-            <dd className="mt-1">
-              <Badge tone="success">ACTIVE</Badge>
+            <dd className="mt-1.5">
+              <Badge dot tone="success">
+                ACTIVE
+              </Badge>
             </dd>
           </div>
         </dl>
       </Card>
 
-      <Card title="My Reports Created">
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <div className="rounded-xl border border-sky-200 bg-sky-50/70 p-4 text-center">
-            <div className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-sky-700">
-              <FileText className="h-3.5 w-3.5" /> Today
+      <div className="space-y-2.5">
+        <div className="text-sm font-semibold text-ink">My Reports Created</div>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <Card topAccentClass="bg-accent">
+            <div className="flex items-center justify-between text-xs font-medium text-muted">
+              <span>Today</span>
+              <FileText className="h-4 w-4 text-accent" />
             </div>
-            <div className="mt-1 text-3xl font-bold text-sky-950">
+            <div className="mt-2 font-headline text-[30px] leading-9 tracking-tight text-ink tabular-nums">
               {statsQuery.data?.daily ?? 0}
             </div>
-            <div className="mt-0.5 text-xs text-sky-700">
+            <div className="mt-1 text-xs text-muted tabular-nums">
               {statsQuery.data?.todayDhaka ?? "..."}
             </div>
-          </div>
+          </Card>
 
-          <div className="rounded-xl border border-subtle bg-surface-alt p-4 text-center">
-            <div className="text-xs font-semibold uppercase tracking-wide text-muted">
-              This Month
-            </div>
-            <div className="mt-1 text-3xl font-bold text-accent">
+          <Card topAccentClass="bg-teal">
+            <div className="text-xs font-medium text-muted">This Month</div>
+            <div className="mt-2 font-headline text-[30px] leading-9 tracking-tight text-accent tabular-nums">
               {statsQuery.data?.monthly ?? 0}
             </div>
-            <div className="mt-0.5 text-xs text-muted">
+            <div className="mt-1 text-xs text-muted tabular-nums">
               {statsQuery.data?.currentMonth ?? "..."}
             </div>
-          </div>
+          </Card>
 
-          <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 text-center">
-            <div className="text-xs font-semibold uppercase tracking-wide text-emerald-700">
-              Total
-            </div>
-            <div className="mt-1 text-3xl font-bold text-emerald-950">
+          <Card topAccentClass="bg-success">
+            <div className="text-xs font-medium text-muted">Total</div>
+            <div className="mt-2 font-headline text-[30px] leading-9 tracking-tight text-success tabular-nums">
               {statsQuery.data?.total ?? 0}
             </div>
-            <div className="mt-0.5 text-xs text-emerald-700">
-              All reports by you
-            </div>
-          </div>
+            <div className="mt-1 text-xs text-muted">All reports by you</div>
+          </Card>
         </div>
-      </Card>
+      </div>
 
       <Card title="Password Reset Request (Requires Super Admin Approval)">
         <form
@@ -170,44 +172,47 @@ export function ProfilePage() {
         </form>
 
         {(resetHistoryQuery.data?.items ?? []).length > 0 && (
-          <div className="mt-5 overflow-x-auto border-t border-subtle pt-4">
-            <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">
+          <div className="mt-5 border-t border-subtle pt-4">
+            <div className="mb-2.5 text-xs font-semibold uppercase tracking-wide text-muted">
               Recent Requests
             </div>
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-subtle text-xs text-muted">
-                <tr>
-                  <th className="py-2 pr-3">Requested</th>
-                  <th className="py-2 pr-3">Status</th>
-                  <th className="py-2 pr-3">Note</th>
-                  <th className="py-2">Handled By</th>
-                </tr>
-              </thead>
-              <tbody>
-                {resetHistoryQuery.data!.items.map((r) => (
-                  <tr key={r.id} className="border-b border-subtle/50">
-                    <td className="py-2 pr-3 text-xs text-muted">
-                      {new Date(r.requestedAt).toLocaleString()}
-                    </td>
-                    <td className="py-2 pr-3">
-                      <Badge
-                        tone={
-                          r.status === "COMPLETED"
-                            ? "success"
-                            : r.status === "REJECTED"
-                              ? "danger"
-                              : "warning"
-                        }
-                      >
-                        {r.status}
-                      </Badge>
-                    </td>
-                    <td className="py-2 pr-3 text-muted">{r.note ?? "-"}</td>
-                    <td className="py-2 text-muted">{r.handledByName ?? "Pending"}</td>
+            <div className="overflow-x-auto rounded-lg border border-subtle">
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-subtle bg-surface-alt text-xs font-semibold text-muted">
+                  <tr>
+                    <th className="px-3.5 py-2.5">Requested</th>
+                    <th className="px-3.5 py-2.5">Status</th>
+                    <th className="px-3.5 py-2.5">Note</th>
+                    <th className="px-3.5 py-2.5">Handled By</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="divide-y divide-subtle/70">
+                  {resetHistoryQuery.data!.items.map((r) => (
+                    <tr key={r.id} className="hover:bg-surface-alt/50">
+                      <td className="px-3.5 py-2.5 text-xs text-muted tabular-nums">
+                        {new Date(r.requestedAt).toLocaleString()}
+                      </td>
+                      <td className="px-3.5 py-2.5">
+                        <Badge
+                          dot
+                          tone={
+                            r.status === "COMPLETED"
+                              ? "success"
+                              : r.status === "REJECTED"
+                                ? "danger"
+                                : "warning"
+                          }
+                        >
+                          {r.status}
+                        </Badge>
+                      </td>
+                      <td className="px-3.5 py-2.5 text-ink">{r.note ?? "-"}</td>
+                      <td className="px-3.5 py-2.5 text-muted">{r.handledByName ?? "Pending"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         )}
       </Card>

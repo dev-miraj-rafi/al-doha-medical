@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import { apiFetch } from "../lib/api";
 import { isoToShortDotDate, todayDhakaIso } from "../lib/dateFormat";
-import { Alert, Button, Card, Modal } from "../components/ui/Primitives";
+import { Alert, Badge, Button, Card, Modal } from "../components/ui/Primitives";
 
 interface SaudiFinalItem {
   id: string;
@@ -35,6 +35,11 @@ interface ListResponse {
   todayTotal: number;
   todayDhaka: string;
   records: SaudiFinalItem[];
+}
+
+function fmtCount(n: number | undefined): string {
+  if (n === undefined || n === null) return "...";
+  return Number(n).toLocaleString("en-US");
 }
 
 function canMobileShareFiles(files: File[]): boolean {
@@ -170,35 +175,27 @@ export function SaudiFinalPage() {
 
   return (
     <div className="space-y-5">
-      {/* Header + Clear Total / Today + Big Take Photo Button */}
+      {/* Header Row: Title + Summary Pills + Take Photo CTA */}
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex flex-wrap items-center gap-3 sm:gap-4">
-          <h1 className="text-3xl font-extrabold tracking-tight text-ink">Saudi Final</h1>
-          <div className="flex flex-wrap items-center gap-2.5">
-            <span className="inline-flex items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-1.5 text-sm font-semibold text-blue-800">
-              <span>Total:</span>
-              <strong className="text-base font-extrabold text-blue-950">
-                {listQ.data?.overallTotal ?? "..."}
-              </strong>
-            </span>
-            <span className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-1.5 text-sm font-semibold text-emerald-800">
-              <span>Today:</span>
-              <strong className="text-base font-extrabold text-emerald-950">
-                {listQ.data?.todayTotal ?? "..."}
-              </strong>
-            </span>
-          </div>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h1 className="font-headline text-[24px] font-normal leading-8 tracking-tight text-ink">
+            Saudi Final
+          </h1>
+          <Badge tone="neutral">Total: {fmtCount(listQ.data?.overallTotal)}</Badge>
+          <Badge tone="info" dot={false}>
+            Today: {fmtCount(listQ.data?.todayTotal)}
+          </Badge>
         </div>
 
         <Link to="/saudi-final/capture" className="w-full sm:w-auto">
-          <Button className="w-full rounded-xl px-7 py-3.5 text-base font-bold shadow-sm sm:w-auto">
-            <Camera className="h-5 w-5" />
-            Take Photo
+          <Button className="w-full sm:w-auto">
+            <Camera className="h-4 w-4" />
+            <span>Take Photo</span>
           </Button>
         </Link>
       </div>
 
-      {/* 2 Clean Tabs: All Records | Share Photos */}
+      {/* 2 Unified 38px Tabs: All Records | Share Photos */}
       <div className="flex flex-wrap gap-2 border-b border-subtle pb-3">
         <button
           type="button"
@@ -206,14 +203,14 @@ export function SaudiFinalPage() {
             setTab("LIST");
             setNotice(null);
           }}
-          className={`inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-bold transition ${
+          className={`inline-flex h-[38px] flex-1 items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold transition-colors duration-100 sm:flex-none ${
             tab === "LIST"
-              ? "bg-accent text-white shadow-sm"
+              ? "bg-accent text-accent-fg shadow-[0_1px_2px_rgba(0,65,162,0.18)]"
               : "border border-subtle bg-surface text-ink hover:bg-surface-alt"
           }`}
         >
           <List className="h-4 w-4" />
-          All Records
+          <span>All Records</span>
         </button>
         <button
           type="button"
@@ -221,14 +218,14 @@ export function SaudiFinalPage() {
             setTab("SHARE");
             setNotice(null);
           }}
-          className={`inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-bold transition ${
+          className={`inline-flex h-[38px] flex-1 items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold transition-colors duration-100 sm:flex-none ${
             tab === "SHARE"
-              ? "bg-emerald-600 text-white shadow-sm"
+              ? "bg-success text-white shadow-[0_1px_2px_rgba(0,109,48,0.18)]"
               : "border border-subtle bg-surface text-ink hover:bg-surface-alt"
           }`}
         >
           <Share2 className="h-4 w-4" />
-          Share Photos
+          <span>Share Photos</span>
         </button>
       </div>
 
@@ -237,119 +234,133 @@ export function SaudiFinalPage() {
       {/* ===================== TAB 1: ALL RECORDS ===================== */}
       {tab === "LIST" && (
         <div className="space-y-4">
-          <Card>
+          {/* Unified 38px Filter Bar */}
+          <div className="rounded-xl border border-subtle bg-surface p-4 shadow-[0_1px_2px_rgba(25,27,35,0.04)]">
             <div className="flex flex-col gap-3 md:flex-row md:items-center">
               <div className="relative min-w-0 flex-1">
-                <Search className="pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-muted" />
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
                 <input
                   type="search"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Search by ID, Name, Passport, or REF..."
-                  className="h-12 w-full rounded-xl border border-subtle bg-surface pl-11 pr-4 text-[15px] text-ink outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/20"
+                  className="h-[38px] w-full rounded-lg border border-subtle bg-surface pl-9 pr-3.5 text-sm text-ink placeholder:text-muted/65 outline-none transition-colors duration-100 focus:border-accent focus:ring-2 focus:ring-accent/20"
                 />
               </div>
 
-              <input
-                type="date"
-                aria-label="Filter by Date"
-                value={date}
-                onChange={(e) => setDate(e.target.value)}
-                className="h-12 w-full rounded-xl border border-subtle bg-surface px-3.5 text-sm font-medium text-ink outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/20 md:w-44"
-              />
+              <div className="flex items-center gap-2 md:w-auto">
+                <input
+                  type="date"
+                  aria-label="Filter by Date"
+                  value={date}
+                  onChange={(e) => setDate(e.target.value)}
+                  className="h-[38px] min-w-0 flex-1 rounded-lg border border-subtle bg-surface px-3 text-sm text-ink tabular-nums outline-none transition-colors duration-100 focus:border-accent focus:ring-2 focus:ring-accent/20 md:w-44"
+                />
 
-              {hasFilters && (
                 <Button
                   type="button"
                   variant="secondary"
+                  disabled={!hasFilters}
                   onClick={() => {
                     setSearch("");
                     setDate("");
                   }}
-                  className="h-12 shrink-0 rounded-xl px-4 text-sm font-semibold"
+                  className="shrink-0"
                 >
-                  <RotateCcw className="h-4 w-4" />
-                  Reset
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  <span>Reset</span>
                 </Button>
-              )}
+              </div>
             </div>
-          </Card>
+          </div>
 
-          {/* Desktop List */}
-          <Card className="hidden overflow-hidden p-0 lg:block">
+          {/* Desktop List (lg+) — Stitch Table Specification */}
+          <Card noPadding className="hidden lg:block">
             <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-left text-sm">
-                <thead className="border-b-2 border-blue-200 bg-blue-50/90 text-[13px] font-extrabold uppercase tracking-wider text-[#0f3460]">
+              <table className="w-full border-collapse text-left">
+                <thead className="border-b border-subtle bg-surface-alt">
                   <tr>
-                    <th className="whitespace-nowrap px-4 py-3.5">Date</th>
-                    <th className="whitespace-nowrap px-4 py-3.5">ID</th>
-                    <th className="px-4 py-3.5">Name</th>
-                    <th className="whitespace-nowrap px-4 py-3.5">Passport</th>
-                    <th className="px-4 py-3.5">REF</th>
-                    <th className="whitespace-nowrap px-4 py-3.5 text-right">Action</th>
+                    <th className="whitespace-nowrap px-4 py-3 text-xs font-semibold tracking-[0.01em] text-muted">
+                      Date
+                    </th>
+                    <th className="whitespace-nowrap px-4 py-3 text-xs font-semibold tracking-[0.01em] text-muted">
+                      ID
+                    </th>
+                    <th className="px-4 py-3 text-xs font-semibold tracking-[0.01em] text-muted">
+                      Name
+                    </th>
+                    <th className="whitespace-nowrap px-4 py-3 text-xs font-semibold tracking-[0.01em] text-muted">
+                      Passport
+                    </th>
+                    <th className="px-4 py-3 text-xs font-semibold tracking-[0.01em] text-muted">
+                      REF
+                    </th>
+                    <th className="whitespace-nowrap px-4 py-3 text-right text-xs font-semibold tracking-[0.01em] text-muted">
+                      Action
+                    </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-subtle">
+                <tbody className="divide-y divide-subtle/70">
                   {listQ.isLoading && (
                     <tr>
-                      <td colSpan={6} className="px-4 py-8 text-center text-sm text-muted">
+                      <td colSpan={6} className="px-4 py-10 text-center text-sm text-muted">
                         Loading...
                       </td>
                     </tr>
                   )}
                   {!listQ.isLoading && records.length === 0 && (
                     <tr>
-                      <td colSpan={6} className="px-4 py-8 text-center text-sm text-muted">
+                      <td colSpan={6} className="px-4 py-10 text-center text-sm text-muted">
                         No Saudi Final photos found.
                       </td>
                     </tr>
                   )}
                   {records.map((rec) => (
-                    <tr key={rec.id} className="transition-colors hover:bg-surface-alt/60">
-                      <td className="whitespace-nowrap px-4 py-3.5 font-mono text-[13.5px] font-medium text-muted">
+                    <tr
+                      key={rec.id}
+                      className="transition-colors duration-100 hover:bg-surface-alt/70"
+                    >
+                      <td className="whitespace-nowrap px-4 py-3 font-mono text-[13px] font-medium text-muted tabular-nums">
                         {isoToShortDotDate(rec.capturedDate)}
                       </td>
-                      <td className="whitespace-nowrap px-4 py-3.5 font-mono text-[14px] font-bold text-ink">
+                      <td className="whitespace-nowrap px-4 py-3 font-mono text-[13px] font-medium text-ink tabular-nums">
                         {rec.recordCode || "—"}
                       </td>
-                      <td className="px-4 py-3.5 text-[14.5px] font-semibold text-ink">
+                      <td className="px-4 py-3 text-sm font-medium text-ink">
                         {rec.passengerName}
                       </td>
-                      <td className="whitespace-nowrap px-4 py-3.5 font-mono text-[15px] font-bold text-accent">
+                      <td className="whitespace-nowrap px-4 py-3 font-mono text-[13px] font-semibold text-accent tabular-nums">
                         {rec.passportNoRaw}
                       </td>
-                      <td className="px-4 py-3.5 text-[14px] text-muted">
+                      <td className="px-4 py-3 text-sm text-muted">
                         {rec.referenceName || "—"}
                       </td>
-                      <td className="whitespace-nowrap px-4 py-3.5">
-                        <div className="flex items-center justify-end gap-2">
+                      <td className="whitespace-nowrap px-4 py-3 text-right">
+                        <div className="inline-flex items-center justify-end gap-2">
                           <Button
                             type="button"
                             variant="secondary"
+                            size="sm"
                             onClick={() => setViewing(rec)}
-                            className="rounded-lg px-3.5 py-2 text-sm font-semibold"
                           >
-                            <Eye className="h-4 w-4" />
-                            View / Retake
+                            <Eye className="h-3.5 w-3.5" />
+                            <span>View / Retake</span>
                           </Button>
                           <Link to={`/saudi-final/receipt/${rec.id}`} target="_blank">
-                            <Button
-                              type="button"
-                              variant="secondary"
-                              className="rounded-lg px-3 py-2 text-sm font-semibold"
-                            >
-                              <Printer className="h-4 w-4" />
-                              Receipt
+                            <Button type="button" variant="secondary" size="sm">
+                              <Printer className="h-3.5 w-3.5" />
+                              <span>Receipt</span>
                             </Button>
                           </Link>
                           <Button
                             type="button"
+                            variant="success"
+                            size="sm"
                             disabled={sharingId === rec.id}
                             onClick={() => void handleSendOne(rec)}
-                            className="rounded-lg bg-emerald-600 px-3.5 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
                           >
-                            <Send className="h-4 w-4" />
-                            Send
+                            <Send className="h-3.5 w-3.5" />
+                            <span>Send</span>
                           </Button>
                         </div>
                       </td>
@@ -360,78 +371,87 @@ export function SaudiFinalPage() {
             </div>
           </Card>
 
-          {/* Mobile & Tablet Cards */}
+          {/* Mobile & Tablet Cards (< lg) */}
           <div className="grid gap-3 sm:grid-cols-2 lg:hidden">
             {listQ.isLoading && (
-              <Card className="py-6 text-center text-sm text-muted sm:col-span-2">
+              <Card className="text-center text-sm text-muted sm:col-span-2">
                 Loading...
               </Card>
             )}
             {!listQ.isLoading && records.length === 0 && (
-              <Card className="py-6 text-center text-sm text-muted sm:col-span-2">
+              <Card className="text-center text-sm text-muted sm:col-span-2">
                 No Saudi Final photos found.
               </Card>
             )}
             {records.map((rec) => (
-              <Card key={rec.id} className="space-y-3">
+              <div
+                key={rec.id}
+                className="space-y-3 rounded-xl border border-subtle bg-surface p-4 shadow-[0_1px_2px_rgba(25,27,35,0.04)]"
+              >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <div className="truncate text-base font-bold text-ink">{rec.passengerName}</div>
-                    <div className="font-mono text-base font-extrabold text-accent">
+                    <div className="truncate text-sm font-semibold text-ink">
+                      {rec.passengerName}
+                    </div>
+                    <div className="font-mono text-[13px] font-semibold text-accent tabular-nums">
                       {rec.passportNoRaw}
                     </div>
                   </div>
-                  <span className="shrink-0 rounded-lg bg-surface-alt px-2.5 py-1 font-mono text-xs font-semibold text-muted">
-                    {isoToShortDotDate(rec.capturedDate)}
-                  </span>
+                  <Badge tone="neutral">{isoToShortDotDate(rec.capturedDate)}</Badge>
                 </div>
-                <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
-                  {rec.recordCode && (
-                    <span>
-                      ID: <strong className="font-mono text-ink">{rec.recordCode}</strong>
-                    </span>
-                  )}
-                  {rec.referenceName && (
-                    <span>
-                      REF: <strong className="text-ink">{rec.referenceName}</strong>
-                    </span>
-                  )}
-                </div>
-                <div className="flex flex-wrap items-center gap-2 pt-1">
+
+                {(rec.recordCode || rec.referenceName) && (
+                  <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
+                    {rec.recordCode && (
+                      <span>
+                        ID:{" "}
+                        <strong className="font-mono font-medium text-ink tabular-nums">
+                          {rec.recordCode}
+                        </strong>
+                      </span>
+                    )}
+                    {rec.referenceName && (
+                      <span>
+                        REF: <strong className="font-medium text-ink">{rec.referenceName}</strong>
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                <div className="grid grid-cols-3 gap-2 pt-0.5">
                   <Button
                     type="button"
                     variant="secondary"
+                    size="sm"
                     onClick={() => setViewing(rec)}
-                    className="flex-1 rounded-lg px-3 py-2 text-sm font-semibold"
+                    className="w-full"
                   >
-                    <Eye className="h-4 w-4" />
-                    View
+                    <Eye className="h-3.5 w-3.5" />
+                    <span>View</span>
                   </Button>
                   <Link
                     to={`/saudi-final/receipt/${rec.id}`}
                     target="_blank"
-                    className="flex-1"
+                    className="block"
                   >
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      className="w-full rounded-lg px-3 py-2 text-sm font-semibold"
-                    >
-                      <Printer className="h-4 w-4" />
-                      Receipt
+                    <Button type="button" variant="secondary" size="sm" className="w-full">
+                      <Printer className="h-3.5 w-3.5" />
+                      <span>Receipt</span>
                     </Button>
                   </Link>
                   <Button
                     type="button"
+                    variant="success"
+                    size="sm"
                     disabled={sharingId === rec.id}
                     onClick={() => void handleSendOne(rec)}
-                    className="flex-1 rounded-lg bg-emerald-600 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
+                    className="w-full"
                   >
-                    <Send className="h-4 w-4" />
-                    Send
+                    <Send className="h-3.5 w-3.5" />
+                    <span>Send</span>
                   </Button>
                 </div>
-              </Card>
+              </div>
             ))}
           </div>
         </div>
@@ -440,48 +460,53 @@ export function SaudiFinalPage() {
       {/* ===================== TAB 2: DATE-BASED WHATSAPP SHARE ===================== */}
       {tab === "SHARE" && (
         <div className="space-y-4">
-          <Card>
+          <div className="rounded-xl border border-subtle bg-surface p-4 shadow-[0_1px_2px_rgba(25,27,35,0.04)]">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex flex-wrap items-center gap-3">
-                <label className="text-sm font-bold text-ink">Select Date:</label>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <label className="text-xs font-semibold tracking-[0.01em] text-muted">
+                  Select Date
+                </label>
                 <input
                   type="date"
                   aria-label="Share Date"
                   value={shareDate}
                   onChange={(e) => setShareDate(e.target.value)}
-                  className="h-11 rounded-xl border border-subtle bg-surface px-3.5 text-sm font-medium text-ink outline-none focus:border-accent"
+                  className="h-[38px] rounded-lg border border-subtle bg-surface px-3 text-sm text-ink tabular-nums outline-none transition-colors duration-100 focus:border-accent focus:ring-2 focus:ring-accent/20"
                 />
-                <span className="rounded-xl border border-blue-200 bg-blue-50 px-3 py-1.5 text-sm font-bold text-blue-900">
+                <Badge tone="info" dot={false}>
                   {shareQ.isLoading
                     ? "..."
-                    : `${shareRecordsList.length} photo(s) on ${isoToShortDotDate(shareDate)}`}
-                </span>
+                    : `${shareRecordsList.length} photo(s) · ${isoToShortDotDate(shareDate)}`}
+                </Badge>
               </div>
 
               <Button
                 type="button"
+                variant="success"
                 disabled={sharingAll || shareRecordsList.length === 0}
                 onClick={() => void handleSendAllForDate()}
-                className="w-full rounded-xl bg-emerald-600 px-6 py-3 text-base font-bold text-white shadow-sm hover:bg-emerald-700 sm:w-auto"
+                className="w-full sm:w-auto"
               >
-                <Share2 className="h-5 w-5" />
-                {sharingAll
-                  ? "Preparing..."
-                  : `Share All (${shareRecordsList.length}) to WhatsApp`}
+                <Share2 className="h-4 w-4" />
+                <span>
+                  {sharingAll
+                    ? "Preparing..."
+                    : `Share All (${shareRecordsList.length}) to WhatsApp`}
+                </span>
               </Button>
             </div>
-          </Card>
+          </div>
 
           {shareQ.isLoading ? (
-            <Card className="py-10 text-center text-sm text-muted">Loading photos...</Card>
+            <Card className="text-center text-sm text-muted">Loading photos...</Card>
           ) : shareRecordsList.length === 0 ? (
-            <Card className="py-10 text-center text-sm text-muted">
+            <Card className="text-center text-sm text-muted">
               No Saudi Final photos found on {isoToShortDotDate(shareDate)}.
             </Card>
           ) : (
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
               {shareRecordsList.map((rec) => (
-                <Card key={rec.id} className="overflow-hidden p-0">
+                <Card key={rec.id} noPadding>
                   <div className="aspect-[3/4] w-full bg-slate-900">
                     <img
                       src={`/api/saudi-final/records/${rec.id}/photo?t=${encodeURIComponent(rec.updatedAt)}`}
@@ -489,23 +514,27 @@ export function SaudiFinalPage() {
                       className="h-full w-full object-cover"
                     />
                   </div>
-                  <div className="space-y-2.5 p-3.5">
+                  <div className="space-y-3 p-4">
                     <div>
-                      <div className="truncate text-base font-bold text-ink">
+                      <div className="truncate text-sm font-semibold text-ink">
                         {rec.passengerName}
                       </div>
-                      <div className="font-mono text-base font-extrabold text-accent">
+                      <div className="font-mono text-[13px] font-semibold text-accent tabular-nums">
                         {rec.passportNoRaw}
                       </div>
                     </div>
                     <Button
                       type="button"
+                      variant="success"
+                      size="sm"
                       disabled={sharingId === rec.id}
                       onClick={() => void handleSendOne(rec)}
-                      className="w-full rounded-lg bg-emerald-600 py-2.5 text-sm font-bold text-white hover:bg-emerald-700"
+                      className="w-full"
                     >
-                      <Send className="h-4 w-4" />
-                      {sharingId === rec.id ? "Preparing..." : "Share to WhatsApp"}
+                      <Send className="h-3.5 w-3.5" />
+                      <span>
+                        {sharingId === rec.id ? "Preparing..." : "Share to WhatsApp"}
+                      </span>
                     </Button>
                   </div>
                 </Card>
@@ -527,34 +556,36 @@ export function SaudiFinalPage() {
               <img
                 src={`/api/saudi-final/records/${viewing.id}/photo?t=${encodeURIComponent(viewing.updatedAt)}`}
                 alt={viewing.passengerName}
-                className="max-h-[60vh] w-full object-contain"
+                className="max-h-[58vh] w-full object-contain"
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-2 rounded-lg bg-surface-alt/70 p-3 text-xs">
+            <div className="grid grid-cols-2 gap-2.5 rounded-xl border border-subtle bg-surface-alt p-3.5 text-xs">
               <div>
                 <span className="text-muted">ID: </span>
-                <strong className="font-mono text-ink">{viewing.recordCode || "—"}</strong>
+                <strong className="font-mono font-medium text-ink tabular-nums">
+                  {viewing.recordCode || "—"}
+                </strong>
               </div>
               <div>
                 <span className="text-muted">Date: </span>
-                <strong className="font-mono text-ink">
+                <strong className="font-mono font-medium text-ink tabular-nums">
                   {isoToShortDotDate(viewing.capturedDate)}
                 </strong>
               </div>
               <div>
                 <span className="text-muted">REF: </span>
-                <strong className="text-ink">{viewing.referenceName || "—"}</strong>
+                <strong className="font-medium text-ink">{viewing.referenceName || "—"}</strong>
               </div>
               <div>
                 <span className="text-muted">Amount: </span>
-                <strong className="font-mono text-ink">
+                <strong className="font-mono font-medium text-ink tabular-nums">
                   {viewing.amountPaid !== null ? `${viewing.amountPaid} /=` : "—"}
                 </strong>
               </div>
             </div>
 
-            <div className="flex flex-wrap justify-between gap-2">
+            <div className="flex flex-wrap justify-between gap-2 pt-1">
               <Button type="button" variant="secondary" onClick={() => setViewing(null)}>
                 Close
               </Button>
@@ -562,7 +593,7 @@ export function SaudiFinalPage() {
                 <Link to={`/saudi-final/receipt/${viewing.id}`} target="_blank">
                   <Button type="button" variant="secondary">
                     <Printer className="h-4 w-4" />
-                    A5 Receipt
+                    <span>A5 Receipt</span>
                   </Button>
                 </Link>
                 <Button
@@ -574,7 +605,7 @@ export function SaudiFinalPage() {
                   }}
                 >
                   <Camera className="h-4 w-4" />
-                  Retake Photo
+                  <span>Retake Photo</span>
                 </Button>
               </div>
             </div>

@@ -274,11 +274,11 @@ export function SaudiFinalCapturePage() {
   }
 
   return (
-    <div className="mx-auto max-w-3xl space-y-4">
+    <div className="mx-auto max-w-3xl space-y-5">
       {step === "FORM" && (
         <>
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h1 className="text-2xl font-extrabold text-ink">
+            <h1 className="font-headline text-[24px] font-normal leading-8 tracking-tight text-ink">
               {retakeId ? "Retake Saudi Final Photo" : "New Saudi Final Entry"}
             </h1>
             <Button
@@ -290,13 +290,13 @@ export function SaudiFinalCapturePage() {
               }}
             >
               <ArrowLeft className="h-4 w-4" />
-              Back
+              <span>Back</span>
             </Button>
           </div>
 
           {err && <Alert tone="danger">{err}</Alert>}
 
-          <Card className="p-5 sm:p-6">
+          <Card>
             <form onSubmit={handleContinueToCamera} className="space-y-4">
               <div className="grid gap-4 sm:grid-cols-2">
                 <Input
@@ -307,8 +307,10 @@ export function SaudiFinalCapturePage() {
                   autoFocus
                 />
                 <div className="space-y-1.5 text-sm">
-                  <span className="font-medium text-ink">Date (Auto)</span>
-                  <div className="rounded-lg border border-subtle bg-surface-alt px-3.5 py-2.5 font-mono text-sm font-semibold text-muted">
+                  <span className="block text-xs font-semibold tracking-[0.01em] text-muted">
+                    Date (Auto)
+                  </span>
+                  <div className="flex h-[38px] items-center rounded-lg border border-subtle bg-surface-alt px-3.5 font-mono text-sm font-medium text-muted tabular-nums">
                     {isoToShortDotDate(autoDateIso)}
                   </div>
                 </div>
@@ -324,21 +326,23 @@ export function SaudiFinalCapturePage() {
                   value={passportNo}
                   onChange={(e) => setPassportNo(e.target.value)}
                   placeholder="e.g. A12345678"
-                  className="font-mono uppercase"
+                  className="font-mono uppercase tabular-nums"
                   required
                 />
                 <div className="space-y-1.5 text-sm">
-                  <span className="font-medium text-ink">Date of Birth</span>
+                  <span className="block text-xs font-semibold tracking-[0.01em] text-muted">
+                    Date of Birth
+                  </span>
                   <input
                     type="text"
                     inputMode="numeric"
                     value={dobInput}
                     onChange={(e) => setDobInput(e.target.value)}
                     placeholder="dd.mm.yyyy (e.g. 10.05.1995)"
-                    className="w-full rounded-lg border border-subtle bg-surface px-3.5 py-2.5 font-mono text-sm text-ink outline-none focus:border-accent focus:ring-2 focus:ring-accent/20"
+                    className="h-[38px] w-full rounded-lg border border-subtle bg-surface px-3.5 font-mono text-sm text-ink tabular-nums placeholder:text-muted/60 outline-none transition-colors duration-100 focus:border-accent focus:ring-2 focus:ring-accent/20"
                   />
                   {dobInput.trim().length > 0 && !parseTypedDotDate(dobInput) && (
-                    <span className="block text-xs text-danger">
+                    <span className="block text-xs font-medium text-danger">
                       Use dd.mm.yy or dd.mm.yyyy format
                     </span>
                   )}
@@ -360,14 +364,14 @@ export function SaudiFinalCapturePage() {
                   }}
                   onWheel={(e) => e.currentTarget.blur()}
                   placeholder="e.g. 400"
-                  className="font-mono"
+                  className="font-mono tabular-nums"
                 />
               </div>
 
-              <div className="pt-2">
-                <Button type="submit" className="w-full rounded-xl py-3.5 text-base font-bold">
-                  <Camera className="h-5 w-5" />
-                  Open Camera
+              <div className="border-t border-subtle pt-4">
+                <Button type="submit" className="w-full">
+                  <Camera className="h-4 w-4" />
+                  <span>Open Camera</span>
                 </Button>
               </div>
             </form>
@@ -481,7 +485,9 @@ export function SaudiFinalCapturePage() {
       {step === "CAMERA" && capturedBlob && previewUrl && (
         <div className="space-y-4">
           <div className="flex items-center justify-between gap-2">
-            <h1 className="text-2xl font-extrabold text-ink">Photo Preview</h1>
+            <h1 className="font-headline text-[24px] font-normal leading-8 tracking-tight text-ink">
+              Photo Preview
+            </h1>
             <Button
               type="button"
               variant="secondary"
@@ -491,77 +497,86 @@ export function SaudiFinalCapturePage() {
               }}
             >
               <ArrowLeft className="h-4 w-4" />
-              Back to List
+              <span>Back to List</span>
             </Button>
           </div>
 
           {err && <Alert tone="danger">{err}</Alert>}
 
-          <Card className="p-4 sm:p-6">
+          <Card>
             <div className="grid gap-6 md:grid-cols-[1.2fr_1fr]">
               <div className="overflow-hidden rounded-xl border border-subtle bg-slate-900">
                 <img
                   src={previewUrl}
                   alt="Captured Saudi Final preview"
-                  className="max-h-[65vh] w-full object-contain"
+                  className="max-h-[62vh] w-full object-contain"
                 />
               </div>
 
               <div className="flex flex-col justify-between gap-5">
-                <div className="space-y-2 rounded-xl border border-subtle bg-surface-alt/60 p-4 text-sm">
+                <div className="space-y-2.5 rounded-xl border border-subtle bg-surface-alt p-4 text-sm">
                   <div className="flex justify-between gap-2">
                     <span className="text-muted">ID</span>
-                    <strong className="font-mono text-ink">{recordCode || "—"}</strong>
+                    <strong className="font-mono font-medium text-ink tabular-nums">
+                      {recordCode || "—"}
+                    </strong>
                   </div>
                   <div className="flex justify-between gap-2">
                     <span className="text-muted">Name</span>
-                    <strong className="text-right text-ink">{passengerName}</strong>
+                    <strong className="text-right font-semibold text-ink">{passengerName}</strong>
                   </div>
                   <div className="flex justify-between gap-2">
                     <span className="text-muted">Passport</span>
-                    <strong className="font-mono text-accent">{passportNo}</strong>
+                    <strong className="font-mono font-semibold text-accent tabular-nums">
+                      {passportNo}
+                    </strong>
                   </div>
                   <div className="flex justify-between gap-2">
                     <span className="text-muted">DOB</span>
-                    <strong className="font-mono text-ink">{dobInput || "—"}</strong>
+                    <strong className="font-mono font-medium text-ink tabular-nums">
+                      {dobInput || "—"}
+                    </strong>
                   </div>
                   <div className="flex justify-between gap-2">
                     <span className="text-muted">REF</span>
-                    <strong className="text-right text-ink">{referenceName || "—"}</strong>
+                    <strong className="text-right font-medium text-ink">
+                      {referenceName || "—"}
+                    </strong>
                   </div>
                   <div className="flex justify-between gap-2">
                     <span className="text-muted">Date</span>
-                    <strong className="font-mono text-ink">
+                    <strong className="font-mono font-medium text-ink tabular-nums">
                       {isoToShortDotDate(autoDateIso)}
                     </strong>
                   </div>
                   <div className="flex justify-between gap-2">
                     <span className="text-muted">Amount Paid</span>
-                    <strong className="font-mono text-ink">
+                    <strong className="font-mono font-medium text-ink tabular-nums">
                       {amountPaid ? `${amountPaid} /=` : "—"}
                     </strong>
                   </div>
                 </div>
 
-                <div className="flex flex-col gap-3">
+                <div className="flex flex-col gap-2.5">
                   <Button
                     type="button"
+                    variant="success"
                     disabled={saving}
                     onClick={() => void saveRecord(false)}
-                    className="w-full rounded-xl bg-emerald-600 py-3 text-base font-bold text-white hover:bg-emerald-700"
+                    className="w-full"
                   >
-                    <Check className="h-5 w-5" />
-                    {saving ? "Saving..." : "Save Photo"}
+                    <Check className="h-4 w-4" />
+                    <span>{saving ? "Saving..." : "Save Photo"}</span>
                   </Button>
 
                   <Button
                     type="button"
                     disabled={saving}
                     onClick={() => void saveRecord(true)}
-                    className="w-full rounded-xl py-3 text-base font-bold"
+                    className="w-full"
                   >
-                    <Printer className="h-5 w-5" />
-                    Save &amp; Money Receipt (A5)
+                    <Printer className="h-4 w-4" />
+                    <span>Save &amp; Money Receipt (A5)</span>
                   </Button>
 
                   <Button
@@ -569,10 +584,10 @@ export function SaudiFinalCapturePage() {
                     variant="secondary"
                     disabled={saving}
                     onClick={handleRetake}
-                    className="w-full rounded-xl border-red-200 bg-red-50 py-3 text-base font-bold text-red-700 hover:bg-red-100"
+                    className="w-full border-danger/30 text-danger hover:border-danger hover:bg-danger hover:text-white"
                   >
-                    <RotateCcw className="h-5 w-5" />
-                    Retake
+                    <RotateCcw className="h-4 w-4" />
+                    <span>Retake</span>
                   </Button>
                 </div>
               </div>

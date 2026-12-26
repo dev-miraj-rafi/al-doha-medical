@@ -166,10 +166,12 @@ export function BridgeManagementPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-lg font-bold text-ink">AL Doha Windows Bridge &amp; Folder Watcher</h1>
-          <p className="text-xs text-muted">
+          <h1 className="font-headline text-[24px] leading-8 tracking-tight text-ink">
+            AL Doha Windows Bridge &amp; Folder Watcher
+          </h1>
+          <p className="mt-0.5 text-[13px] text-muted">
             Workstation hardware status, SLK20R scanner, and Photo/X-Ray watched folder controls.
           </p>
         </div>
@@ -183,12 +185,12 @@ export function BridgeManagementPage() {
 
       {createdCreds && (
         <Alert tone="info">
-          <div className="space-y-2 text-xs">
+          <div className="space-y-2.5 text-xs">
             <div className="font-semibold">
               Workstation &quot;{createdCreds.workstationName}&quot; registered. Copy &amp; run
               this one-time command on that Windows PC (stores secrets in Windows DPAPI):
             </div>
-            <pre className="overflow-x-auto rounded bg-surface p-2 font-mono text-[11px] text-ink">
+            <pre className="overflow-x-auto rounded-lg border border-subtle bg-surface p-2.5 font-mono text-[11px] text-ink">
               {`ALDoha.Bridge.Service.exe --configure --api-url ${window.location.origin} --origin ${window.location.origin} --token ${createdCreds.rawApiToken} --capture-secret ${createdCreds.captureSecret}${createdCreds.watchedPhotoDir ? ` --photo-dir "${createdCreds.watchedPhotoDir}"` : ""}${createdCreds.watchedXrayDir ? ` --xray-dir "${createdCreds.watchedXrayDir}"` : ""}`}
             </pre>
             <Button size="sm" variant="secondary" onClick={() => setCreatedCreds(null)}>
@@ -203,38 +205,47 @@ export function BridgeManagementPage() {
         title="Photo & X-Ray Folder Watcher Controls (This PC)"
         actions={
           lh && (
-            <Badge tone={lh.watcherPaused ? "warning" : "success"}>
+            <Badge dot tone={lh.watcherPaused ? "warning" : "success"}>
               {lh.watcherPaused ? "PAUSED" : "WATCHING"}
             </Badge>
           )
         }
       >
         <div className="space-y-4 text-xs">
-          <div className="grid gap-3 md:grid-cols-2">
-            <div className="rounded-lg border border-subtle bg-surface-alt p-3 space-y-1">
+          <div className="grid gap-3.5 md:grid-cols-2">
+            <div className="space-y-1.5 rounded-lg border border-subtle bg-surface-alt p-3.5">
               <div className="font-semibold text-ink">Active Folder Rules</div>
               <div className="text-muted">
-                • Filename MUST match Medical ID: <span className="font-mono text-ink">&lt;REG_NO&gt;.ext</span> (no spaces or symbols)
+                • Filename MUST match Medical ID:{" "}
+                <span className="font-mono text-ink">&lt;REG_NO&gt;.ext</span> (no spaces or
+                symbols)
               </div>
               <div className="text-muted">
-                • Photo folder: <span className="font-mono text-ink">.jpg, .png, .webp, .tif</span> (max 15 MB &rarr; 600&times;720 JPEG)
+                • Photo folder: <span className="font-mono text-ink">.jpg, .png, .webp, .tif</span>{" "}
+                (max 15 MB &rarr; 600&times;720 JPEG)
               </div>
               <div className="text-muted">
-                • X-Ray folder: <span className="font-mono text-ink">.jpg, .png, .webp, .tif, .pdf</span> (max 15 MB &rarr; 1600&times;1600 Grayscale)
+                • X-Ray folder:{" "}
+                <span className="font-mono text-ink">.jpg, .png, .webp, .tif, .pdf</span> (max
+                15 MB &rarr; 1600&times;1600 Grayscale)
               </div>
               <div className="text-muted">
-                • Invalid files (.psd, .bmp, bad names) are quarantined automatically; modified saves create vN+1.
+                • Invalid files (.psd, .bmp, bad names) are quarantined automatically; modified
+                saves create vN+1.
               </div>
             </div>
 
-            <div className="rounded-lg border border-subtle bg-surface-alt p-3 space-y-2">
+            <div className="space-y-2.5 rounded-lg border border-subtle bg-surface-alt p-3.5">
               {lh ? (
                 <>
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-semibold text-ink">
-                      Local Service v{lh.bridgeVersion} · Target FP &le; {lh.maxFingerprintKb ?? 55} KB
+                      Local Service v{lh.bridgeVersion} &middot; Target FP &le;{" "}
+                      {lh.maxFingerprintKb ?? 55} KB
                     </span>
-                    <span className="font-mono text-muted">Queue: {lh.pendingQueueCount}</span>
+                    <span className="font-mono text-muted tabular-nums">
+                      Queue: {lh.pendingQueueCount}
+                    </span>
                   </div>
                   <div className="text-muted">
                     Last Processed:{" "}
@@ -245,7 +256,9 @@ export function BridgeManagementPage() {
                   <div className="flex flex-wrap gap-2 pt-1">
                     <Button
                       size="sm"
-                      onClick={() => void callLocalControl("/watcher/scan-now", "Scan Folders Now")}
+                      onClick={() =>
+                        void callLocalControl("/watcher/scan-now", "Scan Folders Now")
+                      }
                     >
                       <FolderSync className="h-3.5 w-3.5" /> Scan Now
                     </Button>
@@ -277,14 +290,15 @@ export function BridgeManagementPage() {
                 </>
               ) : (
                 <div className="text-muted">
-                  Local AL Doha Bridge service is not reachable at <span className="font-mono">127.0.0.1:47821</span> on this PC.
+                  Local AL Doha Bridge service is not reachable at{" "}
+                  <span className="font-mono">127.0.0.1:47821</span> on this PC.
                 </div>
               )}
             </div>
           </div>
 
           {(lh?.recentAlerts?.length ?? 0) > 0 && (
-            <div className="rounded-lg border border-subtle p-3">
+            <div className="rounded-lg border border-subtle bg-surface-alt/50 p-3.5">
               <div className="mb-2 font-semibold text-ink">Recent Watcher Alerts</div>
               <div className="space-y-1.5 font-mono text-[11px]">
                 {lh!.recentAlerts!.slice(0, 6).map((a) => (
@@ -292,7 +306,9 @@ export function BridgeManagementPage() {
                     <span>
                       <strong className="text-warning">[{a.level}]</strong> {a.message}
                     </span>
-                    <span>{new Date(a.createdAt).toLocaleString()}</span>
+                    <span className="tabular-nums">
+                      {new Date(a.createdAt).toLocaleString()}
+                    </span>
                   </div>
                 ))}
               </div>
@@ -301,79 +317,83 @@ export function BridgeManagementPage() {
         </div>
       </Card>
 
-      <Card title="Registered Bridge Workstations">
+      <Card title="Registered Bridge Workstations" noPadding>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="border-b border-subtle text-muted">
+            <thead className="border-b border-subtle bg-surface-alt font-semibold text-muted">
               <tr>
-                <th className="py-2 pr-3">Workstation</th>
-                <th className="py-2 pr-3">Connection</th>
-                <th className="py-2 pr-3">SLK20R</th>
-                <th className="py-2 pr-3">Status</th>
+                <th className="px-4 py-2.5">Workstation</th>
+                <th className="px-4 py-2.5">Connection</th>
+                <th className="px-4 py-2.5">SLK20R</th>
+                <th className="px-4 py-2.5">Status</th>
                 {canConfigure && (
                   <>
-                    <th className="py-2 pr-3">Photo Folder</th>
-                    <th className="py-2 pr-3">X-Ray Folder</th>
-                    <th className="py-2 pr-3">Queue</th>
-                    <th className="py-2">Actions</th>
+                    <th className="px-4 py-2.5">Photo Folder</th>
+                    <th className="px-4 py-2.5">X-Ray Folder</th>
+                    <th className="px-4 py-2.5">Queue</th>
+                    <th className="px-4 py-2.5 text-right">Actions</th>
                   </>
                 )}
               </tr>
             </thead>
-            <tbody className="divide-y divide-subtle">
+            <tbody className="divide-y divide-subtle/70">
               {(listQ.data?.items ?? []).map((b) => (
-                <tr key={b.id}>
-                  <td className="py-2 pr-3 font-medium">
+                <tr key={b.id} className="hover:bg-surface-alt/50">
+                  <td className="px-4 py-3 font-medium text-ink">
                     {b.workstationName}
                     {b.bridgeVersion && (
-                      <div className="text-[11px] text-muted">v{b.bridgeVersion}</div>
+                      <div className="font-mono text-[11px] text-muted">v{b.bridgeVersion}</div>
                     )}
                   </td>
-                  <td className="py-2 pr-3">
-                    <Badge tone={b.online ? "success" : "neutral"}>
+                  <td className="px-4 py-3">
+                    <Badge dot tone={b.online ? "success" : "neutral"}>
                       {b.online ? "ONLINE" : "OFFLINE"}
                     </Badge>
                   </td>
-                  <td className="py-2 pr-3">
-                    <Badge tone={b.slk20rConnected ? "success" : "neutral"}>
+                  <td className="px-4 py-3">
+                    <Badge dot tone={b.slk20rConnected ? "success" : "neutral"}>
                       {b.slk20rConnected ? "Connected" : "Unplugged"}
                     </Badge>
                   </td>
-                  <td className="py-2 pr-3">
-                    <Badge tone={b.status === "ACTIVE" ? "success" : "danger"}>
+                  <td className="px-4 py-3">
+                    <Badge dot tone={b.status === "ACTIVE" ? "success" : "danger"}>
                       {b.status}
                     </Badge>
                   </td>
                   {canConfigure && (
                     <>
-                      <td className="py-2 pr-3 font-mono text-[11px]">
+                      <td className="px-4 py-3 font-mono text-[11px] text-muted">
                         {b.watchedPhotoDir ?? "—"}
                       </td>
-                      <td className="py-2 pr-3 font-mono text-[11px]">
+                      <td className="px-4 py-3 font-mono text-[11px] text-muted">
                         {b.watchedXrayDir ?? "—"}
                       </td>
-                      <td className="py-2 pr-3">{b.pendingQueueCount ?? 0}</td>
-                      <td className="flex gap-1.5 py-2">
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          onClick={() => {
-                            setEditTarget(b);
-                            setEditPhotoDir(b.watchedPhotoDir ?? "");
-                            setEditXrayDir(b.watchedXrayDir ?? "");
-                          }}
-                        >
-                          Folders
-                        </Button>
-                        {b.status === "ACTIVE" && (
+                      <td className="px-4 py-3 font-mono text-ink tabular-nums">
+                        {b.pendingQueueCount ?? 0}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-right">
+                        <div className="inline-flex gap-1.5">
                           <Button
                             size="sm"
-                            variant="danger"
-                            onClick={() => updateMut.mutate({ id: b.id, status: "REVOKED" })}
+                            variant="secondary"
+                            onClick={() => {
+                              setEditTarget(b);
+                              setEditPhotoDir(b.watchedPhotoDir ?? "");
+                              setEditXrayDir(b.watchedXrayDir ?? "");
+                            }}
                           >
-                            Revoke
+                            Folders
                           </Button>
-                        )}
+                          {b.status === "ACTIVE" && (
+                            <Button
+                              size="sm"
+                              variant="danger"
+                              onClick={() => updateMut.mutate({ id: b.id, status: "REVOKED" })}
+                            >
+                              Revoke
+                            </Button>
+                          )}
+                        </div>
                       </td>
                     </>
                   )}
@@ -389,7 +409,7 @@ export function BridgeManagementPage() {
         title="Register Bridge Workstation"
         onClose={() => setRegOpen(false)}
       >
-        <form onSubmit={onRegisterSubmit} className="space-y-3">
+        <form onSubmit={onRegisterSubmit} className="space-y-3.5">
           <Input
             label="Workstation Name (e.g. IT-PC-1)"
             value={wsName}
@@ -408,7 +428,7 @@ export function BridgeManagementPage() {
             value={xrayDir}
             onChange={(e) => setXrayDir(e.target.value)}
           />
-          <div className="flex justify-end gap-2">
+          <div className="flex justify-end gap-2 pt-1">
             <Button type="button" variant="secondary" onClick={() => setRegOpen(false)}>
               Cancel
             </Button>
@@ -424,7 +444,7 @@ export function BridgeManagementPage() {
         title={`Update Watched Folders — ${editTarget?.workstationName ?? ""}`}
         onClose={() => setEditTarget(null)}
       >
-        <form onSubmit={onEditSubmit} className="space-y-3">
+        <form onSubmit={onEditSubmit} className="space-y-3.5">
           <Input
             label="Photo Watched Folder"
             value={editPhotoDir}
@@ -435,7 +455,7 @@ export function BridgeManagementPage() {
             value={editXrayDir}
             onChange={(e) => setEditXrayDir(e.target.value)}
           />
-          <div className="flex justify-end gap-2">
+          <div className="flex justify-end gap-2 pt-1">
             <Button type="button" variant="secondary" onClick={() => setEditTarget(null)}>
               Cancel
             </Button>

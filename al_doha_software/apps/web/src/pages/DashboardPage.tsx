@@ -1,17 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  CheckCircle2,
-  Database,
-  Fingerprint,
-  MonitorCheck,
-  RotateCcw,
-  Save,
-} from "lucide-react";
+import { Fingerprint, RotateCcw, Save } from "lucide-react";
 import { PERMISSIONS } from "@aldoha/shared";
 import { apiFetch } from "../lib/api";
 import { useAuth } from "../lib/authContext";
-import { Alert, Badge, Button, Card, Input, Modal } from "../components/ui/Primitives";
+import { Alert, Badge, Button, Card, Modal } from "../components/ui/Primitives";
 
 const LOCAL_BRIDGE_BASE = "http://127.0.0.1:47821";
 const VALID_REG_NO_RE = /^[A-Z0-9._-]{2,60}$/;
@@ -45,6 +38,11 @@ interface CapturePreviewData {
   sizeKb: number;
   maxTargetKb: number;
   previewBase64Png: string;
+}
+
+function fmtCount(n: number | undefined): string {
+  if (n === undefined || n === null) return "—";
+  return Number(n).toLocaleString("en-US");
 }
 
 export function DashboardPage() {
@@ -101,38 +99,38 @@ export function DashboardPage() {
   const kpis = [
     {
       label: "Today's Reports",
-      value: d ? String(d.todaysReports) : "—",
-      card: "border-blue-200 bg-gradient-to-br from-blue-50 to-sky-100/80",
-      labelColor: "text-blue-700",
-      valueColor: "text-blue-900",
+      value: fmtCount(d?.todaysReports),
+      topBar: "bg-[#0B57D0]",
+      labelColor: "text-[#0B57D0]",
+      valueColor: "text-[#0B57D0]",
     },
     {
       label: "This Month",
-      value: d ? String(d.thisMonthReports) : "—",
-      card: "border-indigo-200 bg-gradient-to-br from-indigo-50 to-blue-100/70",
-      labelColor: "text-indigo-700",
-      valueColor: "text-indigo-900",
+      value: fmtCount(d?.thisMonthReports),
+      topBar: "bg-accent",
+      labelColor: "text-accent",
+      valueColor: "text-accent",
     },
     {
       label: "Total Reports",
-      value: d ? String(d.totalReports) : "—",
-      card: "border-teal-200 bg-gradient-to-br from-teal-50 to-cyan-100/70",
-      labelColor: "text-teal-700",
-      valueColor: "text-teal-900",
+      value: fmtCount(d?.totalReports),
+      topBar: "bg-teal",
+      labelColor: "text-teal",
+      valueColor: "text-teal",
     },
     {
       label: "Pending",
-      value: d ? String(d.pendingReports) : "—",
-      card: "border-amber-200 bg-gradient-to-br from-amber-50 to-orange-100/80",
-      labelColor: "text-amber-800",
-      valueColor: "text-amber-950",
+      value: fmtCount(d?.pendingReports),
+      topBar: "bg-warning",
+      labelColor: "text-warning",
+      valueColor: "text-warning",
     },
     {
       label: "Delivered",
-      value: d ? String(d.deliveredReports) : "—",
-      card: "border-emerald-200 bg-gradient-to-br from-emerald-50 to-green-100/80",
-      labelColor: "text-emerald-700",
-      valueColor: "text-emerald-900",
+      value: fmtCount(d?.deliveredReports),
+      topBar: "bg-success",
+      labelColor: "text-success",
+      valueColor: "text-success",
     },
   ];
 
@@ -347,183 +345,192 @@ export function DashboardPage() {
   const canRetake = normalizedInput.length >= 2 && VALID_REG_NO_RE.test(normalizedInput) && !saving;
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
+    <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-ink">Dashboard</h1>
+        <h1 className="font-headline text-[24px] font-normal leading-8 tracking-tight text-ink">
+          Dashboard
+        </h1>
       </div>
 
-      {/* 5 Distinct Color-Coded KPI Cards */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-5">
+      {/* 5 White KPI Cards with Distinct 4px Top Accent Bars & Tabular Numerals */}
+      <section
+        aria-label="Key Performance Metrics"
+        className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5"
+      >
         {kpis.map((kpi) => (
-          <div
+          <article
             key={kpi.label}
-            className={`rounded-xl border p-4 shadow-sm transition-shadow hover:shadow-md sm:p-5 ${kpi.card}`}
+            className="flex flex-col justify-between overflow-hidden rounded-xl border border-subtle bg-surface shadow-[0_1px_2px_rgba(25,27,35,0.04)]"
           >
-            <div className={`text-xs font-bold uppercase tracking-wide ${kpi.labelColor}`}>
-              {kpi.label}
+            <div className={`h-1 w-full ${kpi.topBar}`} aria-hidden="true" />
+            <div className="flex flex-1 flex-col justify-between gap-3 p-5">
+              <h2 className={`text-xs font-semibold tracking-[0.01em] ${kpi.labelColor}`}>
+                {kpi.label}
+              </h2>
+              <p
+                className={`font-headline text-[30px] font-normal leading-9 tracking-tight tabular-nums ${kpi.valueColor}`}
+              >
+                {kpi.value}
+              </p>
             </div>
-            <div className={`mt-2 text-3xl font-extrabold ${kpi.valueColor}`}>{kpi.value}</div>
-          </div>
+          </article>
         ))}
-      </div>
+      </section>
 
       {dashboardNotice && <Alert tone="success">{dashboardNotice}</Alert>}
 
-      {/* Main Content: Standalone Fingerprint Capture Launcher + System Health */}
-      <div className="grid gap-6 lg:grid-cols-3">
-        <div className="lg:col-span-2">
-          <Card
-            actions={
-              localBridge?.maxFingerprintKb ? (
-                <Badge tone="info">Max {localBridge.maxFingerprintKb} KB PNG</Badge>
-              ) : (
-                <Badge tone="neutral">SLK20R Scanner</Badge>
-              )
-            }
-          >
-            <div className="flex flex-col items-center justify-center py-8 text-center sm:py-10">
-              <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-blue-100 text-accent shadow-sm">
-                <Fingerprint className="h-9 w-9" />
-              </div>
-              <h2 className="mt-4 text-2xl font-extrabold tracking-tight text-ink">
-                Fingerprint Capture
-              </h2>
-              {!canCapture ? (
-                <div className="mt-4">
-                  <Alert tone="info">Your account does not have fingerprint capture permission.</Alert>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={openCaptureModal}
-                  className="mt-6 inline-flex items-center gap-3 rounded-xl bg-gradient-to-r from-[#1d63dc] to-[#0284c7] px-8 py-4 text-lg font-bold text-white shadow-md transition-all hover:scale-[1.01] hover:shadow-lg focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30"
-                >
-                  <Fingerprint className="h-6 w-6" />
-                  Fingerprint Capture
-                </button>
-              )}
+      {/* 2-Column Grid (2/3 Left: Fingerprint Capture Station, 1/3 Right: System Health) */}
+      <section
+        aria-label="Biometric Capture and System Health"
+        className="grid items-stretch gap-6 lg:grid-cols-3"
+      >
+        <div className="flex flex-col justify-between rounded-xl border border-subtle bg-surface p-6 shadow-[0_1px_2px_rgba(25,27,35,0.04)] lg:col-span-2">
+          <div className="flex items-center justify-end">
+            <span className="inline-flex h-6 items-center justify-center whitespace-nowrap rounded-full border border-subtle bg-surface-alt px-2.5 font-mono text-xs font-medium text-muted tabular-nums">
+              {localBridge?.maxFingerprintKb
+                ? `Max ${localBridge.maxFingerprintKb} KB PNG`
+                : "SLK20R Scanner"}
+            </span>
+          </div>
+
+          <div className="flex flex-1 flex-col items-center justify-center gap-5 py-8 text-center">
+            <div
+              className="flex h-20 w-20 items-center justify-center rounded-full border border-subtle bg-surface-alt text-accent"
+              aria-hidden="true"
+            >
+              <Fingerprint className="h-9 w-9" />
             </div>
-          </Card>
+            <h2 className="font-headline text-[18px] font-normal leading-6 text-ink">
+              Fingerprint Capture
+            </h2>
+            {!canCapture ? (
+              <Alert tone="info">Your account does not have fingerprint capture permission.</Alert>
+            ) : (
+              <Button type="button" onClick={openCaptureModal} className="h-10 px-5">
+                <Fingerprint className="h-4 w-4" />
+                <span>Fingerprint Capture</span>
+              </Button>
+            )}
+          </div>
         </div>
 
-        {/* Minimal System Health Card (Windows Service + Database ONLY) */}
+        {/* Right Card: System Health (Windows Service + Database ONLY) */}
         <div className="lg:col-span-1">
-          <Card title="System Health">
+          <Card title="System Health" className="h-full">
             <div className="space-y-4">
-              <div className="rounded-xl border border-subtle bg-surface-alt/50 p-4">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex items-center gap-2.5">
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-accent/10 text-accent">
-                      <MonitorCheck className="h-5 w-5" />
-                    </div>
-                    <div>
-                      <div className="text-sm font-semibold text-ink">AL Doha Windows Service</div>
-                      <div className="text-xs text-muted">
-                        Scanner: {scannerConnected ? "SLK20R Connected" : "Unplugged"}
-                      </div>
-                    </div>
-                  </div>
-                  <Badge tone={bridgeOnline ? "success" : "danger"}>
-                    {bridgeOnline ? "Connected" : "Offline"}
-                  </Badge>
+              <div className="flex items-start justify-between gap-3 rounded-xl border border-subtle bg-surface-alt p-4">
+                <div className="space-y-1">
+                  <p className="text-sm font-semibold text-ink">AL Doha Windows Service</p>
+                  <p className="font-mono text-xs text-muted">
+                    Scanner: {scannerConnected ? "SLK20R Connected" : "Unplugged"}
+                  </p>
                 </div>
+                <Badge tone={bridgeOnline ? "success" : "danger"}>
+                  {bridgeOnline ? "Connected" : "Offline"}
+                </Badge>
               </div>
 
-              <div className="rounded-xl border border-subtle bg-surface-alt/50 p-4">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex items-center gap-2.5">
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-accent/10 text-accent">
-                      <Database className="h-5 w-5" />
-                    </div>
-                    <div>
-                      <div className="text-sm font-semibold text-ink">Database Connection</div>
-                      <div className="text-xs text-muted">PostgreSQL Server</div>
-                    </div>
-                  </div>
-                  <Badge tone={d?.systemHealth.db === "connected" ? "success" : "danger"}>
-                    {d?.systemHealth.db === "connected" ? "Connected" : "Checking"}
-                  </Badge>
+              <div className="flex items-start justify-between gap-3 rounded-xl border border-subtle bg-surface-alt p-4">
+                <div className="space-y-1">
+                  <p className="text-sm font-semibold text-ink">Database Connection</p>
+                  <p className="font-mono text-xs text-muted">PostgreSQL Server</p>
                 </div>
+                <Badge tone={d?.systemHealth.db === "connected" ? "success" : "danger"}>
+                  {d?.systemHealth.db === "connected" ? "Connected" : "Checking"}
+                </Badge>
               </div>
             </div>
           </Card>
         </div>
-      </div>
+      </section>
 
       {/* Standalone Auto-Capture Fingerprint Popup */}
       <Modal
         open={modalOpen}
         title="Fingerprint Capture"
-        maxWidthClass="max-w-3xl"
+        maxWidthClass="max-w-2xl"
         onClose={() => void closeCaptureModal()}
       >
         <div className="grid items-stretch gap-6 md:grid-cols-2">
-          {/* Left: REG. NO Input + Green Save / Red Retake */}
+          {/* Left: REG. NO Input + Status Pill + Green Save / Red Retake */}
           <form onSubmit={handleIdSubmit} className="flex flex-col justify-between gap-5">
-            <div className="space-y-3">
-              <Input
-                label="REG. NO"
-                value={regInput}
-                onChange={(e) => setRegInput(e.target.value.toUpperCase())}
-                placeholder="F-26-2101"
-                autoComplete="off"
-                autoFocus
-                className="py-3 font-mono text-lg font-semibold uppercase tracking-wide"
-              />
+            <div className="space-y-3.5">
+              <label className="block space-y-1.5">
+                <span className="block text-xs font-semibold uppercase tracking-wide text-muted">
+                  REG. NO
+                </span>
+                <input
+                  type="text"
+                  value={regInput}
+                  onChange={(e) => setRegInput(e.target.value.toUpperCase())}
+                  placeholder="F-26-2101"
+                  autoComplete="off"
+                  autoFocus
+                  className="h-10 w-full rounded-lg border border-subtle bg-surface-alt px-3.5 font-mono text-sm font-medium uppercase text-ink tabular-nums outline-none transition-colors duration-100 focus:border-accent focus:bg-surface focus:ring-2 focus:ring-accent/20"
+                />
+              </label>
 
               {modalStatus && (
-                <div
-                  className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium ${
-                    modalStatus.tone === "success"
-                      ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                      : modalStatus.tone === "danger"
-                        ? "border-red-200 bg-red-50 text-red-700"
-                        : "border-blue-200 bg-blue-50 text-blue-700"
-                  }`}
-                >
-                  {modalStatus.tone === "success" && <CheckCircle2 className="h-4 w-4 shrink-0" />}
-                  <span>{modalStatus.text}</span>
+                <div>
+                  <Badge
+                    tone={
+                      modalStatus.tone === "success"
+                        ? "success"
+                        : modalStatus.tone === "danger"
+                          ? "danger"
+                          : "info"
+                    }
+                    dot
+                  >
+                    {modalStatus.text}
+                  </Badge>
                 </div>
               )}
             </div>
 
-            <div className="flex flex-col gap-3">
+            <div className="flex flex-col gap-2.5 pt-2">
               <Button
                 type="button"
+                variant="success"
                 disabled={!preview || saving || capturing}
                 onClick={() => void handleSave()}
-                className="w-full rounded-xl bg-emerald-600 py-3 text-base font-bold text-white hover:bg-emerald-700"
+                className="h-10 w-full"
               >
-                <Save className="h-5 w-5" />
-                {saving ? "Saving..." : "Save"}
+                <Save className="h-4 w-4" />
+                <span>{saving ? "Saving..." : "Save"}</span>
               </Button>
               <Button
                 type="button"
+                variant="danger"
                 disabled={!canRetake}
                 onClick={handleRetake}
-                className="w-full rounded-xl bg-red-600 py-3 text-base font-bold text-white hover:bg-red-700"
+                className="h-10 w-full"
               >
-                <RotateCcw className="h-5 w-5" />
-                Retake
+                <RotateCcw className="h-4 w-4" />
+                <span>Retake</span>
               </Button>
             </div>
           </form>
 
-          {/* Right: Large Preview Box */}
-          <div className="flex min-h-[320px] items-center justify-center rounded-xl border-2 border-dashed border-blue-200 bg-slate-50/80 p-4">
+          {/* Right: Crisp Preview Well */}
+          <div className="flex min-h-[260px] items-center justify-center rounded-xl border border-subtle bg-surface-alt p-6">
             {preview ? (
-              <img
-                src={`data:image/png;base64,${preview.previewBase64Png}`}
-                alt={`Fingerprint preview for ${preview.regNo}`}
-                className="h-72 w-56 rounded-lg border border-subtle bg-white p-2 object-contain shadow-sm"
-              />
+              <div className="flex h-56 w-44 items-center justify-center rounded-lg border border-subtle bg-surface p-3 shadow-inner">
+                <img
+                  src={`data:image/png;base64,${preview.previewBase64Png}`}
+                  alt={`Fingerprint preview for ${preview.regNo}`}
+                  className="h-full w-full object-contain"
+                />
+              </div>
             ) : capturing ? (
               <div className="flex flex-col items-center gap-3 text-accent">
-                <Fingerprint className="h-20 w-20 animate-pulse" />
-                <span className="text-sm font-semibold">Place finger on scanner</span>
+                <Fingerprint className="h-14 w-14 animate-pulse" />
+                <span className="text-xs font-semibold">Place finger on scanner</span>
               </div>
             ) : (
-              <Fingerprint className="h-20 w-20 text-blue-200" />
+              <div className="flex h-52 w-44 items-center justify-center rounded-lg border border-subtle bg-surface p-4 shadow-inner">
+                <Fingerprint className="h-14 w-14 text-muted/35" />
+              </div>
             )}
           </div>
         </div>

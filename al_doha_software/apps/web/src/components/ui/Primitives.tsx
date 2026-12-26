@@ -12,19 +12,24 @@ export function Button({
   className = "",
   ...props
 }: ButtonHTMLAttributes<HTMLButtonElement> & {
-  variant?: "primary" | "secondary" | "danger" | "ghost";
+  variant?: "primary" | "secondary" | "success" | "danger" | "ghost";
   size?: "sm" | "md";
 }) {
   const base =
-    "inline-flex items-center justify-center gap-2 rounded-lg font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 disabled:opacity-50 disabled:cursor-not-allowed";
+    "inline-flex items-center justify-center gap-2 rounded-lg font-semibold leading-none transition-colors duration-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/35 focus-visible:ring-offset-1 disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap";
   const sizes = {
-    sm: "px-3 py-1.5 text-xs",
-    md: "px-4 py-2.5 text-sm",
+    sm: "h-8 px-3 text-xs",
+    md: "h-[38px] px-4 text-sm",
   }[size];
   const variants = {
-    primary: "bg-accent text-accent-fg shadow-sm hover:bg-accent-hover",
-    secondary: "bg-surface-alt text-ink border border-subtle hover:bg-app",
-    danger: "bg-danger text-white shadow-sm hover:opacity-90",
+    primary:
+      "bg-accent text-accent-fg shadow-[0_1px_2px_rgba(0,65,162,0.18)] hover:bg-accent-hover",
+    secondary:
+      "bg-surface text-ink border border-subtle shadow-[0_1px_2px_rgba(25,27,35,0.04)] hover:bg-surface-alt",
+    success:
+      "bg-success text-white shadow-[0_1px_2px_rgba(0,109,48,0.18)] hover:opacity-90",
+    danger:
+      "bg-danger text-white shadow-[0_1px_2px_rgba(191,7,21,0.18)] hover:opacity-90",
     ghost: "text-muted hover:text-ink hover:bg-surface-alt",
   }[variant];
 
@@ -39,12 +44,16 @@ export function Input({
 }: InputHTMLAttributes<HTMLInputElement> & { label?: string; error?: string }) {
   return (
     <label className="block space-y-1.5 text-sm">
-      {label && <span className="font-medium text-ink">{label}</span>}
+      {label && (
+        <span className="block text-xs font-semibold tracking-[0.01em] text-muted">
+          {label}
+        </span>
+      )}
       <input
-        className={`w-full rounded-lg border border-subtle bg-surface px-3.5 py-2.5 text-sm text-ink outline-none transition-colors focus:border-accent focus:ring-2 focus:ring-accent/20 ${className}`}
+        className={`h-[38px] w-full rounded-lg border border-subtle bg-surface px-3.5 text-sm text-ink placeholder:text-muted/60 outline-none transition-colors duration-100 focus:border-accent focus:ring-2 focus:ring-accent/20 ${className}`}
         {...props}
       />
-      {error && <span className="block text-xs text-danger">{error}</span>}
+      {error && <span className="block text-xs font-medium text-danger">{error}</span>}
     </label>
   );
 }
@@ -62,14 +71,18 @@ export function Select({
 }) {
   return (
     <label className="block space-y-1.5 text-sm">
-      {label && <span className="font-medium text-ink">{label}</span>}
+      {label && (
+        <span className="block text-xs font-semibold tracking-[0.01em] text-muted">
+          {label}
+        </span>
+      )}
       <select
-        className={`w-full rounded-lg border border-subtle bg-surface px-3.5 py-2.5 text-sm text-ink outline-none transition-colors focus:border-accent focus:ring-2 focus:ring-accent/20 ${className}`}
+        className={`h-[38px] w-full rounded-lg border border-subtle bg-surface px-3.5 text-sm text-ink outline-none transition-colors duration-100 focus:border-accent focus:ring-2 focus:ring-accent/20 ${className}`}
         {...props}
       >
         {children}
       </select>
-      {error && <span className="block text-xs text-danger">{error}</span>}
+      {error && <span className="block text-xs font-medium text-danger">{error}</span>}
     </label>
   );
 }
@@ -77,48 +90,74 @@ export function Select({
 export function Card({
   title,
   actions,
+  topAccentClass,
+  noPadding = false,
   children,
   className = "",
 }: {
   title?: string;
   actions?: ReactNode;
+  topAccentClass?: string;
+  noPadding?: boolean;
   children: ReactNode;
   className?: string;
 }) {
+  const omitInnerPad = noPadding || /\bp-0\b/.test(className);
   return (
     <div
-      className={`rounded-xl border border-subtle bg-surface shadow-[0_1px_3px_rgba(15,23,42,0.06)] ${className}`}
+      className={`overflow-hidden rounded-xl border border-subtle bg-surface shadow-[0_1px_2px_rgba(25,27,35,0.04)] ${className}`}
     >
+      {topAccentClass && <div className={`h-1 w-full ${topAccentClass}`} aria-hidden="true" />}
       {(title || actions) && (
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-subtle px-5 py-3.5">
-          {title && <h2 className="text-[15px] font-semibold text-ink">{title}</h2>}
+          {title ? (
+            <h2 className="font-headline text-[16px] font-normal leading-6 tracking-tight text-ink">
+              {title}
+            </h2>
+          ) : (
+            <div />
+          )}
           {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
         </div>
       )}
-      <div className="p-4 sm:p-5">{children}</div>
+      {omitInnerPad ? children : <div className="p-5">{children}</div>}
     </div>
   );
 }
 
 export function Badge({
   tone = "neutral",
+  dot,
   children,
 }: {
   tone?: "neutral" | "info" | "success" | "danger" | "warning";
+  dot?: boolean;
   children: ReactNode;
 }) {
+  const showDot =
+    dot !== undefined ? dot : tone === "success" || tone === "danger" || tone === "warning";
+
   const tones = {
-    neutral: "bg-surface-alt text-muted border-subtle",
-    info: "bg-accent/10 text-accent border-accent/25",
-    success: "bg-emerald-500/15 text-success border-emerald-500/30",
-    danger: "bg-red-500/15 text-danger border-red-500/30",
-    warning: "bg-amber-500/15 text-warning border-amber-500/30",
+    neutral: "border border-subtle bg-surface-alt text-muted",
+    info: "bg-accent-soft text-accent-soft-fg",
+    success: "bg-success-soft text-success-soft-fg",
+    danger: "bg-danger-soft text-danger-soft-fg",
+    warning: "bg-warning-soft text-warning-soft-fg",
+  }[tone];
+
+  const dotColors = {
+    neutral: "bg-muted",
+    info: "bg-accent",
+    success: "bg-success",
+    danger: "bg-danger",
+    warning: "bg-warning",
   }[tone];
 
   return (
     <span
-      className={`inline-flex items-center whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-semibold ${tones}`}
+      className={`inline-flex h-6 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-xs font-semibold leading-none tabular-nums ${tones}`}
     >
+      {showDot && <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${dotColors}`} aria-hidden="true" />}
       {children}
     </span>
   );
@@ -132,12 +171,12 @@ export function Alert({
   children: ReactNode;
 }) {
   const tones = {
-    danger: "border-red-500/35 bg-red-500/10 text-danger",
-    success: "border-emerald-500/35 bg-emerald-500/10 text-success",
-    info: "border-accent/25 bg-accent/10 text-ink",
+    danger: "border-danger/25 bg-danger-soft text-danger-soft-fg",
+    success: "border-success/25 bg-success-soft text-success-soft-fg",
+    info: "border-accent/20 bg-accent-soft text-accent-soft-fg",
   }[tone];
 
-  return <div className={`rounded-lg border px-4 py-3 text-sm ${tones}`}>{children}</div>;
+  return <div className={`rounded-lg border px-4 py-3 text-sm font-medium ${tones}`}>{children}</div>;
 }
 
 export function Modal({
@@ -155,22 +194,24 @@ export function Modal({
 }) {
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-3 sm:p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-3 backdrop-blur-[1px] sm:p-4">
       <div
-        className={`flex max-h-[90vh] w-full ${maxWidthClass} flex-col overflow-hidden rounded-xl border border-subtle bg-surface shadow-2xl`}
+        role="dialog"
+        aria-modal="true"
+        className={`flex max-h-[90vh] w-full ${maxWidthClass} flex-col overflow-hidden rounded-2xl border border-subtle bg-surface shadow-2xl`}
       >
-        <div className="flex shrink-0 items-center justify-between border-b border-subtle px-5 py-3.5">
-          <h3 className="text-[15px] font-semibold text-ink">{title}</h3>
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-subtle bg-surface-alt px-5 py-3.5 sm:px-6">
+          <h3 className="font-headline text-[17px] font-normal leading-6 text-ink">{title}</h3>
           <button
             type="button"
             aria-label="Close modal"
             onClick={onClose}
-            className="rounded-lg p-1 text-muted transition-colors hover:bg-surface-alt hover:text-ink"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-subtle bg-surface text-muted transition-colors duration-100 hover:bg-surface-alt hover:text-ink"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
-        <div className="overflow-y-auto p-4 sm:p-5">{children}</div>
+        <div className="overflow-y-auto p-5 sm:p-6">{children}</div>
       </div>
     </div>
   );

@@ -2,23 +2,33 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Locked Medical Blue Design System */
+/* AL Doha Clinical Daylight — Stitch Design System Tokens */
 :root {
-  --bg-app: #f3f6fb;
+  --bg-app: #f6f8fc;
   --bg-surface: #ffffff;
-  --bg-surface-alt: #ebf1fa;
-  --bg-sidebar: #eef5ff;
+  --bg-surface-alt: #f3f5fa;
+  --bg-sidebar: #edf2fa;
+  --bg-sidebar-hover: #e0e8f5;
   --bg-header: #ffffff;
-  --border-subtle: #d6e1f0;
-  --text-primary: #0f172a;
-  --text-muted: #4b5d78;
-  --text-sidebar: #0f294a;
-  --accent: #1d63dc;
-  --accent-hover: #154eb5;
+  --border-subtle: #cdd5e4;
+  --text-primary: #191b23;
+  --text-muted: #3e4656;
+  --text-sidebar: #191b23;
+  --accent: #0041a2;
+  --accent-hover: #0b57d0;
   --accent-fg: #ffffff;
-  --danger: #dc2626;
-  --success: #059669;
-  --warning: #d97706;
+  --accent-soft: #d5e3fc;
+  --accent-soft-fg: #0041a2;
+  --teal: #00514b;
+  --danger: #bf0715;
+  --danger-soft: #ffdad6;
+  --danger-soft-fg: #93000b;
+  --success: #006d30;
+  --success-soft: #95f8a7;
+  --success-soft-fg: #00210a;
+  --warning: #9b4500;
+  --warning-soft: #ffdbca;
+  --warning-soft-fg: #331200;
 }
 
 /* Separate Admin Control Console Theme (Super Admin SOC / Cyber-Audit Center) */
@@ -27,6 +37,7 @@
   --bg-surface: #111827;
   --bg-surface-alt: #172033;
   --bg-sidebar: #060a12;
+  --bg-sidebar-hover: #111827;
   --bg-header: #0d1422;
   --border-subtle: #1f2937;
   --text-primary: #e2e8f0;
@@ -35,17 +46,39 @@
   --accent: #06b6d4;
   --accent-hover: #0891b2;
   --accent-fg: #04131c;
+  --accent-soft: rgba(6, 182, 212, 0.16);
+  --accent-soft-fg: #67e8f9;
+  --teal: #14b8a6;
   --danger: #ef4444;
+  --danger-soft: rgba(239, 68, 68, 0.18);
+  --danger-soft-fg: #fca5a5;
   --success: #10b981;
+  --success-soft: rgba(16, 185, 129, 0.18);
+  --success-soft-fg: #6ee7b7;
   --warning: #f59e0b;
+  --warning-soft: rgba(245, 158, 11, 0.18);
+  --warning-soft-fg: #fcd34d;
 }
 
 html,
 body {
   background-color: var(--bg-app);
   color: var(--text-primary);
-  font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family: "Instrument Sans", Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+    sans-serif;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   margin: 0;
   overflow-x: hidden;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Enforce tabular numerals on all monospaced data, tables, inputs, and metrics */
+.font-mono,
+.tabular-nums,
+td,
+th,
+input[type="date"],
+input[type="number"] {
+  font-variant-numeric: tabular-nums;
 }
