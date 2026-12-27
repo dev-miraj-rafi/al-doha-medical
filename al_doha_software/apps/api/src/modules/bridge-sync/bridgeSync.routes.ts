@@ -453,6 +453,7 @@ bridgeRouter.delete(
 );
 
 const BRIDGE_INSTALLER_FILENAME = "ALDoha-Bridge-Setup.zip";
+const BRIDGE_INSTALLER_KEY = `bridge_installer/${BRIDGE_INSTALLER_FILENAME}`;
 
 function getBridgeInstallerPath(): string {
   return path.join(env.storageVpsLocalDir, "bridge_installer", BRIDGE_INSTALLER_FILENAME);
@@ -466,21 +467,32 @@ bridgeRouter.get(
   async (_req, res, next) => {
     try {
       const fullPath = getBridgeInstallerPath();
-      if (!fs.existsSync(fullPath)) {
+      if (fs.existsSync(fullPath)) {
+        const stat = fs.statSync(fullPath);
         res.json({
-          available: false,
+          available: true,
           filename: BRIDGE_INSTALLER_FILENAME,
-          sizeBytes: 0,
+          sizeBytes: stat.size,
+          updatedAt: stat.mtime.toISOString(),
+        });
+        return;
+      }
+      const existsInStorage = await storageProvider.exists("vps_private", BRIDGE_INSTALLER_KEY);
+      if (existsInStorage) {
+        const buf = await storageProvider.getObject("vps_private", BRIDGE_INSTALLER_KEY);
+        res.json({
+          available: true,
+          filename: BRIDGE_INSTALLER_FILENAME,
+          sizeBytes: buf.byteLength,
           updatedAt: null,
         });
         return;
       }
-      const stat = fs.statSync(fullPath);
       res.json({
-        available: true,
+        available: false,
         filename: BRIDGE_INSTALLER_FILENAME,
-        sizeBytes: stat.size,
-        updatedAt: stat.mtime.toISOString(),
+        sizeBytes: 0,
+        updatedAt: null,
       });
     } catch (err) {
       next(err);
@@ -496,14 +508,25 @@ bridgeRouter.get(
   async (_req, res, next) => {
     try {
       const fullPath = getBridgeInstallerPath();
-      if (!fs.existsSync(fullPath)) {
+      res.setHeader("Cache-Control", "no-store");
+      if (fs.existsSync(fullPath)) {
+        res.download(fullPath, BRIDGE_INSTALLER_FILENAME);
+        return;
+      }
+      const existsInStorage = await storageProvider.exists("vps_private", BRIDGE_INSTALLER_KEY);
+      if (!existsInStorage) {
         throw new HttpError(
           404,
           "Bridge installer package not built yet. Run Build-BridgeInstaller.ps1 and upload ALDoha-Bridge-Setup.zip."
         );
       }
-      res.setHeader("Cache-Control", "no-store");
-      res.download(fullPath, BRIDGE_INSTALLER_FILENAME);
+      const buf = await storageProvider.getObject("vps_private", BRIDGE_INSTALLER_KEY);
+      res.setHeader("Content-Type", "application/zip");
+      res.setHeader(
+        "Content-Disposition",
+        `attachment; filename="${BRIDGE_INSTALLER_FILENAME}"`
+      );
+      res.send(buf);
     } catch (err) {
       next(err);
     }

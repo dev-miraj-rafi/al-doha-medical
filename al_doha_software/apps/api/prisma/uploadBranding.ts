@@ -28,7 +28,22 @@ async function main() {
     console.log(`Uploaded branding/${file} (${buf.byteLength} bytes) -> S3/R2 bucket "${env.s3Bucket}"`);
   }
 
-  console.log("All 3 official branding assets uploaded successfully.");
+  const installerPath = path.join(
+    env.storageVpsLocalDir,
+    "bridge_installer",
+    "ALDoha-Bridge-Setup.zip"
+  );
+  try {
+    const zipBuf = await fs.readFile(installerPath);
+    await storage.putObject("vps_private", "bridge_installer/ALDoha-Bridge-Setup.zip", zipBuf);
+    console.log(
+      `Uploaded bridge_installer/ALDoha-Bridge-Setup.zip (${zipBuf.byteLength} bytes) -> S3/R2 bucket "${env.s3Bucket}"`
+    );
+  } catch {
+    console.log("Skipped ALDoha-Bridge-Setup.zip (not built locally yet).");
+  }
+
+  console.log("All official branding & bridge installer assets uploaded successfully.");
 }
 
 main().catch((err) => {
