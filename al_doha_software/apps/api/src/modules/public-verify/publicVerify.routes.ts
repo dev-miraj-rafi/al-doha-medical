@@ -10,14 +10,11 @@ import {
 } from "@aldoha/shared";
 import { env } from "../../config/env.js";
 import { prisma } from "../../lib/prisma.js";
-import { LocalDiskStorageProvider } from "../../lib/storage.js";
+import { createStorageProvider } from "../../lib/storage.js";
 
 export const publicVerifyRouter = Router();
 
-const storageProvider = new LocalDiskStorageProvider(
-  env.storageVpsLocalDir,
-  env.storageR2LocalDir
-);
+const storageProvider = createStorageProvider();
 
 const verifyRateLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,

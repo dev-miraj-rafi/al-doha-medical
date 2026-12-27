@@ -15,7 +15,7 @@ import { processAttachmentBuffer } from "../../lib/imageProcessor.js";
 import { prisma } from "../../lib/prisma.js";
 import {
   buildVpsAttachmentStorageKey,
-  LocalDiskStorageProvider,
+  createStorageProvider,
 } from "../../lib/storage.js";
 import { requireAuth, requireCsrf } from "../../middleware/auth.js";
 import { HttpError } from "../../middleware/errorHandler.js";
@@ -24,10 +24,7 @@ import { recordAudit } from "../audit/audit.service.js";
 
 export const attachmentsRouter = Router();
 
-const storageProvider = new LocalDiskStorageProvider(
-  env.storageVpsLocalDir,
-  env.storageR2LocalDir
-);
+const storageProvider = createStorageProvider();
 
 const upload = multer({
   storage: multer.memoryStorage(),

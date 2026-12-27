@@ -13,10 +13,12 @@
     "db:migrate:deploy": "prisma migrate deploy",
     "db:generate": "prisma generate",
     "db:seed": "tsx prisma/seed.ts",
-    "db:seed:final": "tsx prisma/seedFinalDemo.ts"
+    "db:seed:final": "tsx prisma/seedFinalDemo.ts",
+    "storage:upload-branding": "tsx prisma/uploadBranding.ts"
   },
   "dependencies": {
     "@aldoha/shared": "0.1.0",
+    "@aws-sdk/client-s3": "^3.1197.0",
     "@prisma/client": "^6.6.0",
     "argon2": "^0.43.0",
     "cookie-parser": "^1.4.7",

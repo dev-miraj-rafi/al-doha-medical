@@ -15,11 +15,11 @@ import {
 } from "@aldoha/shared";
 import { env } from "../src/config/env.js";
 import { processAttachmentBuffer, processSaudiFinalPhotoBuffer } from "../src/lib/imageProcessor.js";
-import { LocalDiskStorageProvider } from "../src/lib/storage.js";
+import { createStorageProvider } from "../src/lib/storage.js";
 import { seedCoreData } from "./seed.js";
 
 const prisma = new PrismaClient();
-const storage = new LocalDiskStorageProvider(env.storageVpsLocalDir, env.storageR2LocalDir);
+const storage = createStorageProvider();
 
 function toUtcDate(isoYmd: string): Date {
   return new Date(`${isoYmd}T00:00:00.000Z`);
@@ -126,6 +126,28 @@ const PASSENGERS_25 = [
 
 async function ensureBrandingPreserved(): Promise<void> {
   const brandingDir = path.join(env.storageVpsLocalDir, "branding");
+  if (env.storageDriver === "s3") {
+    for (const fname of ["house82_letterhead_v1.jpg", "doctorsign_v1.png", "officeseal_v1.png"]) {
+      const existsInCloud = await storage.exists("vps_private", `branding/${fname}`);
+      if (existsInCloud) continue;
+      try {
+        const localBuf = await fs.readFile(path.join(brandingDir, fname));
+        if (localBuf.byteLength > 0) {
+          await storage.putObject("vps_private", `branding/${fname}`, localBuf);
+          continue;
+        }
+      } catch {
+        // fall through to clean placeholder
+      }
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="160"><rect width="800" height="160" fill="#ffffff"/><text x="400" y="75" text-anchor="middle" font-family="Arial" font-size="26" font-weight="bold" fill="#0f766e">AL DOHA MEDICAL CENTER</text><text x="400" y="110" text-anchor="middle" font-family="Arial" font-size="14" fill="#334155">House-82, Dengue Miah Mension, South (1st Floor), Sainik Club, Banani, Dhaka-1213</text></svg>`;
+      const buf = fname.endsWith(".jpg")
+        ? await sharp(Buffer.from(svg)).jpeg({ quality: 92 }).toBuffer()
+        : await sharp(Buffer.from(svg)).png().toBuffer();
+      await storage.putObject("vps_private", `branding/${fname}`, buf);
+    }
+    return;
+  }
+
   await fs.mkdir(brandingDir, { recursive: true });
   for (const fname of ["house82_letterhead_v1.jpg", "doctorsign_v1.png", "officeseal_v1.png"]) {
     const fpath = path.join(brandingDir, fname);
@@ -199,17 +221,19 @@ async function cleanWipeDevSystem() {
 
   await prisma.$executeRawUnsafe(`ALTER SEQUENCE employee_code_seq RESTART WITH 1`);
 
-  // Clean local storage directories while preserving vps_local/branding/
-  const cleanDirs = [
-    path.join(env.storageVpsLocalDir, "photos"),
-    path.join(env.storageVpsLocalDir, "fingerprints"),
-    path.join(env.storageVpsLocalDir, "xrays"),
-    path.join(env.storageR2LocalDir, "saudi_final"),
-    path.join(env.storageR2LocalDir, "backups"),
-  ];
-  for (const dir of cleanDirs) {
-    await fs.rm(dir, { recursive: true, force: true });
-    await fs.mkdir(dir, { recursive: true });
+  // Clean local storage directories while preserving vps_local/branding/ (skipped on cloud S3/R2)
+  if (env.storageDriver !== "s3") {
+    const cleanDirs = [
+      path.join(env.storageVpsLocalDir, "photos"),
+      path.join(env.storageVpsLocalDir, "fingerprints"),
+      path.join(env.storageVpsLocalDir, "xrays"),
+      path.join(env.storageR2LocalDir, "saudi_final"),
+      path.join(env.storageR2LocalDir, "backups"),
+    ];
+    for (const dir of cleanDirs) {
+      await fs.rm(dir, { recursive: true, force: true });
+      await fs.mkdir(dir, { recursive: true });
+    }
   }
   await ensureBrandingPreserved();
 
@@ -388,7 +412,12 @@ async function seedFinalDemoDataset(
     const regDateIso = daysAgoIso(p.regOffset);
     const expiryDateIso = calculateExpiryDate(regDateIso);
     const ageYears = calculateAgeAtRegDate(p.dob, regDateIso);
-    const prefix = i < 19 ? `F-26-${2101 + i}` : `BR-26-${501 + (i - 19)}`;
+    const prefix =
+      i < 2
+        ? `EM-26-${1201 + i}`
+        : i < 19
+          ? `F-26-${2101 + i}`
+          : `BR-26-${501 + (i - 19)}`;
 
     const patientId = generateUuidV7();
     const passportId = generateUuidV7();

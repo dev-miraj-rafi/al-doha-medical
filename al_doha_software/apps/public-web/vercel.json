@@ -1,0 +1,12 @@
+{
+  "rewrites": [
+    {
+      "source": "/api/public/:path*",
+      "destination": "https://YOUR-RENDER-API.onrender.com/api/public/:path*"
+    },
+    {
+      "source": "/(.*)",
+      "destination": "/index.html"
+    }
+  ]
+}

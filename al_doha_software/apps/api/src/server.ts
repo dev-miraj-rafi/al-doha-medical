@@ -1,6 +1,6 @@
 import { env } from "./config/env.js";
 import { prisma } from "./lib/prisma.js";
-import { LocalDiskStorageProvider } from "./lib/storage.js";
+import { createStorageProvider } from "./lib/storage.js";
 import { runSaudiFinalRetentionPurge } from "./modules/saudi-final/saudiFinal.service.js";
 import { createApp } from "./app.js";
 
@@ -10,10 +10,7 @@ const server = app.listen(env.port, () => {
   console.log(`AL Doha API listening on http://localhost:${env.port}`);
 });
 
-const storageProvider = new LocalDiskStorageProvider(
-  env.storageVpsLocalDir,
-  env.storageR2LocalDir
-);
+const storageProvider = createStorageProvider();
 
 // Rolling 3-month calendar purge for isolated Saudi Final records & photos
 const runPurgeLogged = () => {

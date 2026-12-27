@@ -13,7 +13,7 @@ import {
 import { Prisma } from "@prisma/client";
 import { env } from "../../config/env.js";
 import { prisma } from "../../lib/prisma.js";
-import { LocalDiskStorageProvider } from "../../lib/storage.js";
+import { createStorageProvider } from "../../lib/storage.js";
 import { requireAuth, requireCsrf } from "../../middleware/auth.js";
 import { HttpError } from "../../middleware/errorHandler.js";
 import { requirePermission } from "../../middleware/rbac.js";
@@ -21,10 +21,7 @@ import { recordAudit } from "../audit/audit.service.js";
 
 export const printingRouter = Router();
 
-const storageProvider = new LocalDiskStorageProvider(
-  env.storageVpsLocalDir,
-  env.storageR2LocalDir
-);
+const storageProvider = createStorageProvider();
 
 function requiredPermForFormat(formatCode: ReportFormatCode): PermissionCode {
   if (formatCode === "ONLINE_SIGN") return PERMISSIONS.PRINT_SIGNED;

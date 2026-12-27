@@ -28,8 +28,17 @@ export function createApp() {
 
   app.set("trust proxy", 1);
   app.use(requestIdMiddleware);
-  app.use(helmet());
-  const allowedOrigins = new Set([env.webOrigin, env.publicWebOrigin]);
+  app.use(
+    helmet({
+      crossOriginResourcePolicy: { policy: "cross-origin" },
+    })
+  );
+  const allowedOrigins = new Set(
+    [env.webOrigin, env.publicWebOrigin]
+      .flatMap((v) => v.split(","))
+      .map((v) => v.trim().replace(/\/+$/, ""))
+      .filter(Boolean)
+  );
   app.use(
     cors({
       origin: (origin, callback) => {

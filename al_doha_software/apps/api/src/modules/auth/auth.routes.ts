@@ -164,10 +164,13 @@ authRouter.post("/login", loginRateLimiter, async (req, res, next) => {
       );
     });
 
+    const cookieSameSite = env.crossSiteCookies ? ("none" as const) : ("lax" as const);
+    const cookieSecure = env.isProduction || env.crossSiteCookies;
+
     res.cookie(env.sessionCookieName, rawToken, {
       httpOnly: true,
-      sameSite: "lax",
-      secure: env.isProduction,
+      sameSite: cookieSameSite,
+      secure: cookieSecure,
       expires: expiresAt,
       path: "/",
     });
@@ -210,7 +213,11 @@ authRouter.post("/logout", requireAuth, requireCsrf, async (req, res, next) => {
       );
     });
 
-    res.clearCookie(env.sessionCookieName, { path: "/" });
+    res.clearCookie(env.sessionCookieName, {
+      path: "/",
+      sameSite: env.crossSiteCookies ? "none" : "lax",
+      secure: env.isProduction || env.crossSiteCookies,
+    });
     res.json({ ok: true });
   } catch (err) {
     next(err);

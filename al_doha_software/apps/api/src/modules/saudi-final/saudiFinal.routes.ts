@@ -12,7 +12,7 @@ import { Prisma } from "@prisma/client";
 import { env } from "../../config/env.js";
 import { processSaudiFinalPhotoBuffer } from "../../lib/imageProcessor.js";
 import { prisma } from "../../lib/prisma.js";
-import { LocalDiskStorageProvider } from "../../lib/storage.js";
+import { createStorageProvider } from "../../lib/storage.js";
 import { requireAuth, requireCsrf } from "../../middleware/auth.js";
 import { HttpError } from "../../middleware/errorHandler.js";
 import { requirePermission } from "../../middleware/rbac.js";
@@ -25,10 +25,7 @@ import {
 
 export const saudiFinalRouter = Router();
 
-const storageProvider = new LocalDiskStorageProvider(
-  env.storageVpsLocalDir,
-  env.storageR2LocalDir
-);
+const storageProvider = createStorageProvider();
 
 const upload = multer({
   storage: multer.memoryStorage(),

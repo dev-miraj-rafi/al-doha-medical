@@ -5,14 +5,11 @@ import { Prisma } from "@prisma/client";
 import { env } from "../../config/env.js";
 import {
   buildVpsAttachmentStorageKey,
-  LocalDiskStorageProvider,
+  createStorageProvider,
 } from "../../lib/storage.js";
 import { recordAudit } from "../audit/audit.service.js";
 
-const storageProvider = new LocalDiskStorageProvider(
-  env.storageVpsLocalDir,
-  env.storageR2LocalDir
-);
+const storageProvider = createStorageProvider();
 
 export const SAFE_STAGED_REG_NO_RE = /^[A-Z0-9._-]{2,60}$/;
 
