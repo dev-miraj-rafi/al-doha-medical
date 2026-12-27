@@ -2,7 +2,7 @@
   "rewrites": [
     {
       "source": "/api/public/:path*",
-      "destination": "https://YOUR-RENDER-API.onrender.com/api/public/:path*"
+      "destination": "https://aldoha-api.onrender.com/api/public/:path*"
     },
     {
       "source": "/(.*)",
