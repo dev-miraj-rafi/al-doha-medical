@@ -1,8 +1,11 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
   Camera,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Eye,
   List,
   Printer,
@@ -62,8 +65,17 @@ export function SaudiFinalPage() {
   const [shareDate, setShareDate] = useState(() => todayDhakaIso());
   const [viewing, setViewing] = useState<SaudiFinalItem | null>(null);
   const [sharingId, setSharingId] = useState<string | null>(null);
-  const [sharingAll, setSharingAll] = useState(false);
   const [notice, setNotice] = useState<{ tone: "info" | "danger"; text: string } | null>(null);
+
+  // Guided 1-by-1 Share All queue state (keeps original photo untouched + sends individual Name & Passport caption)
+  const [queueOpen, setQueueOpen] = useState(false);
+  const [queueItems, setQueueItems] = useState<SaudiFinalItem[]>([]);
+  const [queueIndex, setQueueIndex] = useState(0);
+  const [sentIds, setSentIds] = useState<Set<string>>(() => new Set());
+  const [queueBusy, setQueueBusy] = useState(false);
+  const [queuePreparing, setQueuePreparing] = useState(false);
+  const [queueError, setQueueError] = useState<string | null>(null);
+  const preloadedFilesRef = useRef<Map<string, File>>(new Map());
 
   const listQ = useQuery({
     queryKey: ["saudi-final", "list", search, date],
@@ -133,6 +145,48 @@ export function SaudiFinalPage() {
     }
   }
 
+  const currentQueueItem = queueOpen ? queueItems[queueIndex] ?? null : null;
+  const allQueueSent =
+    queueOpen && queueItems.length > 0 && queueItems.every((item) => sentIds.has(item.id));
+
+  // Preload current (and next) clean original photo blob so navigator.share fires instantly on tap
+  useEffect(() => {
+    if (!queueOpen || !currentQueueItem) return;
+    let active = true;
+    const item = currentQueueItem;
+
+    async function preload() {
+      if (!preloadedFilesRef.current.has(item.id)) {
+        setQueuePreparing(true);
+        try {
+          const f = await buildImageFile(item);
+          if (active) preloadedFilesRef.current.set(item.id, f);
+        } catch {
+          // Will retry cleanly on button click
+        } finally {
+          if (active) setQueuePreparing(false);
+        }
+      } else {
+        setQueuePreparing(false);
+      }
+
+      const nextItem = queueItems[queueIndex + 1];
+      if (nextItem && !preloadedFilesRef.current.has(nextItem.id)) {
+        try {
+          const nf = await buildImageFile(nextItem);
+          if (active) preloadedFilesRef.current.set(nextItem.id, nf);
+        } catch {
+          // ignore background prefetch error
+        }
+      }
+    }
+
+    void preload();
+    return () => {
+      active = false;
+    };
+  }, [queueOpen, queueIndex, currentQueueItem, queueItems]);
+
   async function handleSendOne(rec: SaudiFinalItem) {
     setSharingId(rec.id);
     try {
@@ -151,25 +205,75 @@ export function SaudiFinalPage() {
     }
   }
 
-  async function handleSendAllForDate() {
+  function handleOpenSendAllQueue() {
     if (!shareDate || shareRecordsList.length === 0) return;
-    setSharingAll(true);
+    setNotice(null);
+    if (shareRecordsList.length === 1) {
+      void handleSendOne(shareRecordsList[0]!);
+      return;
+    }
+    setQueueItems(shareRecordsList);
+    setQueueIndex(0);
+    setQueueError(null);
+    setQueueOpen(true);
+  }
+
+  async function handleSendCurrentQueueItem() {
+    if (!currentQueueItem) return;
+    setQueueError(null);
+
+    if (typeof navigator === "undefined" || typeof navigator.share !== "function") {
+      setQueueError(
+        "WhatsApp direct photo sharing works on mobile browsers only. Open this page on your phone to share."
+      );
+      return;
+    }
+
+    setQueueBusy(true);
     try {
-      const captionLines = shareRecordsList.map(
-        (r, i) => `${i + 1}. ${r.passengerName} - ${r.passportNoRaw}`
-      );
-      await shareRecords(
-        shareRecordsList,
-        `Saudi Final (${isoToShortDotDate(shareDate)})`,
-        `Saudi Final (${isoToShortDotDate(shareDate)})\n${captionLines.join("\n")}`
-      );
-    } catch (e) {
-      setNotice({
-        tone: "danger",
-        text: e instanceof Error ? e.message : "Failed to share photos",
+      let file = preloadedFilesRef.current.get(currentQueueItem.id);
+      if (!file) {
+        file = await buildImageFile(currentQueueItem);
+        preloadedFilesRef.current.set(currentQueueItem.id, file);
+      }
+
+      if (!canMobileShareFiles([file])) {
+        setQueueError(
+          "WhatsApp direct photo sharing works on mobile browsers only. Open this page on your phone to share."
+        );
+        return;
+      }
+
+      await navigator.share({
+        files: [file],
+        title: currentQueueItem.passengerName,
+        text: `Name: ${currentQueueItem.passengerName}\nPassport: ${currentQueueItem.passportNoRaw}`,
       });
+
+      const nextSent = new Set(sentIds);
+      nextSent.add(currentQueueItem.id);
+      setSentIds(nextSent);
+
+      // Advance to the next unsent patient automatically
+      const nextUnsentAfter = queueItems.findIndex(
+        (it, idx) => idx > queueIndex && !nextSent.has(it.id)
+      );
+      if (nextUnsentAfter >= 0) {
+        setQueueIndex(nextUnsentAfter);
+      } else {
+        const firstUnsent = queueItems.findIndex((it) => !nextSent.has(it.id));
+        if (firstUnsent >= 0) {
+          setQueueIndex(firstUnsent);
+        }
+      }
+    } catch (e) {
+      if (e instanceof Error && e.name === "AbortError") {
+        // User cancelled WhatsApp share sheet — stay on current patient
+        return;
+      }
+      setQueueError(e instanceof Error ? e.message : "Failed to share photo");
     } finally {
-      setSharingAll(false);
+      setQueueBusy(false);
     }
   }
 
@@ -482,16 +586,12 @@ export function SaudiFinalPage() {
               <Button
                 type="button"
                 variant="success"
-                disabled={sharingAll || shareRecordsList.length === 0}
-                onClick={() => void handleSendAllForDate()}
+                disabled={shareRecordsList.length === 0}
+                onClick={handleOpenSendAllQueue}
                 className="h-10 w-full sm:h-[38px] sm:w-auto"
               >
                 <Share2 className="h-4 w-4" />
-                <span>
-                  {sharingAll
-                    ? "Preparing..."
-                    : `Share All (${shareRecordsList.length}) to WhatsApp`}
-                </span>
+                <span>Share All ({shareRecordsList.length}) 1-by-1</span>
               </Button>
             </div>
           </div>
@@ -524,8 +624,15 @@ export function SaudiFinalPage() {
 
                   <div className="flex flex-1 flex-col justify-between gap-3 p-3.5">
                     <div className="min-w-0">
-                      <div className="truncate text-sm font-bold text-ink">
-                        {rec.passengerName}
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="truncate text-sm font-bold text-ink">
+                          {rec.passengerName}
+                        </div>
+                        {sentIds.has(rec.id) && (
+                          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
+                            <CheckCircle2 className="h-3 w-3" /> Sent
+                          </span>
+                        )}
                       </div>
                       <div className="mt-0.5 font-mono text-[13px] font-semibold text-accent tabular-nums">
                         {rec.passportNoRaw}
@@ -550,6 +657,154 @@ export function SaudiFinalPage() {
           )}
         </div>
       )}
+
+      {/* Guided 1-by-1 WhatsApp Share Queue Modal (Clean Photo + Separate Name/Passport Caption) */}
+      <Modal
+        open={queueOpen}
+        maxWidthClass="max-w-md"
+        title={`Share Photos — ${isoToShortDotDate(shareDate)}`}
+        onClose={() => {
+          setQueueOpen(false);
+          setQueueError(null);
+        }}
+      >
+        {allQueueSent ? (
+          <div className="space-y-4 py-4 text-center">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
+              <CheckCircle2 className="h-7 w-7" />
+            </div>
+            <div>
+              <div className="text-base font-bold text-ink">
+                All {queueItems.length} Photos Shared!
+              </div>
+              <p className="mt-1 text-xs text-muted">
+                Every patient photo was sent individually with its own Name &amp; Passport caption.
+              </p>
+            </div>
+            <Button
+              type="button"
+              onClick={() => setQueueOpen(false)}
+              className="h-10 w-full"
+            >
+              Done
+            </Button>
+          </div>
+        ) : (
+          currentQueueItem && (
+            <div className="space-y-4">
+              {/* Progress Bar */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-xs font-semibold">
+                  <span className="text-ink">
+                    Patient {queueIndex + 1} of {queueItems.length}
+                  </span>
+                  <span className="text-emerald-700">
+                    {queueItems.filter((it) => sentIds.has(it.id)).length} / {queueItems.length}{" "}
+                    Sent
+                  </span>
+                </div>
+                <div className="h-2 w-full overflow-hidden rounded-full bg-surface-alt">
+                  <div
+                    className="h-full rounded-full bg-success transition-all duration-300"
+                    style={{
+                      width: `${Math.round(
+                        (queueItems.filter((it) => sentIds.has(it.id)).length /
+                          Math.max(queueItems.length, 1)) *
+                          100
+                      )}%`,
+                    }}
+                  />
+                </div>
+              </div>
+
+              {/* Clean Original Photo Preview */}
+              <div className="relative flex items-center justify-center overflow-hidden rounded-xl border border-subtle bg-slate-950 p-2">
+                <img
+                  src={`/api/saudi-final/records/${currentQueueItem.id}/photo?t=${encodeURIComponent(currentQueueItem.updatedAt)}`}
+                  alt={currentQueueItem.passengerName}
+                  className="max-h-[34vh] w-full object-contain"
+                />
+                {sentIds.has(currentQueueItem.id) && (
+                  <span className="absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white shadow">
+                    <CheckCircle2 className="h-3.5 w-3.5" /> Sent
+                  </span>
+                )}
+              </div>
+
+              {/* Exact WhatsApp Caption Preview */}
+              <div className="rounded-xl border border-subtle bg-surface-alt p-3.5">
+                <div className="text-sm font-bold text-ink">
+                  {currentQueueItem.passengerName}
+                </div>
+                <div className="mt-0.5 font-mono text-sm font-semibold text-accent tabular-nums">
+                  Passport: {currentQueueItem.passportNoRaw}
+                </div>
+              </div>
+
+              {queueError && <Alert tone="danger">{queueError}</Alert>}
+
+              {/* Big Primary Thumb Action */}
+              <Button
+                type="button"
+                variant="success"
+                disabled={queueBusy || queuePreparing}
+                onClick={() => void handleSendCurrentQueueItem()}
+                className="h-12 w-full text-sm font-bold"
+              >
+                <Send className="h-4 w-4" />
+                <span>
+                  {queuePreparing
+                    ? "Loading Photo..."
+                    : queueBusy
+                      ? "Opening WhatsApp..."
+                      : `Send ${queueIndex + 1} / ${queueItems.length} to WhatsApp`}
+                </span>
+              </Button>
+
+              {/* Step Navigation */}
+              <div className="grid grid-cols-3 gap-2 pt-1">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={queueIndex === 0}
+                  onClick={() => {
+                    setQueueError(null);
+                    setQueueIndex((i) => Math.max(0, i - 1));
+                  }}
+                  className="h-9 text-xs"
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" />
+                  <span>Prev</span>
+                </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={queueIndex >= queueItems.length - 1}
+                  onClick={() => {
+                    setQueueError(null);
+                    setQueueIndex((i) => Math.min(queueItems.length - 1, i + 1));
+                  }}
+                  className="h-9 text-xs"
+                >
+                  <span>Skip</span>
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => {
+                    setQueueOpen(false);
+                    setQueueError(null);
+                  }}
+                  className="h-9 text-xs"
+                >
+                  Close
+                </Button>
+              </div>
+            </div>
+          )
+        )}
+      </Modal>
 
       {/* View / Retake Modal (Portaled & Mobile-Balanced) */}
       <Modal
