@@ -17,12 +17,15 @@ export const createUserSchema = z.object({
   username: z
     .string()
     .trim()
-    .min(3)
-    .max(50)
-    .regex(/^[a-zA-Z0-9._-]+$/, "Only letters, digits, dots, underscores, hyphens allowed"),
-  fullName: z.string().trim().min(2).max(120),
+    .min(2, "Username must be at least 2 characters")
+    .max(50, "Username must be at most 50 characters")
+    .regex(
+      /^[a-zA-Z0-9 ._-]+$/,
+      "Username may contain letters, numbers, spaces, dots, underscores, or hyphens"
+    ),
+  fullName: z.string().trim().min(2, "Full name must be at least 2 characters").max(120),
   roleCode: z.enum(ROLE_CODES),
-  password: z.string().min(8).max(200),
+  password: z.string().min(6, "Password must be at least 6 characters").max(200),
 });
 
 export const updateUserSchema = z.object({
@@ -32,7 +35,7 @@ export const updateUserSchema = z.object({
 });
 
 export const adminResetPasswordSchema = z.object({
-  newPassword: z.string().min(8).max(200),
+  newPassword: z.string().min(6, "Password must be at least 6 characters").max(200),
   note: z.string().trim().max(300).optional(),
 });
 
