@@ -65,7 +65,22 @@ builder.Services.AddCors(opts =>
 {
     opts.AddPolicy("ClinicWebOnly", policy =>
     {
-        policy.WithOrigins(config.AllowedWebOrigin)
+        policy.SetIsOriginAllowed(origin =>
+              {
+                  if (string.IsNullOrWhiteSpace(origin)) return false;
+                  var norm = origin.TrimEnd('/');
+                  if (norm.Equals(config.AllowedWebOrigin.TrimEnd('/'), StringComparison.OrdinalIgnoreCase)) return true;
+                  if (norm.Equals("http://localhost:5173", StringComparison.OrdinalIgnoreCase)) return true;
+                  if (norm.Equals("http://127.0.0.1:5173", StringComparison.OrdinalIgnoreCase)) return true;
+                  if (norm.Equals("https://al-doha-medical-portal.vercel.app", StringComparison.OrdinalIgnoreCase)) return true;
+                  if (Uri.TryCreate(norm, UriKind.Absolute, out var uri) &&
+                      uri.Scheme == Uri.UriSchemeHttps &&
+                      uri.Host.EndsWith(".vercel.app", StringComparison.OrdinalIgnoreCase))
+                  {
+                      return true;
+                  }
+                  return false;
+              })
               .WithMethods("GET", "POST", "OPTIONS")
               .WithHeaders("Content-Type");
     });
@@ -86,6 +101,14 @@ builder.Services.AddSingleton<BridgeBackgroundWorker>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<BridgeBackgroundWorker>());
 
 var app = builder.Build();
+app.Use(async (ctx, next) =>
+{
+    if (ctx.Request.Headers.ContainsKey("Access-Control-Request-Private-Network"))
+    {
+        ctx.Response.Headers["Access-Control-Allow-Private-Network"] = "true";
+    }
+    await next();
+});
 app.UseCors("ClinicWebOnly");
 
 app.MapGet("/health", (
