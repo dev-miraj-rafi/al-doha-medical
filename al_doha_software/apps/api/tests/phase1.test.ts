@@ -94,7 +94,7 @@ describe("Phase 1 API, RBAC, Security & Master Data", () => {
     const noCsrf = await admin.post("/api/master/countries").send({ name: "JAPAN" });
     expect(noCsrf.status).toBe(403);
 
-    // Creating another SUPER_ADMIN with weak password must be rejected
+    // Creating a user with too-short password (< 4 chars) must be rejected
     const weakAdmin = await admin
       .post("/api/users")
       .set("x-csrf-token", csrf)
@@ -102,7 +102,7 @@ describe("Phase 1 API, RBAC, Security & Master Data", () => {
         username: "admin2",
         fullName: "Second Admin",
         roleCode: "SUPER_ADMIN",
-        password: "shortpass123",
+        password: "123",
       });
     expect(weakAdmin.status).toBe(400);
 

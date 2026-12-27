@@ -551,11 +551,7 @@ export function UsersPage() {
           </Select>
           <div className="relative">
             <Input
-              label={
-                roleCode === "SUPER_ADMIN"
-                  ? "Password (14+ chars, upper/lower/digit/symbol)"
-                  : "Password (8+ characters)"
-              }
+              label="Password (4+ characters)"
               type={showCreatePwd ? "text" : "password"}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
